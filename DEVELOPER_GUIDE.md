@@ -587,7 +587,7 @@ Additionally, there are some Docker-specific convenience scripts in the `bin/` d
 - `bin/docker` - Wrapper for common Docker Compose operations (see `bin/docker` for usage)
 - `bin/setup_docker` - Initial Docker environment setup
 - `bin/ci` - Runs the local CI steps in `config/ci.rb` (style, security audits, tests); GitHub Actions mirrors them
-- `bin/cleanup_renovate_branches.sh` - Deletes Renovate's leftover `origin/renovate/*` branches on GitHub after asking for confirmation; run with `--dry-run` first to list them
+- `bin/cleanup_renovate_branches.sh` - Deletes Renovate's leftover `origin/renovate/*` branches on GitHub after asking for confirmation, keeping any with an open pull request (deleting those would close the PR and make Renovate stop offering that update). Needs the GitHub CLI (`gh`), logged in; run with `--dry-run` first to see what it would delete and keep
 
 Rake is great for simple tasks that depend on the application environment, and default tasks that come by default with Rails.
 
