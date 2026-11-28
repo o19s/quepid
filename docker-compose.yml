@@ -25,6 +25,8 @@ services:
     volumes:
       - .:/srv/app:cached
       - ./log:/log
+      # Playwright's browsers (bin/setup_docker installs Chromium), kept across container recreation.
+      - playwright-browsers:/root/.cache/ms-playwright
     ports:
       - "${APP_PORT:-3000}:3000"
     links:
@@ -130,3 +132,6 @@ services:
       - ./.ssl/:/etc/nginx/certs
     links:
       - app
+
+volumes:
+  playwright-browsers: {}

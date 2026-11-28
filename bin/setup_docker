@@ -38,6 +38,9 @@ bin/docker r bundle config set --local no-document true
 bin/docker r yarn
 bin/docker r yarn build
 
+echo -e "\n== Installing the Playwright browser for E2E tests =="
+bin/docker r npx playwright install chromium
+
 case "${DB_ADAPTER:-mysql2}" in
   mysql2)
     bin/docker r ./wait-for mysql:3306 --timeout=60 -- bin/rake db:reset

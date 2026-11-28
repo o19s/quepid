@@ -373,7 +373,7 @@ docker compose exec app yarn test:e2e:ui          # Playwright's interactive UI 
 docker compose exec app yarn test:e2e:update-baselines   # regenerate baseline screenshots
 ```
 
-One-time setup: the Playwright browser binaries aren't part of `node_modules` and don't ship in the app image, so install them once (they only need to be reinstalled if `@playwright/test`'s version changes):
+The Playwright browser isn't part of `node_modules` or the app image. `bin/setup_docker` installs Chromium into the `playwright-browsers` Docker volume, which keeps it across container rebuilds; reinstall it only after `@playwright/test`'s version changes:
 
 ```bash
 docker compose exec app npx playwright install chromium
