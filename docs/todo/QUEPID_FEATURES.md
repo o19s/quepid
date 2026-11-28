@@ -227,7 +227,7 @@ end
 | Public/Private Toggle (Analytics) | The tries-visualization analytics page can flip a case between public and private (`analytics/cases/visibilities#update`) |
 | Server-Rendered Case Header | The core case header is a Turbo Frame: `GET /case/:id/header`, `PATCH …/header/case_name`, `PATCH …/header/try_name/:try_number` |
 | Annotations | Notes attached to specific scores |
-| Name Grouping (Disabled) | Colon-delimited prefix grouping (e.g., "Typeahead: Dairy", "Typeahead: Meats" → "Typeahead" group); currently **commented out** in HomeController due to performance issues |
+| Name Grouping (Disabled) | Colon-delimited prefix grouping (e.g., "Typeahead: Title", "Typeahead: Actor" → "Typeahead" group); currently **commented out** in HomeController due to performance issues |
 
 ### Case Lifecycle
 

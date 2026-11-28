@@ -52,7 +52,7 @@ With zero teams, confirm the solo-use explanation and **Create your first team**
 ### 9.4 Remove a team member
 
 - [ ] **Steps:**
-  1. Click the "x" remove icon next to a member row, confirm the dialog ("Remove {fullname} from this team?").
+  1. Click the remove-person icon (`bi-person-x`) next to a member row, confirm the dialog ("Remove {fullname} from this team?").
 - **Expected:** Member is removed immediately; their access to team-shared resources is revoked.
 - **Edge cases:**
   - [ ] Remove the last human member of a team — confirm the app handles an ownerless/memberless team sensibly (doesn't error, and note what happens to shared resources).
