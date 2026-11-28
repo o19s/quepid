@@ -505,6 +505,22 @@ class AiJudgesControllerTest < ActionDispatch::IntegrationTest
 
       assert_not_includes assigns(:ai_judges), private_judge
     end
+
+    it 'flags a judge without a connection, linking to where to choose one' do
+      unconnected_judge
+
+      get ai_judges_url
+
+      assert_select 'a.badge[href=?]', edit_ai_judge_path(unconnected_judge), text: /No connection/
+    end
+
+    it 'does not flag a judge on a connection' do
+      ai_judge
+
+      get ai_judges_url
+
+      assert_select '.badge', text: /No connection/, count: 0
+    end
   end
 
   describe 'escalation' do

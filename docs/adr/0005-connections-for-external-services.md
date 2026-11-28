@@ -450,7 +450,8 @@ rate limit (the field is stored, nothing enforces it); search endpoints.
 drops `users.llm_key`; `LlmService` and the judge adapters no longer take a key and require a
 connection; and saving a judge on a connection clears any URL/timeout left in its `judge_options`.
 A judge without a connection doesn't run: the job, auto-run and escalation skip it, and the book
-page and book settings say why (`AiJudge#judging_problem`). The app can't produce one (a connection
+page and book settings say why (`AiJudge#judging_problem`), and the AI judges list marks it **No
+connection**, linking to its page. The app can't produce one (a connection
 an AI judge uses can't be deleted, nor its owner's account), but one can still exist: the backfill
 skipped judges with neither a key nor a URL, and a connection destroyed outside the app (a console,
 a script) nullifies its judges'.
