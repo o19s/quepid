@@ -15,7 +15,9 @@ class SampleData < Thor
     { case_name: 'Typeahead: Title',    field: 'title',     queries: [ 'star wa', 'harry pot', 'the godf' ] },
     { case_name: 'Typeahead: Actor',    field: 'cast',      queries: [ 'tom han', 'meryl str', 'denzel wash' ] },
     # Director alone sends Solr's JSON Query DSL (a JSON POST body) where the others send
-    # classic URL params, so the sample data exercises both request shapes.
+    # classic URL params, so the sample data exercises both request shapes. A cross-origin JSON
+    # POST needs a CORS preflight, which quepid-solr.dev.o19s.com doesn't answer, so this case
+    # goes through Quepid's proxy (tmdb_solr_proxied_endpoint) instead of the JSONP endpoint.
     { case_name: 'Typeahead: Director', field: 'directors', queries: [ 'steven spiel', 'stanley kub', 'martin scor' ],
       json_query_dsl: true }
   ].freeze
@@ -53,6 +55,9 @@ class SampleData < Thor
                                                                     endpoint_url: 'http://quepid-solr.dev.o19s.com:8985/solr/statedecoded/select', api_method: 'JSONP'
     tmdb_solr_endpoint = ::SearchEndpoint.find_or_create_by name: 'TMDB Solr', search_engine: :solr,
                                                             endpoint_url: 'http://quepid-solr.dev.o19s.com:8985/solr/tmdb/select', api_method: 'JSONP'
+    tmdb_solr_proxied_endpoint = ::SearchEndpoint.find_or_create_by name: 'TMDB Solr (proxied, JSON Query DSL)', search_engine: :solr,
+                                                                    endpoint_url: 'http://quepid-solr.dev.o19s.com:8985/solr/tmdb/select', api_method: 'POST',
+                                                                    proxy_requests: true
 
     tmdb_es_endpoint = ::SearchEndpoint.find_or_create_by   search_engine: :es,
                                                             endpoint_url: 'http://quepid-elasticsearch.dev.o19s.com:9206/tmdb/_search', api_method: 'POST',
@@ -154,6 +159,7 @@ class SampleData < Thor
 
     # go ahead and assign the end point to this person.
     tmdb_solr_endpoint.owner = realistic_activity_user
+    tmdb_solr_proxied_endpoint.owner = realistic_activity_user
     tmdb_es_endpoint.owner = realistic_activity_user
     search_api_endpoint.owner = realistic_activity_user
     static_endpoint.owner = realistic_activity_user
@@ -162,6 +168,7 @@ class SampleData < Thor
 
     statedecoded_solr_endpoint.save
     tmdb_solr_endpoint.save
+    tmdb_solr_proxied_endpoint.save
     tmdb_es_endpoint.save
     search_api_endpoint.save
     static_endpoint.save
@@ -521,7 +528,8 @@ class SampleData < Thor
     print_step 'Seeding typeahead cases................'
 
     TYPEAHEAD_CASES.each do |typeahead|
-      seed_typeahead_case typeahead, realistic_activity_user, tmdb_solr_endpoint
+      endpoint = typeahead[:json_query_dsl] ? tmdb_solr_proxied_endpoint : tmdb_solr_endpoint
+      seed_typeahead_case typeahead, realistic_activity_user, endpoint
     end
 
     print_step 'End of typeahead cases................'
