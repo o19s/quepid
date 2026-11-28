@@ -20,7 +20,7 @@ Follow [DEVELOPER_GUIDE.md](DEVELOPER_GUIDE.md) for development conventions.
 - We run Quepid in Docker primarily, don't run Rails and other build tasks locally.
 - To set up the environment use:
     `bin/setup_docker`.
-- Follow [DEVELOPER_GUIDE.md — Running the app](DEVELOPER_GUIDE.md#4-running-the-app) for the established startup workflow (`bin/docker s` / `bin/docker q`).
+- Follow [DEVELOPER_GUIDE.md — Running the app](DEVELOPER_GUIDE.md#3-running-the-app) for the established startup workflow (`bin/docker s` / `bin/docker q`).
     - Start the server when needed without asking for confirmation; reuse it when running.
     - Do not change developer scripts or Compose configuration to work around agent execution mistakes.
 - Do not stop (you may restart) the dev server unless the user explicitly asks. Leave it running across tasks.

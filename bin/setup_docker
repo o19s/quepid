@@ -19,7 +19,8 @@ if [ ! -f ".env" ]; then
 fi
 
 echo -e "\n== Teardown Existing Quepid =="
-docker compose down -v
+echo "This deletes all development data: the database volumes, the running dev server and the bin/ui_diff_up baseline."
+docker compose down -v --remove-orphans
 
 # Specifying nobuild will force use of existing image
 build_arg="--build"
@@ -66,3 +67,6 @@ bin/docker r thor sample_data:sample_data
 
 echo -e "\n== Installing git pre-commit hooks =="
 bin/install-git-hooks
+
+echo -e "\n== Setup complete =="
+echo "Start Quepid with bin/docker s (or bin/docker q to run it in the background), then browse to http://localhost:${APP_PORT:-3000}."

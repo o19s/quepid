@@ -8,7 +8,7 @@ set -e
 #   bin/docker console|c                 # Connect to the Rails console
 #   bin/docker run|r [COMMAND]           # Run any command
 #   bin/docker daemon|q                  # Run dev mode as daemon
-#   bin/docker destroy|d                 # Destroy the Docker env
+#   bin/docker destroy|d                 # Destroy the Docker env, including running app containers
 
 # Get the project root directory
 APP_ROOT=$(dirname $(dirname $(realpath "$0")))
@@ -34,7 +34,9 @@ case "$1" in
     docker compose run -d --service-ports app foreman s -f Procfile.dev
     ;;
   destroy|d)
-    docker compose down
+    # The app runs in one-off `docker compose run` containers (the dev server and the
+    # bin/ui_diff_up baseline), which plain `down` treats as orphans and leaves running.
+    docker compose down --remove-orphans
     ;;
   *)
     echo "Unknown command: $1"
@@ -44,7 +46,7 @@ case "$1" in
     echo "  bin/docker console|c                 # Connect to the Rails console"
     echo "  bin/docker run|r [COMMAND]           # Run any command"
     echo "  bin/docker daemon|q                  # Run dev mode as daemon"
-    echo "  bin/docker destroy|d                 # Destroy the Docker env"
+    echo "  bin/docker destroy|d                 # Destroy the Docker env, including running app containers"
     exit 1
     ;;
 esac

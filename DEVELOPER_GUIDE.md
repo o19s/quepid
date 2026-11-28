@@ -13,8 +13,7 @@ This guide provides detailed instructions for developers who want to set up, run
 		- [Docker Based Setup](#docker-based-setup)
 			- [1. Prerequisites](#1-prerequisites)
 			- [2. Setup your environment](#2-setup-your-environment)
-			- [3. Initialize the database (First-time setup only)](#3-initialize-the-database-first-time-setup-only)
-			- [4. Running the app](#4-running-the-app)
+			- [3. Running the app](#3-running-the-app)
 		- [Local Setup](#local-setup)
 			- [Prerequisites](#prerequisites)
 			- [Database Setup](#database-setup)
@@ -111,15 +110,9 @@ Run the Bash based setup script to setup your Docker images:
 bin/setup_docker
 ```
 
-#### 3. Initialize the database (First-time setup only)
+It builds the images, installs dependencies, builds the frontend, and creates, migrates and seeds the database with the sample data. It does not start the server. Re-running it starts from scratch: it deletes all development data, including the database volumes, a running dev server and the `bin/ui_diff_up` baseline.
 
-For first-time Docker users, you need to create and seed the initial database structure. Run this command:
-
-```bash
-docker compose run --rm app bin/rails db:setup
-```
-
-#### 4. Running the app
+#### 3. Running the app
 
 Now fire up Quepid locally at http://localhost:3000 (or the port set by `APP_PORT`):
 
