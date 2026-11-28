@@ -214,6 +214,41 @@ class BookTest < ActiveSupport::TestCase
       assert_equal({ 1 => 2, 0 => 1, error: 1, judge_later: 1, unrateable: 1 }, counts)
     end
 
+    describe 'for an on-call judge' do
+      let(:on_call) { AiJudge.create!(name: 'On Call') }
+      let(:source) do
+        book.query_doc_pairs.first.judgements.create!(user: users(:judge_judy), unrateable: true, explanation: 'BOOM: API request failed: 500')
+      end
+
+      def labels_for explanation
+        source.query_doc_pair.judgements.create!(user: on_call, unrateable: true, explanation: explanation,
+                                                 escalated_from_judgement: source)
+        book.judge_label_counts([ on_call.id ])[on_call.id]
+      end
+
+      it 'counts a failed call after the escalation note as an error' do
+        assert_equal({ error: 1 }, labels_for("Escalated from Judge Judy, whose answer was unrateable: Not enough context.\n\nBOOM: API request failed: 500"))
+      end
+
+      it 'does not count the failed call quoted in the escalation note' do
+        assert_equal({ unrateable: 1 }, labels_for("Escalated from Judge Judy, whose answer was unrateable: BOOM: API request failed: 500\n\nNot enough context."))
+      end
+
+      it 'still counts the error once the judgement it answered has been deleted' do
+        labels_for("Escalated from Judge Judy, whose answer was unrateable: Not enough context.\n\nBOOM: API request failed: 500")
+        Judgement.where(id: source.id).delete_all
+
+        assert_nil book.judgements.find_by!(user: on_call).escalated_from_judgement_id
+        assert_equal({ error: 1 }, book.judge_label_counts([ on_call.id ])[on_call.id])
+      end
+    end
+
+    it 'does not count a later paragraph of an explanation as a failed call' do
+      book.query_doc_pairs.first.judgements.create!(user: users(:matt), unrateable: true, explanation: "No idea.\n\nBOOM: is in the title.")
+
+      assert_equal({ unrateable: 1 }, book.judge_label_counts([ users(:matt).id ])[users(:matt).id])
+    end
+
     it 'answers zero for a judge with no judgements' do
       assert_equal 0, book.judge_label_counts([ users(:matt).id ])[users(:matt).id][1]
     end

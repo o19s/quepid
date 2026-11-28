@@ -321,7 +321,7 @@ class Book < ApplicationRecord
   # Every judge maps to a hash that answers 0 for a key it has no judgements under.
   def judge_label_counts judge_ids
     counts = Hash.new { |hash, uid| hash[uid] = Hash.new(0) }
-    failed_call = Judgement.arel_table[:explanation].matches("#{Judgement::FAILED_CALL_PREFIX}%")
+    failed_call = Judgement.arel_table[:explanation].matches_any(Judgement::FAILED_CALL_PATTERNS)
     grouped = judgements.where(user_id: judge_ids).group(:user_id, :rating, :unrateable, :judge_later, failed_call).count
 
     grouped.each do |(uid, rating, unrateable, judge_later, failed), n|

@@ -146,6 +146,19 @@ class RunJudgeJudyJobTest < ActiveJob::TestCase
       assert_match(/\AEscalated from Judge Judy, whose answer was unrateable: BOOM/, escalated.explanation)
     end
 
+    test "an on-call judge's failed call counts as an error on the book" do
+      on_call.update!(llm_key: 'BAD_OPENAI_KEY')
+      judge_judy.update!(escalates_to: on_call)
+
+      perform_enqueued_jobs(only: RunJudgeJudyJob) do
+        RunJudgeJudyJob.perform_later(book, judge_judy, 1)
+      end
+
+      labels = book.judge_label_counts([ judge_judy.id, on_call.id ])
+      assert_equal({ error: 1 }, labels[judge_judy.id])
+      assert_equal({ error: 1 }, labels[on_call.id])
+    end
+
     test 'wakes nobody when the judge has no on-call judge' do
       RunJudgeJudyJob.new.perform(book, judge_judy, 1)
 
