@@ -148,14 +148,7 @@ Follow [DEVELOPER_GUIDE.md](DEVELOPER_GUIDE.md) for development conventions.
 ## Documentation
 
 - Documentation goes in the `docs` directory, not a toplevel `doc` directory.
-- Keep provenance tags and the migration skill until remaining work is classified and closed. Archive completed plans only after their acceptance criteria pass; retain links to unresolved criteria and historical evidence.
-- Every actionable item in `docs/todo/todo.md` must carry a provenance marker:
-  `[MIGRATION]` for defects introduced by or required to complete AngularJS
-  removal, `[MIGRATION-FOLLOWUP]` for related cleanup that is not necessarily a
-  regression, and `[PREEXISTING]` for defects that predate the removal. When
-  reviewing migration work, use these markers to keep pre-existing defects out
-  of the migration-fix scope; preserve or update the marker when moving or
-  splitting an item.
+- Outstanding work lives in `docs/todo/backlog.md`, each item rated `P I C` (priority, simplification impact, complexity) as its table explains. Remove an entry when it is done; record deliberate decisions not to change something in `docs/todo/NOT-DOING.md`. Archive completed plans only after their acceptance criteria pass.
 - To understand the data model used by Quepid, consult `./docs/data_mapping.md`.
 - To understand how the application is built, consult `./docs/app_structure.md`.
 - **Documentation audience and authority:** human-facing guides (DEVELOPER_GUIDE.md and dedicated guides under `docs/`) are authoritative for shared development workflows and conventions. AGENTS.md and skills link to those guides rather than restating their rules. Agent-specific execution, approval, scope and recovery rules belong in AGENTS.md or `.agents/skills/**/SKILL.md`.
@@ -236,7 +229,7 @@ work across turns, and never close another session's browser without permission.
 
 For any user-visible change, prove the behavior with Playwright MCP screenshots — never substitute prose or memory. App: `http://localhost:3000`; sign in with `quepid+realisticactivity@o19s.com` / `password`.
 
-For a UI change, run the representative native Playwright visual suite following [Routine visual regression checks](DEVELOPER_GUIDE.md#routine-visual-regression-checks). Refresh selected Current screen-history entries when capturing manual or migration evidence; historical source changes alone do not require renewing the corpus. Archive captures alone do not complete an explicitly requested Current update. If the original account or fixture is unavailable or unsuitable, use an equivalent account or fixture for the same scenario/state, document the differences, and record the new Current capture following [Screen capture history](docs/screenshot_review.md#screen-capture-history). For a selected evidence refresh, do not leave Current stale solely because fixtures differ.
+For a UI change, run the representative native Playwright visual suite following [Routine visual regression checks](DEVELOPER_GUIDE.md#routine-visual-regression-checks). Refresh selected Current screen-history entries when capturing manual evidence; historical source changes alone do not require renewing the corpus. Archive captures alone do not complete an explicitly requested Current update. If the original account or fixture is unavailable or unsuitable, use an equivalent account or fixture for the same scenario/state, document the differences, and record the new Current capture following [Screen capture history](docs/screenshot_review.md#screen-capture-history). For a selected evidence refresh, do not leave Current stale solely because fixtures differ.
 
 Apply the incremental sampling policy in [DEVELOPER_GUIDE.md — Manual testing tracker](DEVELOPER_GUIDE.md#manual-testing-tracker) to the captured flows. Use the actual running server's configured host port when it differs from the example URL.
 

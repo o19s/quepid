@@ -1,6 +1,6 @@
 # Quepid: Complete Feature & Function Enumeration
 
-> **Role:** Broad app-wide inventory (all surfaces, backend, infra). For the core case UI deep dive see [`QUEPID_COREUI_FEATURES.md`](./QUEPID_COREUI_FEATURES.md). For per-table schema, HTML routes, and business rules see [`complete_application_specification.md`](../complete_application_specification.md). For frontend cleanup after Angular removal see [`after-angular-removal.md`](./after-angular-removal.md).
+> **Role:** Broad app-wide inventory (all surfaces, backend, infra). For the core case UI deep dive see [`QUEPID_COREUI_FEATURES.md`](./QUEPID_COREUI_FEATURES.md). For per-table schema, HTML routes, and business rules see [`complete_application_specification.md`](../complete_application_specification.md). For outstanding work see [`backlog.md`](./backlog.md).
 >
 > **Last reviewed:** October 2026 against branch `cleanup-new` (`Rails 8.1.4` / `Ruby 4.0.7` / AngularJS removed). Re-check `Gemfile`, `Gemfile.lock`, and `package.json` before citing exact versions.
 

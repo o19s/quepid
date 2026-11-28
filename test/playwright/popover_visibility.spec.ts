@@ -9,7 +9,7 @@ import { expandFirstQuery, gotoCase } from "./case_helpers"
  * This spec fails fast on that class of regression without relying on pixels.
  */
 
-test.describe("BS3↔BS5 popover paint (trap #5)", () => {
+test.describe("Popover paint (trap #5)", () => {
   test("finder rating choices are keyboard reachable and restore focus after saving", async ({
     page
   }) => {

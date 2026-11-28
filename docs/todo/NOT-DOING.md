@@ -1,6 +1,6 @@
 # Not doing
 
-Deliberate decisions to leave something as it is, with the reasoning, so they are not re-raised as defects. Delete an entry if the reasoning stops holding, or move it back to [todo.md](todo.md) when it is prioritized.
+Deliberate decisions to leave something as it is, with the reasoning, so they are not re-raised as defects. Delete an entry if the reasoning stops holding, or move it to [backlog.md](backlog.md) when it is prioritized.
 
 ## Vespa direct document lookup
 
@@ -59,13 +59,13 @@ the last server score while the browser run is in progress remains possible.
 
 The HTML user page does not display the digest. Migration only needs the JSON export, so that display was removed.
 
-## [MIGRATION-FOLLOWUP] Remove runtime forwarding adapters
+## Remove runtime forwarding adapters
 
 Retain the scoped adapters and named async accessors used by bootstrap, wizard, tuning and snapshots. Removing forwarding would move dependency selection and receiver binding into consumers without removing an owner, request or state copy. A generic facade would duplicate the existing capability groups.
 
 **Revisit if:** a concrete dependency design meaningfully simplifies consumers while preserving shared instances, startup order, Promise/error/microtask timing, method receivers and tuning's `draft()` versus wizard's `editable()`.
 
-## [MIGRATION-FOLLOWUP] Share initial annotation reads between the list and graph
+## Share initial annotation reads between the list and graph
 
 Rails already renders the list with the case page; only the graph makes an initial annotation JSON GET. Retain the separate projections: removing the remaining GET would change startup freshness and independent failure handling, while a shared store would add mutation and invalidation coordination. The measured saving does not justify that work. Snapshot catalogs also retain a fresh read on every modal open.
 
@@ -102,15 +102,15 @@ Same review as above; on 2026-10-19 the user chose to keep these. Evidence is in
 
 **Revisit if:** users report missing the Legacy behaviour for any of these.
 
-## [PREEXISTING] Wizard TLS reload exposes basic-auth credentials
+## Wizard TLS reload exposes basic-auth credentials
 
 The `http`↔`https` switch is a cross-origin navigation, so browser storage and `Secure` session cookies cannot provide a direct handoff. A short-lived, single-use opaque token could retrieve server-side pending state without sharing those cookies, keeping the credential itself out of browser history and URL logs. Redemption over plaintext `http` would still carry transport risk. This mitigation is deferred, not technically impossible.
 
-## [PREEXISTING] Wizard TLS reload loses endpoint-specific settings
+## Wizard TLS reload loses endpoint-specific settings
 
 The same server-side handoff could preserve the full pending endpoint configuration (headers, mapper code, field selections), including explicit empty values, without reapplying engine defaults over it. This work is deferred; currently users re-enter those settings after the switch.
 
-## [PREEXISTING] Stored search-endpoint credentials are serialized to members
+## Stored search-endpoint credentials are serialized to members
 
 **Why deferred:** Plain `http` search engines must remain supported, and direct browser searches against them need the stored `api_basic_auth_credential` and custom headers in the client. Withholding secrets means mandatory server-side proxying, which a direct browser search cannot use; an HTTPS-hosted Quepid also cannot call `http` engines from the browser (mixed content). Needs a decision on the credential-sharing contract before any change.
 

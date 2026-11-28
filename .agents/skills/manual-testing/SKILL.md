@@ -4,8 +4,8 @@ description: >-
   Runs and records Quepid's manual testing scenarios (docs/manual-testing/).
   Finds due scenarios with bin/manual_test_status, proposes a representative
   sample, drives scenarios end-to-end (Playwright MCP or by hand), compares
-  divergent behavior against pre-deangularization main, and updates
-  tracking.yml with the coverage actually verified. Use when asked for a
+  divergent behavior against an earlier main, and updates tracking.yml with
+  the coverage actually verified. Use when asked for a
   manual testing pass, when bin/manual_test_status reports due or age-expired
   scenarios, or when browser-verifying a change against its scenarios.
 ---
@@ -30,8 +30,8 @@ The always-on triggers (when to run `bin/manual_test_status`, age-expired scenar
 
 ## When behavior differs from a scenario
 
-- When observed behavior differs from a manual scenario's expectation, compare it with the same surface on pre-deangularization `main` before classifying it or proposing a fix. Go back far enough to recover the Angular implementation (months if needed), record the baseline commit and source evidence, and distinguish migration regressions, pre-existing defects, and unsupported test expectations. Historical source inspection is not a live historical replay; state that limit explicitly.
-- No live AngularJS instance is kept; the last pre-removal commit is `8ceb99e9`, so read its source with `git show 8ceb99e9:<path>`. For a live replay of a recent ref, use the diff baseline (`bin/ui_diff_up <ref>`, :3003) rather than flipping the dev server's sources.
+- When observed behavior differs from a manual scenario's expectation, compare it with the same surface on an earlier `main` before classifying it or proposing a fix: replay it on the diff baseline (`bin/ui_diff_up <ref>`, :3003) rather than flipping the dev server's sources. Record the baseline commit and evidence, and distinguish regressions, long-standing defects and unsupported test expectations.
+- For behavior that dates from the AngularJS app (removed in #1842), read its source at `8ceb99e9` with `git show 8ceb99e9:<path>`. Source inspection is not a live replay; state that limit explicitly.
 
 ## Driving scenarios
 

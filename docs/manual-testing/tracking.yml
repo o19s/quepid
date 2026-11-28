@@ -392,7 +392,7 @@ parts:
           archive-confirm: "3.5/archive-confirm"
         last_run: 2026-10-17T14:49:11Z
         result: pass
-        notes: "Current: Archived filter lists archived cases and Unarchive case asks \"Confirm Unarchive <case>?\" then restores the case (used to restore a fixture case). Legacy used a different modal (recorded in todo.md). Not covered: Archive case from the list."
+        notes: "Current: Archived filter lists archived cases and Unarchive case asks \"Confirm Unarchive <case>?\" then restores the case (used to restore a fixture case). Legacy used a different modal (decided in the case-list parity review; see NOT-DOING.md). Not covered: Archive case from the list."
         paths: ["app/controllers/cases_controller.rb", "app/views/cases/index.html.erb", "app/javascript/controllers/destructive_form_behavior.js", "app/javascript/utils/bs_modal.js", "app/models/concerns/text_search.rb", "app/views/shared/_index_filters.html.erb", "app/views/shared/_index_pagination.html.erb", "app/javascript/controllers/auto_submit_controller.js", "app/javascript/controllers/confirm_dialog_controller.js", "app/views/shared/_confirm_modal.html.erb", "app/javascript/application.js"]
       "3.6":
         title: "Share a case from the list"
@@ -1087,7 +1087,7 @@ parts:
           default-proxy-controls: "7.13/default-proxy-controls"
         last_run: 2026-10-20T20:46:18Z
         result: fail
-        notes: "Covered live via Playwright MCP on Current :3000: temporary required-proxy flag enabled and same server restarted; Edit hides proxy/JSONP, hiddenfalse tamper422 retains name/error, correctedtrue303. Mapper hides switch. Wizard rejects existingTMDBSolr, accepts disposable proxyGET endpoint, validates then finishes1query case1067525021 retaining endpoint1048858388/GET/proxytrue. Original.env exact bytes restored and same server restarted; proxy/JSONP controls return. Not covered live: new/unreachable endpoint validation, incompatible mid-try Finish or mapper save matrix, or Legacy/diff-baseline replay. Unresolved earlier failure evidence: Prior archived/dummy-credential endpoint reuse failure classified2026-10-19 as inherited lookup behavior from#1705, not required-proxy regression (after-angular-removal.md); clean fixture did not retest it."
+        notes: "Covered live via Playwright MCP on Current :3000: temporary required-proxy flag enabled and same server restarted; Edit hides proxy/JSONP, hiddenfalse tamper422 retains name/error, correctedtrue303. Mapper hides switch. Wizard rejects existingTMDBSolr, accepts disposable proxyGET endpoint, validates then finishes1query case1067525021 retaining endpoint1048858388/GET/proxytrue. Original.env exact bytes restored and same server restarted; proxy/JSONP controls return. Not covered live: new/unreachable endpoint validation, incompatible mid-try Finish or mapper save matrix, or Legacy/diff-baseline replay. Unresolved earlier failure evidence: Prior archived/dummy-credential endpoint reuse failure classified2026-10-19 as inherited lookup behavior from#1705, not required-proxy regression (backlog.md); clean fixture did not retest it."
         paths: ["config/initializers/customize_quepid.rb", "app/models/search_endpoint.rb", "app/helpers/application_helper.rb", "app/views/search_endpoints/_form.html.erb", "app/views/shared/_wizard_modal.html.erb", "app/javascript/controllers/wizard_controller.js", "app/views/mapper_wizards/show.html.erb", "app/views/mapper_wizards/_mapper_editor.html.erb"]
 
   "08":
@@ -2129,7 +2129,7 @@ parts:
     file: 16-cross-cutting-bs5-responsive-and-accessibility.md
     scenarios:
       "16.1":
-        title: "Popover & tooltip paint check (BS3↔BS5 trap)"
+        title: "Popover & tooltip paint check (BS5 paint trap)"
         screenshots:
           narrow-popover: "16.1/narrow-popover"
           tooltip: "16.1/tooltip"
