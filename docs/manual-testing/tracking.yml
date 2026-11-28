@@ -2295,19 +2295,16 @@ parts:
         title: "Screenshot viewer and screen history"
         screenshots:
           analytics-pair: "17.11/analytics-pair"
-          difference-navigation: "17.11/difference-navigation"
-          approval-navigation: "17.11/approval-navigation"
           claude-ready: "17.11/claude-ready"
           recapture: "17.11/recapture"
           capture-failure: "17.11/capture-failure"
           approval: "17.11/approval"
           archive: "17.11/archive"
           history: "17.11/history"
-          legacy: "17.11/legacy"
           sections: "17.11/sections"
-        last_run: 2026-10-20T20:55:41Z
+        last_run: 2026-11-28T17:01:30Z
         result: pass
-        notes: "Covered live via Playwright MCP: registered8inspected Current states plus2earlier and analytics Legacy; viewer11screen branch loads. Analytics Previous explicitly absent, Legacy/Current both1280px loaded and switching preserves Current; Approve persisted reload/reselection, Undo restored Unreviewed; History only1selectedscreen entry; Archive has no approval. Not covered live: recapture/Claude failure/concurrency/source-change/difference-navigation timing matrices; existing corpus from other branches not imported."
+        notes: "Covered live via Playwright MCP: registered8inspected Current states plus2earlier and analytics Legacy; viewer11screen branch loads. Analytics Previous explicitly absent, Legacy/Current both1280px loaded and switching preserves Current; Approve persisted reload/reselection, Undo restored Unreviewed; History only1selectedscreen entry; Archive has no approval. Not covered live: recapture/Claude failure/concurrency/source-change/difference-navigation timing matrices; existing corpus from other branches not imported. Partial re-check 2026-11-28 after removing Legacy screenshot support (Legacy tab, Browse legacy/current differences, Approve & next, --legacy-* recorder flags): regenerated manifest; viewer on 127.0.0.1:3456 loads 91 screens with subtitle 'Left: Previous · Right: Current', no Legacy tab or difference browser, Previous/Current panels with tint and diff map, ArrowRight navigation; only console error is the favicon 404. screen-history (49), capture-recipes and capture-claude (6) node tests pass. Dropped the legacy, difference-navigation and approval-navigation screenshot links. Not re-run: approval, recapture, Claude fallback and archive/history flows."
         paths: ["test/playwright/screenshot-viewer.html", "test/playwright/generate-screenshot-manifest.mjs", "test/playwright/screenshot-viewer-server.mjs", "test/playwright/screen-history.mjs", "test/playwright/record-screenshot.mjs", "test/playwright/screen-history.test.mjs", "test/playwright/png-diff.mjs", "test/playwright/screenshot-tracker.mjs", "test/playwright/screenshot-dependencies.mjs", "test/playwright/screenshot-status.mjs", "test/playwright/screenshot-reviews.mjs", "test/playwright/capture-registry.mjs", "test/playwright/capture-recipes.mjs", "test/playwright/capture-screenshot.mjs", "test/playwright/capture-jobs.mjs", "test/playwright/capture-recipes.test.mjs", "test/playwright/capture-options.mjs", "test/playwright/capture-claude.mjs", "test/playwright/capture-agent.md", "test/playwright/capture-claude.test.mjs"]
       "17.12":
         title: "Routine visual regression suite"
