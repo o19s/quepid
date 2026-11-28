@@ -504,6 +504,7 @@ class SampleData < Thor
     star_movies_book.owner = realistic_activity_user
     star_movies_book.scale = ndcg_scorer.scale
     star_movies_book.scale_with_labels = ndcg_scorer.scale_with_labels
+    star_movies_book.teams << osc unless star_movies_book.teams.include?(osc)
     # Attached, not auto-run: it judges when someone starts it from the book.
     star_movies_book.ai_judges << osc_ai_judge unless star_movies_book.ai_judges.include?(osc_ai_judge)
     star_movies_book.save
