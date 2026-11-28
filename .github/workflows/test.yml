@@ -55,9 +55,8 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: docker/setup-buildx-action@v4
-      # Prebuild both locally built images from the GitHub Actions cache, so
-      # bin/setup_docker nobuild can skip compose's uncached builds.
-      # quepid-app is the name compose gives the app service's image.
+      # Build the app image from the cache the frontend job writes. quepid-app
+      # is the name compose gives the app service's image.
       - name: Build app image
         uses: docker/build-push-action@v7
         with:
@@ -65,18 +64,21 @@ jobs:
           tags: quepid-app
           load: true
           cache-from: type=gha,scope=dev-image
-      - name: Build keycloak image
-        uses: docker/build-push-action@v7
-        with:
-          context: keycloak
-          tags: chorus-keycloak
-          load: true
-          cache-from: type=gha,scope=keycloak
-          cache-to: type=gha,scope=keycloak,mode=max
-      - name: Build the stack
-        run: bin/setup_docker nobuild
+      # Only what rails test needs: rails test itself runs yarn install, the
+      # JS/CSS build and the test schema load. No keycloak, Playwright browsers
+      # or development seed data.
+      # Ollama runs here only, for the two tests that call a real model
+      # (llm_service_test, experiment_with_ruby_llm_test); they skip in the other jobs.
+      - name: Start services
+        run: |
+          cp config/database.yml.sample config/database.yml
+          cp .env.example .env
+          docker compose up -d --wait mysql ollama
+          docker exec ollama ollama pull qwen3:0.6b
+          docker compose run --rm --no-deps app bin/rails db:test:prepare
       - name: Test
-        run: bin/docker r rails test
+        # --no-deps: don't start every service the app depends on in dev.
+        run: docker compose run --rm --no-deps app bin/rails test
 
   test-sqlite:
     runs-on: ubuntu-latest
@@ -85,9 +87,8 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: docker/setup-buildx-action@v4
-      # Prebuild both locally built images from the GitHub Actions cache, so
-      # bin/setup_docker nobuild can skip compose's uncached builds.
-      # quepid-app is the name compose gives the app service's image.
+      # Build the app image from the cache the frontend job writes. quepid-app
+      # is the name compose gives the app service's image.
       - name: Build app image
         uses: docker/build-push-action@v7
         with:
@@ -95,18 +96,17 @@ jobs:
           tags: quepid-app
           load: true
           cache-from: type=gha,scope=dev-image
-      - name: Build keycloak image
-        uses: docker/build-push-action@v7
-        with:
-          context: keycloak
-          tags: chorus-keycloak
-          load: true
-          cache-from: type=gha,scope=keycloak
-          cache-to: type=gha,scope=keycloak,mode=max
-      - name: Build the stack
-        run: bin/setup_docker nobuild
+      # Only what rails test needs: rails test itself runs yarn install, the
+      # JS/CSS build and the test schema load. No keycloak, Playwright browsers
+      # or development seed data.
+      - name: Start services
+        run: |
+          cp config/database.yml.sample config/database.yml
+          cp .env.example .env
+          docker compose run --rm --no-deps app bin/rails db:test:prepare
       - name: Test
-        run: bin/docker r rails test
+        # --no-deps: don't start every service the app depends on in dev.
+        run: docker compose run --rm --no-deps app bin/rails test
 
   test-postgresql:
     runs-on: ubuntu-latest
@@ -115,9 +115,8 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: docker/setup-buildx-action@v4
-      # Prebuild both locally built images from the GitHub Actions cache, so
-      # bin/setup_docker nobuild can skip compose's uncached builds.
-      # quepid-app is the name compose gives the app service's image.
+      # Build the app image from the cache the frontend job writes. quepid-app
+      # is the name compose gives the app service's image.
       - name: Build app image
         uses: docker/build-push-action@v7
         with:
@@ -125,15 +124,15 @@ jobs:
           tags: quepid-app
           load: true
           cache-from: type=gha,scope=dev-image
-      - name: Build keycloak image
-        uses: docker/build-push-action@v7
-        with:
-          context: keycloak
-          tags: chorus-keycloak
-          load: true
-          cache-from: type=gha,scope=keycloak
-          cache-to: type=gha,scope=keycloak,mode=max
-      - name: Build the stack
-        run: bin/setup_docker nobuild
+      # Only what rails test needs: rails test itself runs yarn install, the
+      # JS/CSS build and the test schema load. No keycloak, Playwright browsers
+      # or development seed data.
+      - name: Start services
+        run: |
+          cp config/database.yml.sample config/database.yml
+          cp .env.example .env
+          docker compose up -d --wait postgres
+          docker compose run --rm --no-deps app bin/rails db:test:prepare
       - name: Test
-        run: bin/docker r rails test
+        # --no-deps: don't start every service the app depends on in dev.
+        run: docker compose run --rm --no-deps app bin/rails test
