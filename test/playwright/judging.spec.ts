@@ -77,7 +77,7 @@ test.describe("Single-item judging", () => {
         `books/${BOOK_ID}/judgements?filtered=1&q=query_doc_pair_id:${queryDocPairId}`
       )
       const rows = page.locator("table tbody tr")
-      const newRow = rows.filter({ has: page.getByText("User With Realistic Activity In Quepid") })
+      const newRow = rows.filter({ has: page.getByText("User With Realistic Activity") })
       await expect(newRow).toHaveCount(1)
       await expect(newRow.getByRole("cell", { name: "1.0" })).toBeVisible()
 

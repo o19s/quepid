@@ -140,11 +140,11 @@ class SampleData < Thor
     print_user_info user_params
 
     ######################################
-    # User with Realistic Activity in Quepid
+    # User with Realistic Activity
     ######################################
 
     user_specifics = {
-      name:          'User with Realistic Activity in Quepid',
+      name:          'User with Realistic Activity',
       email:         'quepid+realisticActivity@o19s.com',
       administrator: true,
     }
