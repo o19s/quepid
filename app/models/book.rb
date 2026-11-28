@@ -218,6 +218,7 @@ class Book < ApplicationRecord
       .where(judgements: { updated_at: start_date.beginning_of_day.. })
       .group(:user_id, Arel.sql('DATE(judgements.updated_at)'))
       .count
+      .transform_keys { |uid, day| [ uid, day.to_date ] } # SQLite returns DATE() as a String
     totals = judgements.where(user_id: user_ids).group(:user_id).count
     last_ats = judgements.where(user_id: user_ids).group(:user_id).maximum(:updated_at)
 
