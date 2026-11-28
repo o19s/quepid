@@ -8,7 +8,7 @@ review; recorded here so the duplication doesn't just get re-discovered and re-l
 time someone touches these files. When something is fixed, remove its entry — do not add a
 completed section or keep resolved items for history.
 
-Ratings appear as `P2 I3 C1` beside each item, same scale as [todo.md](todo.md):
+Ratings appear as `P2 I3 C1` beside each item, same scale as [backlog.md](backlog.md):
 
 | Rating | 0 | 1 | 2 | 3 |
 | --- | --- | --- | --- | --- |

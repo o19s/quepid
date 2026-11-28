@@ -3,7 +3,7 @@ import AxeBuilder from "@axe-core/playwright"
 import { expandFirstQuery, gotoCase } from "./case_helpers"
 
 /**
- * Pragmatic a11y guard when the BS3/BS5 modal stack changes: run axe on the open
+ * Pragmatic a11y guard when the modal stack changes: run axe on the open
  * Explain Query dialog only (not a full WCAG program).
  *
  * `color-contrast` is disabled — legacy theme noise; we care about structure/ARIA/focus

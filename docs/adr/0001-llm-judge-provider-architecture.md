@@ -386,9 +386,7 @@ upstream design history, including superseded extraction names and steps.
 - Current manual scenarios are 12.10 for Jev, 12.6 for images, 12.7 for escalation
   and 12.8 for ownership.
 
-Remaining upstream work and verification limits are in the
-[upstream integration plan](../todo/todo.md#migration-followup-upstream-integration-plan)
-and [remaining audit](../todo/todo.md#remaining-upstream-integration-audit).
+Remaining upstream work is tracked in [backlog.md](../todo/backlog.md).
 The earlier Batch 4 and final reconciliation ledgers are no longer present in the working tree.
 For test commands, use the existing server container per the
 [developer guide](../../DEVELOPER_GUIDE.md#iii-run-tests), rather than the

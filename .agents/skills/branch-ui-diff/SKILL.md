@@ -19,8 +19,6 @@ Follow the authoritative [Screenshot capture and diffing guide](../../../docs/sc
 for [baseline selection](../../../docs/screenshot_review.md#comparison-baselines),
 [capture and verification conventions](../../../docs/screenshot_review.md#capture-and-verification),
 and [routine screen history](../../../docs/screenshot_review.md#screen-capture-history).
-For historical comparisons, use [the isolated historical instance](../../../docs/legacy_comparison.md)
-instead of the branch comparison steps below.
 
 Proves what a branch actually changed on screen, by running **two Quepid instances at once**
 on the **same data** — the branch's base ref on one port, the current code on another — instead of the older approach of
@@ -118,7 +116,7 @@ of the branch-diff scenario discovery below.
 
 5. **Bring up the old-code instance:**
    ```
-   ./bin/ui_diff_up [BASE_REF] [PORT]     # PORT defaults to 3003 (3001 is bin/legacy's)
+   ./bin/ui_diff_up [BASE_REF] [PORT]     # PORT defaults to 3003
    ```
    Use the permanent instance specified in [Comparison baselines](../../../docs/screenshot_review.md#comparison-baselines).
    The command is idempotent: if `quepid_app_ui_diff` is already serving that ref it

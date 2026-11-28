@@ -209,7 +209,7 @@ class BookImporter
     # A pair can hold several judgements from "nobody", so don't look one up by "the judgement
     # with no judge" - that merges them all into a single row and loses ratings. The cost of
     # always building instead: importing the same file twice creates duplicates, and once a pair
-    # has 3+ judgements its rating is calculated differently. See docs/todo/todo.md.
+    # has 3+ judgements its rating is calculated differently. See docs/todo/backlog.md.
     judgement = user ? query_doc_pair.judgements.find_or_initialize_by(user: user) : query_doc_pair.judgements.build
     judgement.assign_attributes(attrs.slice(*ASSIGNABLE_JUDGEMENT_KEYS))
     judgement.save

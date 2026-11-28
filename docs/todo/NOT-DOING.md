@@ -1,6 +1,6 @@
 # Not doing
 
-Deliberate decisions to leave something as it is, with the reasoning, so they are not re-raised as defects. Delete an entry if the reasoning stops holding, or move it back to [todo.md](todo.md) when it is prioritized.
+Deliberate decisions to leave something as it is, with the reasoning, so they are not re-raised as defects. Delete an entry if the reasoning stops holding, or move it to [backlog.md](backlog.md) when it is prioritized.
 
 ## Vespa direct document lookup
 
@@ -59,21 +59,25 @@ the last server score while the browser run is in progress remains possible.
 
 The HTML user page does not display the digest. Migration only needs the JSON export, so that display was removed.
 
-## [MIGRATION-FOLLOWUP] Remove runtime forwarding adapters
+## Remove runtime forwarding adapters
 
 Retain the scoped adapters and named async accessors used by bootstrap, wizard, tuning and snapshots. Removing forwarding would move dependency selection and receiver binding into consumers without removing an owner, request or state copy. A generic facade would duplicate the existing capability groups.
 
 **Revisit if:** a concrete dependency design meaningfully simplifies consumers while preserving shared instances, startup order, Promise/error/microtask timing, method receivers and tuning's `draft()` versus wizard's `editable()`.
 
-## [MIGRATION-FOLLOWUP] Share initial annotation reads between the list and graph
+## Share initial annotation reads between the list and graph
 
 Rails already renders the list with the case page; only the graph makes an initial annotation JSON GET. Retain the separate projections: removing the remaining GET would change startup freshness and independent failure handling, while a shared store would add mutation and invalidation coordination. The measured saving does not justify that work. Snapshot catalogs also retain a fresh read on every modal open.
 
 **Revisit if:** representative production measurements justify the coordination and a concrete design preserves list errors, graph refresh and `annotations:changed`.
 
+## Case list row actions and score precision
+
+By user choice (2026-11-28), case list rows keep only Share and Archive; Rename, Delete and Export stay in the case workbench (header double-click, toolbar), as the Rails list from `aa076cb3` (inside #1642) left them. The score keeps three decimal places (`number_with_precision(…, precision: 3)`) rather than Legacy's full precision. The same review restored the owner filter (Mine / Shared with me), the unrated frog and relative last-run times; the archive confirmation already explained where archived cases go.
+
 ## Angular parity: changes kept after the 2026-10-17 review
 
-The parity review compared these with Legacy (`8ceb99e9`, replayed on :3001) and found no recorded decision for any of them. On 2026-10-17 the user chose which to restore. The ones below were not chosen, so they stay. Item-level evidence is in [parity checklist](../manual-testing/angular-parity-checklist.md) rows 2, 11, 27, 36 and 104.
+The parity review compared these with Legacy (`8ceb99e9`, replayed on the Legacy comparison instance) and found no recorded decision for any of them. On 2026-10-17 the user chose which to restore. The ones below were not chosen, so they stay. Item-level evidence is in the [parity checklist](https://github.com/o19s/quepid/blob/e6e35ef8c/docs/manual-testing/angular-parity-checklist.md) rows 2, 11, 27, 36 and 104.
 
 - **Deleting a try asks for confirmation** ("Are you sure you want to delete … This cannot be undone."). Legacy deleted immediately. Kept because the deletion can't be undone.
 - **Annotations tab intro copy** fixes Legacy's typos ("help your remember") and shortens the second paragraph.
@@ -85,7 +89,7 @@ Rerun My Searches! keeping the drawer open was listed with these but is not a ch
 
 ## Angular parity: changes kept after the 2026-10-19 review
 
-Same review as above; on 2026-10-19 the user chose to keep these. Evidence is in [parity checklist](../manual-testing/angular-parity-checklist.md) rows 5, 22, 24, 31, 48 and 89.
+Same review as above; on 2026-10-19 the user chose to keep these. Evidence is in the [parity checklist](https://github.com/o19s/quepid/blob/e6e35ef8c/docs/manual-testing/angular-parity-checklist.md) rows 5, 22, 24, 31, 48 and 89.
 
 - **Query Options keeps the modal open on invalid JSON.** Legacy closed it on **Set Options** and then flashed "Please provide a valid JSON object.", losing the edit. Current shows the same flash with the modal still open, so the text can be fixed.
 - **A `media:` field with no media extension shows its value as text.** Legacy showed only the label.
@@ -98,15 +102,15 @@ Same review as above; on 2026-10-19 the user chose to keep these. Evidence is in
 
 **Revisit if:** users report missing the Legacy behaviour for any of these.
 
-## [PREEXISTING] Wizard TLS reload exposes basic-auth credentials
+## Wizard TLS reload exposes basic-auth credentials
 
 The `http`↔`https` switch is a cross-origin navigation, so browser storage and `Secure` session cookies cannot provide a direct handoff. A short-lived, single-use opaque token could retrieve server-side pending state without sharing those cookies, keeping the credential itself out of browser history and URL logs. Redemption over plaintext `http` would still carry transport risk. This mitigation is deferred, not technically impossible.
 
-## [PREEXISTING] Wizard TLS reload loses endpoint-specific settings
+## Wizard TLS reload loses endpoint-specific settings
 
 The same server-side handoff could preserve the full pending endpoint configuration (headers, mapper code, field selections), including explicit empty values, without reapplying engine defaults over it. This work is deferred; currently users re-enter those settings after the switch.
 
-## [PREEXISTING] Stored search-endpoint credentials are serialized to members
+## Stored search-endpoint credentials are serialized to members
 
 **Why deferred:** Plain `http` search engines must remain supported, and direct browser searches against them need the stored `api_basic_auth_credential` and custom headers in the client. Withholding secrets means mandatory server-side proxying, which a direct browser search cannot use; an HTTPS-hosted Quepid also cannot call `http` engines from the browser (mixed content). Needs a decision on the credential-sharing contract before any change.
 

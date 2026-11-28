@@ -121,9 +121,6 @@ docker compose run --rm app bin/rails db:setup
 
 #### 4. Running the app
 
-For a simultaneous pre-Angular-removal / Bootstrap 3 baseline with its own database
-and ports, see [Historical Quepid comparison instance](docs/legacy_comparison.md).
-
 Now fire up Quepid locally at http://localhost:3000 (or the port set by `APP_PORT`):
 
 ```bash
@@ -436,7 +433,7 @@ For CSS/layout changes, run `yarn test:visual` inside the existing server contai
 (`docker compose exec app`, or `docker exec <actual-server-name>` for a wrapper-started
 server). This focused suite compares 20 representative desktop/narrow captures
 using native Playwright/Pixelmatch; the full behavioral E2E suite remains separate.
-The screenshot viewer retains dated manual/migration evidence and is not this gate.
+The screenshot viewer retains dated manual-testing evidence and is not this gate.
 
 The suite uses the existing static-search case selected by `QUEPID_E2E_CASE_ID`,
 blocks external browser requests, and exercises forms without submitting writes.
@@ -445,7 +442,7 @@ score PUTs are fulfilled locally while the browser still calculates real scores.
 case must retain the static snapshot and expected queries; an unavailable/drifted
 fixture is a setup failure, not permission to accept different baselines. Run in
 the same container/browser environment as baseline generation. Real external
-search, persistence and wider migration parity remain covered separately.
+search and persistence remain covered separately.
 
 Inspect failures in Playwright's HTML report at
 `test/playwright/test-results/visual-report/index.html` (host-mounted, gitignored).
