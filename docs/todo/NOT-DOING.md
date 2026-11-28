@@ -71,9 +71,13 @@ Rails already renders the list with the case page; only the graph makes an initi
 
 **Revisit if:** representative production measurements justify the coordination and a concrete design preserves list errors, graph refresh and `annotations:changed`.
 
+## Case list row actions and score precision
+
+By user choice (2026-11-28), case list rows keep only Share and Archive; Rename, Delete and Export stay in the case workbench (header double-click, toolbar), as the Rails list from `aa076cb3` (inside #1642) left them. The score keeps three decimal places (`number_with_precision(…, precision: 3)`) rather than Legacy's full precision. The rest of that review's findings are in [todo.md](todo.md).
+
 ## Angular parity: changes kept after the 2026-10-17 review
 
-The parity review compared these with Legacy (`8ceb99e9`, replayed on :3001) and found no recorded decision for any of them. On 2026-10-17 the user chose which to restore. The ones below were not chosen, so they stay. Item-level evidence is in [parity checklist](../manual-testing/angular-parity-checklist.md) rows 2, 11, 27, 36 and 104.
+The parity review compared these with Legacy (`8ceb99e9`, replayed on the Legacy comparison instance) and found no recorded decision for any of them. On 2026-10-17 the user chose which to restore. The ones below were not chosen, so they stay. Item-level evidence is in the [parity checklist](https://github.com/o19s/quepid/blob/e6e35ef8c/docs/manual-testing/angular-parity-checklist.md) rows 2, 11, 27, 36 and 104.
 
 - **Deleting a try asks for confirmation** ("Are you sure you want to delete … This cannot be undone."). Legacy deleted immediately. Kept because the deletion can't be undone.
 - **Annotations tab intro copy** fixes Legacy's typos ("help your remember") and shortens the second paragraph.
@@ -85,7 +89,7 @@ Rerun My Searches! keeping the drawer open was listed with these but is not a ch
 
 ## Angular parity: changes kept after the 2026-10-19 review
 
-Same review as above; on 2026-10-19 the user chose to keep these. Evidence is in [parity checklist](../manual-testing/angular-parity-checklist.md) rows 5, 22, 24, 31, 48 and 89.
+Same review as above; on 2026-10-19 the user chose to keep these. Evidence is in the [parity checklist](https://github.com/o19s/quepid/blob/e6e35ef8c/docs/manual-testing/angular-parity-checklist.md) rows 5, 22, 24, 31, 48 and 89.
 
 - **Query Options keeps the modal open on invalid JSON.** Legacy closed it on **Set Options** and then flashed "Please provide a valid JSON object.", losing the edit. Current shows the same flash with the modal still open, so the text can be fixed.
 - **A `media:` field with no media extension shows its value as text.** Legacy showed only the label.
