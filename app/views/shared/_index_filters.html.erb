@@ -16,6 +16,11 @@
     <% end %>
   <% end %>
 <% end %>
+<%# Every index select auto-submits with the same compact styling. %>
+<% auto_submit_select = ->(name, options, selected) do
+     select_tag name, options_for_select(options, selected), class: 'form-select form-select-sm', style: 'width: auto; min-width: 140px;',
+                data: { controller: "auto-submit", action: "change->auto-submit#submit" }
+   end %>
 <% controls = capture do %>
   <% local_assigns.fetch(:hidden_fields, {}).each do |name, value| %>
     <%= hidden_field_tag name, value %>
@@ -24,8 +29,7 @@
     <div class="mb-0 d-flex flex-wrap align-items-center gap-3 fs-6">
       <%= search %>
       <% if local_assigns[:judge_options] %>
-        <%= select_tag :user_id, options_for_select([['All Judges', '']] + judge_options, params[:user_id]),
-            class: 'form-select form-select-sm', style: 'width: auto; min-width: 140px;', data: { controller: "auto-submit", action: "change->auto-submit#submit" } %>
+        <%= auto_submit_select.call(:user_id, [['All Judges', '']] + judge_options, params[:user_id]) %>
       <% end %>
       <% if local_assigns.fetch(:checkboxes, []).any? %>
         <div class="d-flex align-items-center gap-3">
@@ -38,18 +42,18 @@
           <% end %>
         </div>
       <% end %>
-      <% local_assigns.fetch(:selects, []).each do |labeled_select| %>
-        <div class="col-auto d-flex align-items-center">
-          <%= label_tag labeled_select.fetch(:name), "#{labeled_select.fetch(:label)}:", class: 'me-2 mb-0' %>
-          <%= select_tag labeled_select.fetch(:name), options_for_select(labeled_select.fetch(:options), labeled_select[:selected]),
-              class: 'form-select form-select-sm', style: 'width: auto; min-width: 140px;', data: { controller: "auto-submit", action: "change->auto-submit#submit" } %>
+      <% local_assigns.fetch(:toggles, []).each do |toggle_group| %>
+        <div class="btn-group" role="group" aria-label="<%= toggle_group.fetch(:label) %>">
+          <% toggle_group.fetch(:options).each do |value, label| %>
+            <% toggle_id = "#{toggle_group.fetch(:name)}-#{value}" %>
+            <%= check_box_tag "#{toggle_group.fetch(:name)}[]", value, toggle_group.fetch(:checked).include?(value), id: toggle_id,
+                class: 'btn-check', data: { controller: "auto-submit", action: "change->auto-submit#submit" } %>
+            <%= label_tag toggle_id, label, class: 'btn btn-outline-secondary btn-sm' %>
+          <% end %>
         </div>
       <% end %>
       <% if local_assigns[:team_options] %>
-        <% team_select = capture do %>
-          <%= select_tag :team_id, options_for_select([['All', '']] + team_options, params[:team_id]),
-              class: 'form-select form-select-sm', style: 'width: auto; min-width: 140px;', data: { controller: "auto-submit", action: "change->auto-submit#submit" } %>
-        <% end %>
+        <% team_select = auto_submit_select.call(:team_id, [['All', '']] + team_options, params[:team_id]) %>
         <% if local_assigns[:team_label] %>
           <div class="col-auto d-flex align-items-center">
             <label for="team_id" class="me-2 mb-0">Team:</label>

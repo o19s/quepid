@@ -14,7 +14,7 @@ The Cases list page (`/cases`) is where you find, filter, create, import, archiv
   3. Type a partial case name into the filter box, submit.
   4. Type an exact case ID into the filter box, submit.
   5. Use the **Team** dropdown to filter to a specific team's cases; set back to "All".
-  6. Use the **Owner** dropdown: **Mine** lists only cases you own; **Shared with me** lists cases you see through a team but don't own (including cases whose owner is gone); set back to "All".
+  6. Use the **Mine | Shared with me** toggle buttons: **Mine** lists only cases you own; **Shared with me** lists cases you see through a team but don't own (including cases whose owner is gone). With neither (or both) toggled, every case is listed.
   7. Check the **Archived** checkbox — list should auto-submit and switch to archived cases only. Uncheck to return to active cases.
 - **Expected:** Each filter narrows the list correctly; filters can combine (e.g., owner + team + text + archived together).
 - **Edge cases:**

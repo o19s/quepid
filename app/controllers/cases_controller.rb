@@ -5,17 +5,19 @@ class CasesController < ApplicationController
 
   before_action :set_case, only: [ :archive, :unarchive, :destroy, :destroy_queries ]
 
-  # The case list's owner filter values; anything else lists every involved case.
-  OWNER_FILTERS = %w[mine shared].freeze
+  # The case list's owner toggles. Checking exactly one narrows the list to it;
+  # none or both lists every involved case. Other values are ignored.
+  OWNER_FILTERS = { 'mine' => 'Mine', 'shared' => 'Shared with me' }.freeze
 
   def index
     @archived = deserialize_bool_param(params[:archived])
     @filter_q = params[:q].to_s.strip
     @filter_team_id = params[:team_id].to_s.strip
-    @filter_owner = params[:owner].to_s.presence_in(OWNER_FILTERS)
+    @filter_owners = Array(params[:owner]).map(&:to_s) & OWNER_FILTERS.keys
+    @filtered = [ @filter_q, @filter_team_id, @filter_owners ].any?(&:present?) || @archived
 
-    # Get all cases the user is involved with (owned or via teams)
-    query = filter_by_owner(current_user.cases_involved_with)
+    # Get the cases the user is involved with (owned or via teams), narrowed by owner
+    query = involved_cases_by_owner
 
     # Apply team filter
     query = query.joins(:teams).where(teams: { id: @filter_team_id }) if @filter_team_id.present?
@@ -83,13 +85,15 @@ class CasesController < ApplicationController
 
   private
 
-  # "shared" is every involved case the user doesn't own, including team cases whose owner is gone.
-  def filter_by_owner query
-    case @filter_owner
-    when 'mine' then query.where(owner: current_user)
-    when 'shared' then query.where.not(owner: current_user).or(query.where(owner: nil))
-    else query
-    end
+  # Every owned case is involved, so "mine" skips the team subquery; "shared" keeps
+  # team cases whose owner is gone, which `where.not` alone would drop.
+  def involved_cases_by_owner
+    return Case.where(owner: current_user) if %w[mine] == @filter_owners
+
+    involved = current_user.cases_involved_with
+    return involved unless %w[shared] == @filter_owners
+
+    involved.where.not(owner: current_user).or(involved.where(owner: nil))
   end
 
   def require_login

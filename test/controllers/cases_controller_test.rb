@@ -3,6 +3,8 @@
 require 'test_helper'
 
 class CasesControllerTest < ActionDispatch::IntegrationTest
+  UNRATED_FROG = '[title="Hop to it! There are unrated results!"]'
+
   let(:user) { users(:random) }
 
   setup do
@@ -150,52 +152,31 @@ class CasesControllerTest < ActionDispatch::IntegrationTest
     end
   end
 
-  test 'index owner filter lists every involved case by default' do
+  test 'index owner toggles narrow to owned or shared cases; none, both or unknown list all' do
     create_owner_filter_cases
+    all = %w[mine shared orphaned]
+    expectations = {
+      []              => [ [], all ],
+      %w[mine]        => [ %w[mine], %w[mine] ],
+      %w[shared]      => [ %w[shared], %w[shared orphaned] ],
+      %w[mine shared] => [ %w[mine shared], all ],
+      %w[nobody]      => [ [], all ],
+    }
 
-    get cases_url(q: 'Owner filter')
+    expectations.each do |owner, (checked, labels)|
+      get cases_url(q: 'Owner filter', owner: owner)
 
-    assert_response :success
-    assert_select 'tbody tr', count: 3
-    assert_select '#owner option[selected]', text: 'All'
-  end
-
-  test 'index owner filter mine lists only cases the user owns' do
-    create_owner_filter_cases
-
-    get cases_url(q: 'Owner filter', owner: 'mine')
-
-    assert_response :success
-    assert_select 'tbody tr', count: 1
-    assert_select 'tbody tr', text: /Owner filter mine/
-    assert_select '#owner option[selected]', text: 'Mine'
-  end
-
-  test 'index owner filter shared lists team cases the user does not own, including ownerless ones' do
-    create_owner_filter_cases
-
-    get cases_url(q: 'Owner filter', owner: 'shared')
-
-    assert_response :success
-    assert_select 'tbody tr', count: 2
-    assert_select 'tbody tr', text: /Owner filter shared/
-    assert_select 'tbody tr', text: /Owner filter orphaned/
-    assert_select '#owner option[selected]', text: 'Shared with me'
-  end
-
-  test 'index owner filter ignores an unknown value' do
-    create_owner_filter_cases
-
-    get cases_url(q: 'Owner filter', owner: 'nobody')
-
-    assert_response :success
-    assert_select 'tbody tr', count: 3
+      assert_response :success
+      assert_equal checked, css_select('input.btn-check[name="owner[]"][checked]').map { |input| input['value'] }, "owner=#{owner.inspect}"
+      assert_equal labels.map { |label| "Owner filter #{label}" }.sort,
+                   css_select('tbody tr td:nth-child(2)').map { |cell| cell.text.strip }.sort, "owner=#{owner.inspect}"
+    end
   end
 
   test 'index does not offer the first-case prompt when the owner filter matches nothing' do
     Case.where(owner: user).find_each { |kase| kase.update!(owner: users(:random_1)) }
 
-    get cases_url(owner: 'mine')
+    get cases_url(owner: %w[mine])
 
     assert_response :success
     assert_select 'tbody tr', count: 0
@@ -213,13 +194,13 @@ class CasesControllerTest < ActionDispatch::IntegrationTest
 
     assert_response :success
     assert_select 'tr', text: /Frog unrated/ do
-      assert_select '[title="Hop to it! There are unrated results!"]', count: 1
+      assert_select UNRATED_FROG, count: 1
     end
     assert_select 'tr', text: /Frog rated/ do
-      assert_select '[title="Hop to it! There are unrated results!"]', count: 0
+      assert_select UNRATED_FROG, count: 0
     end
     assert_select 'tr', text: /Frog never run/ do
-      assert_select '[title="Hop to it! There are unrated results!"]', count: 0
+      assert_select UNRATED_FROG, count: 0
     end
   end
 

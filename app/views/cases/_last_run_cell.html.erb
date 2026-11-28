@@ -1,9 +1,0 @@
-<%# locals: (last_score:) %>
-<%# A case table's Last Run On cell, shared by the case listing and the team page. %>
-<td>
-  <% if last_score.present? && last_score.updated_at.present? %>
-    <%= local_time_ago(last_score.updated_at) %>
-  <% else %>
-    —
-  <% end %>
-</td>

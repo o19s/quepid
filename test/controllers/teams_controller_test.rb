@@ -56,36 +56,19 @@ class TeamsControllerTest < ActionDispatch::IntegrationTest
     Bullet.enable = previous_bullet
   end
 
-  test 'case list marks a case whose latest run left results unrated, as the case listing does' do
+  test 'case list renders the shared last-run cells (unrated frog, relative time) the case listing uses' do
     @team.cases.clear
-    unrated = Case.create!(case_name: 'Team frog unrated', owner: @user)
-    unrated.scores.create!(score: 0.5, user: @user, all_rated: false)
-    rated = Case.create!(case_name: 'Team frog rated', owner: @user)
-    rated.scores.create!(score: 0.5, user: @user, all_rated: true)
-    @team.cases << unrated << rated
-
-    get team_path(@team)
-
-    assert_response :success
-    assert_select 'tr', text: /Team frog unrated/ do
-      assert_select '[title="Hop to it! There are unrated results!"]', count: 1
-    end
-    assert_select 'tr', text: /Team frog rated/ do
-      assert_select '[title="Hop to it! There are unrated results!"]', count: 0
-    end
-  end
-
-  test 'case list shows the last run as a relative time, as the case listing does' do
-    @team.cases.clear
-    kase = Case.create!(case_name: 'Team relative last run', owner: @user)
-    run_at = 2.hours.ago.change(usec: 0)
-    kase.scores.create!(score: 0.5, user: @user, created_at: run_at, updated_at: run_at)
+    kase = Case.create!(case_name: 'Team last run cells', owner: @user)
+    kase.scores.create!(score: 0.5, user: @user, all_rated: false)
     @team.cases << kase
 
     get team_path(@team)
 
     assert_response :success
-    assert_select 'tbody tr time[data-local="time-ago"][datetime=?]', run_at.utc.iso8601
+    assert_select 'tr', text: /Team last run cells/ do
+      assert_select '[title="Hop to it! There are unrated results!"]', count: 1
+      assert_select 'time[data-local="time-ago"]', count: 1
+    end
   end
 
   test 'case, book, scorer and search endpoint lists load their counts without a query per row' do

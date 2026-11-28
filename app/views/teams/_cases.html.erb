@@ -27,15 +27,7 @@
           <td><%= link_to kase.case_name, case_core_path(kase) %></td>
           <td><%= kase.last_try_number || (kase.tries.first&.try_number) %></td>
           <td><%= kase.respond_to?(:queries_count) ? kase.queries_count : kase.queries.size %></td>
-          <%= render 'cases/last_score_cell', last_score: last_score %>
-          <%= render 'cases/last_run_cell', last_score: last_score %>
-          <td>
-            <% if last_score.present? %>
-              <%= last_score.user&.fullname || 'System' %>
-            <% else %>
-              —
-            <% end %>
-          </td>
+          <%= render 'cases/last_run_cells', last_score: last_score %>
           <td><%= ratings_counts.fetch(kase.id, 0) %></td>
           <td><%= kase.owner&.fullname || '—' %></td>
           <td>
