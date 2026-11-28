@@ -22,6 +22,14 @@ class TeamsControllerTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test 'removing a member uses the person-remove icon' do
+    get team_path(@team)
+
+    assert_response :success
+    assert_select 'button[title="Remove member"] i.bi-person-x'
+    assert_select 'button[title="Remove member"] i.bi-x-circle', count: 0
+  end
+
   test 'case list loads latest score summaries in one query and preserves displayed values' do
     previous_bullet = Bullet.enable?
     Bullet.enable = false
