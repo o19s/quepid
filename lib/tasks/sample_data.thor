@@ -392,28 +392,11 @@ class SampleData < Thor
 
     tens_of_queries_case = realistic_activity_user.cases.find_or_create_by case_name: '10s of Queries', nightly: true
 
-    docs_lookup = {}
     generator = ::RatingsGenerator.new search_url, { number: 20 }
 
-    if tens_of_queries_case.queries.count >= 20
-      # Ratings already exist from a prior run of this task - re-fetch each
-      # existing query's own results directly instead of generating a fresh
-      # random set (which wouldn't line up with the already-persisted
-      # queries), so document_fields still get populated on every
-      # idempotent re-run, not just the first.
-      tens_of_queries_case.queries.find_each do |query|
-        generator.fetch_docs_for_query(query.query_text).each do |item|
-          docs_lookup["#{item[:query_text]}|#{item[:doc_id]}"] = item[:doc]
-        end
-      end
-    else
+    # A re-run keeps the queries and ratings from the first run.
+    if tens_of_queries_case.queries.count < 20
       ratings = generator.generate_ratings
-
-      # Create lookup hash for document fields by query_text and doc_id
-      generator.docs.each do |item|
-        key = "#{item[:query_text]}|#{item[:doc_id]}"
-        docs_lookup[key] = item[:doc]
-      end
 
       options = { format: :hash }
       service = ::RatingsImporter.new tens_of_queries_case, ratings, options
@@ -489,16 +472,6 @@ class SampleData < Thor
     # Books
     print_step 'Seeding books................'
 
-    book = ::Book.where(name: 'Book of Ratings').first_or_create
-
-    book.owner = realistic_activity_user
-    book.scale = Scorer.system_default_scorer.scale
-    book.scale_with_labels = Scorer.system_default_scorer.scale_with_labels
-
-    book.teams << osc unless book.teams.include?(osc)
-    book.ai_judges << osc_ai_judge unless book.ai_judges.include?(osc_ai_judge)
-    book.save
-
     # A book for SOLR CASE, on nDCG@10's 0-3 scale so its judgements and the case's ratings line up.
     star_movies_book = ::Book.where(name: 'Book of Star Movies').first_or_create
     star_movies_book.owner = realistic_activity_user
@@ -511,35 +484,7 @@ class SampleData < Thor
     solr_case.update book: star_movies_book
     populate_book_from_case_run star_movies_book, solr_case, realistic_activity_user if star_movies_book.query_doc_pairs.none?
 
-    # this code copied from populate_controller.rb and should be in a service...
-    # has a hacked in judgement creator...
-    tens_of_queries_case.queries.each do |query|
-      query.ratings.each_with_index do |rating, index|
-        query_doc_pair = book.query_doc_pairs.find_or_create_by query_text: query.query_text,
-                                                                doc_id:     rating.doc_id,
-                                                                position:   index
-
-        # Populate document_fields from the docs lookup
-        lookup_key = "#{query.query_text}|#{rating.doc_id}"
-        query_doc_pair.document_fields = docs_lookup[lookup_key].except('id') if docs_lookup[lookup_key]
-
-        # A re-run would otherwise re-append a judgement for a user who
-        # already has one on this pair, failing its uniqueness validation
-        # and - since it's the same unsaved record - losing the
-        # document_fields assignment above along with it.
-        query_doc_pair.judgements << Judgement.new(rating: rating.rating, user: osc_member_user) unless query_doc_pair.judgements.exists?(user: osc_member_user)
-        query_doc_pair.save
-      end
-
-      book.reload
-      book.query_doc_pairs.sample(3).each do |query_doc_pair|
-        unless query_doc_pair.judgements.exists?(user: realistic_activity_user)
-          query_doc_pair.judgements << Judgement.new(rating: query_doc_pair.judgements.first.rating,
-                                                     user:   realistic_activity_user)
-        end
-        query_doc_pair.save
-      end
-    end
+    seed_star_movies_judgements star_movies_book, osc_member_user, realistic_activity_user
 
     # Multiple Cases
     print_step 'Seeding typeahead cases................'
@@ -885,6 +830,28 @@ class SampleData < Thor
     print_step "Populated #{book.name} with #{book.query_doc_pairs.count} query/doc pairs from #{kase.case_name}"
   rescue StandardError => e
     print_step "Could not run #{kase.case_name} to populate #{book.name} (#{e.class}: #{e.message}); sync it from the case page instead."
+  end
+
+  # Human judgements for Book of Star Movies from two judges, so judgement stats, judge agreement
+  # and merging have overlap and disagreement to show: the OSC member judges every pair, and the
+  # sample user judges the top three per query, a grade lower on every other one, leaving the rest
+  # for them to judge. Grades follow rank, not real relevance, so each query gets every grade:
+  # positions 1-3 are 3, 4-5 are 2, 6-7 are 1 and the rest 0.
+  def seed_star_movies_judgements book, first_judge, second_judge
+    return if book.query_doc_pairs.joins(:judgements).exists?
+
+    book.query_doc_pairs.find_each do |pair|
+      rating = if pair.position <= 3 then 3
+               elsif pair.position <= 5 then 2
+               elsif pair.position <= 7 then 1
+               else 0
+               end
+      pair.judgements.create! user: first_judge, rating: rating
+      next if pair.position > 3
+
+      pair.judgements.create! user: second_judge, rating: pair.position.even? ? [ rating - 1, 0 ].max : rating
+    end
+    print_step "Seeded #{book.judgements.count} judgements on #{book.name}"
   end
 
   # A try's field spec as { display name => Solr field }, e.g. 'thumb:poster_path' -> { 'thumb' => 'poster_path' }.

@@ -115,7 +115,7 @@ for (const [name, id] of [
       await expect(modal.getByLabel("Snapshot 2:", { exact: true })).toBeVisible()
     }
     if (id === "judgementsModal") {
-      await modal.getByText("Book of Ratings", { exact: true }).click()
+      await modal.getByText("Book of Star Movies", { exact: true }).click()
       await expect(modal.getByRole("heading", { name: "Case Integration", level: 3 })).toBeVisible()
     }
     if (id === "exportCaseModal") await expect(modal.getByLabel("API snapshot")).toBeVisible()
