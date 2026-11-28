@@ -20,7 +20,7 @@ Follow [DEVELOPER_GUIDE.md](DEVELOPER_GUIDE.md) for development conventions.
 - We run Quepid in Docker primarily, don't run Rails and other build tasks locally.
 - To set up the environment use:
     `bin/setup_docker`.
-- Follow [DEVELOPER_GUIDE.md — Running the app](DEVELOPER_GUIDE.md#4-running-the-app) for the established startup workflow (`bin/docker s` / `bin/docker q`).
+- Follow [DEVELOPER_GUIDE.md — Running the app](DEVELOPER_GUIDE.md#3-running-the-app) for the established startup workflow (`bin/docker s` / `bin/docker q`).
     - Start the server when needed without asking for confirmation; reuse it when running.
     - Do not change developer scripts or Compose configuration to work around agent execution mistakes.
 - Do not stop (you may restart) the dev server unless the user explicitly asks. Leave it running across tasks.
@@ -45,16 +45,15 @@ Follow [DEVELOPER_GUIDE.md](DEVELOPER_GUIDE.md) for development conventions.
 
 ## Docker
 - **Check before starting Docker.**
-    - Inspect `docker compose ps -a app` and the configured host port. The existing wrapper uses `docker compose run`, so a healthy server may be named `quepid-app-run-*`; an empty `docker compose ps app` does not prove the server is stopped. Identify and reuse the actual server container.
+    - Inspect `docker compose ps -a app` and the configured host port. The dev server runs in the `app` service container, `quepid_app` (`bin/docker s` / `q` start it with `docker compose up`). A server started before that change may still be a `quepid-app-run-*` container serving the port; identify and reuse the actual server container.
     - The two app instances are permanent (current :3000, diff baseline :3003; see [Screenshot capture and diffing](docs/screenshot_review.md)).
-    - If the current server's container exists but is stopped, restart it with `docker start <name>`. Only when no current-server container exists at all, create one with `bin/docker q`, without asking for confirmation.
-    - Don't use `bin/docker s` for this: it runs with `--rm`, so stopping it deletes the container. Never invoke startup again just to run a command or test. Leave the server running across tasks.
+    - If the server is stopped, start it with `bin/docker q` (`docker compose up -d app`), without asking for confirmation; it reuses `quepid_app`. Don't use `bin/docker s` for this: it attaches to the server's terminal. Never invoke startup again just to run a command or test. Leave the server running across tasks.
     - `lsof -nP -iTCP:${APP_PORT:-3000} -sTCP:LISTEN`.
     - A port-3000 bind error is not permission to stop anything, retry, or create a throwaway app. Resolve the exact owner and report it.
 - **Run commands inside the existing server container.**
-    - Use `docker compose exec app` for the Compose service container, or `docker exec <actual-server-container-name>` for a server started by `bin/docker s` / `q`. For example, run Rails tests in that container rather than starting a new app-run container.
+    - Use `docker compose exec app`, which reaches `quepid_app`; use `docker exec <name>` only for an older `quepid-app-run-*` server. For example, run Rails tests in that container rather than starting a new app-run container.
     - While the diff baseline runs, `docker compose exec app` can land in `quepid_app_ui_diff`, which mounts `../quepid-ui-diff-worktree` and its own database. Confirm the container mounting this checkout at `/srv/app` and use `docker exec <that-name>` instead.
-- **For an authorized server image update, preserve the inspected startup command.** Compose does not retain command overrides from a previous `run`; the dev server uses `foreman s -f Procfile.dev`. Reuse the wrapper startup command with `--no-deps` when dependency configuration has changed, so an app runtime update cannot also recreate a database service.
+- **For an authorized server image update, recreate only the app.** The server's command (`foreman s -f Procfile.dev`) lives in `docker-compose.yml`. Use `docker compose up -d --no-deps app` so an app runtime update cannot also recreate a database service.
 - Wait for tests and other commands in the server container to finish before restarting it; a restart terminates those checks.
 - Keep `app` immediately after `docker compose exec` so the command matches the approved Docker execution rule. For environment overrides, use `docker compose exec app env KEY=value command ...`; do not put `-e KEY=value` before `app`.
 - **Never use `bin/docker r`, `b`, or `c`, or any other `docker compose run`, for agent commands.**

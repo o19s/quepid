@@ -1232,9 +1232,9 @@ parts:
           member-removed: "9.4/member-removed"
           member-remove-confirm: "9.4/member-remove-confirm"
           member-resource-access: "9.4/member-resource-access"
-        last_run: 2026-10-15T03:16:24Z
+        last_run: 2026-11-28T20:46:00Z
         result: pass
-        notes: "Refresh: accepted invitee could open shared case3406; owner Remove confirm succeeded, then same invitee direct case404 and no longer sees shared book/endpoint/scorer; team access redirects to list. Four captured states inspected and registered. Last-human/memberless-team edge not exercised; main run user remains team member."
+        notes: "Refresh: accepted invitee could open shared case3406; owner Remove confirm succeeded, then same invitee direct case404 and no longer sees shared book/endpoint/scorer; team access redirects to list. Four captured states inspected and registered. Last-human/memberless-team edge not exercised; main run user remains team member. Partial re-check 2026-11-28 after the Remove member icon became bi-person-x: on a disposable team (sample user + OSC Team Owner) the bi-person-x button opened 'Remove Osc Team Owner from this team?', Confirm flashed 'Osc Team Owner removed from the team.' and left only the sample user; disposable team deleted. Current member-remove-confirm and member-removed recorded. Not repeated: revoked resource access and last-member edge cases."
         paths: ["app/controllers/teams_controller.rb", "app/services/team_sharing.rb", "app/services/team_membership.rb", "app/controllers/concerns/controller_configuration.rb", "app/models/concerns/text_search.rb", "app/javascript/application.js", "app/javascript/controllers/confirm_dialog_controller.js", "app/views/shared/_confirm_modal.html.erb", "app/views/teams/show.html.erb"]
       "9.5":
         title: "Sharing a Case/Book/Search Endpoint/Scorer with a team"
