@@ -73,7 +73,7 @@ Rails already renders the list with the case page; only the graph makes an initi
 
 ## Case list row actions and score precision
 
-By user choice (2026-11-28), case list rows keep only Share and Archive; Rename, Delete and Export stay in the case workbench (header double-click, toolbar), as the Rails list from `aa076cb3` (inside #1642) left them. The score keeps three decimal places (`number_with_precision(…, precision: 3)`) rather than Legacy's full precision. The rest of that review's findings are in [todo.md](todo.md).
+By user choice (2026-11-28), case list rows keep only Share and Archive; Rename, Delete and Export stay in the case workbench (header double-click, toolbar), as the Rails list from `aa076cb3` (inside #1642) left them. The score keeps three decimal places (`number_with_precision(…, precision: 3)`) rather than Legacy's full precision. The same review restored the owner filter (Mine / Shared with me), the unrated frog and relative last-run times; the archive confirmation already explained where archived cases go.
 
 ## Angular parity: changes kept after the 2026-10-17 review
 

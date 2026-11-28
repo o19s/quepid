@@ -5,13 +5,17 @@ class CasesController < ApplicationController
 
   before_action :set_case, only: [ :archive, :unarchive, :destroy, :destroy_queries ]
 
+  # The case list's owner filter values; anything else lists every involved case.
+  OWNER_FILTERS = %w[mine shared].freeze
+
   def index
     @archived = deserialize_bool_param(params[:archived])
     @filter_q = params[:q].to_s.strip
     @filter_team_id = params[:team_id].to_s.strip
+    @filter_owner = params[:owner].to_s.presence_in(OWNER_FILTERS)
 
     # Get all cases the user is involved with (owned or via teams)
-    query = current_user.cases_involved_with
+    query = filter_by_owner(current_user.cases_involved_with)
 
     # Apply team filter
     query = query.joins(:teams).where(teams: { id: @filter_team_id }) if @filter_team_id.present?
@@ -78,6 +82,15 @@ class CasesController < ApplicationController
   end
 
   private
+
+  # "shared" is every involved case the user doesn't own, including team cases whose owner is gone.
+  def filter_by_owner query
+    case @filter_owner
+    when 'mine' then query.where(owner: current_user)
+    when 'shared' then query.where.not(owner: current_user).or(query.where(owner: nil))
+    else query
+    end
+  end
 
   def require_login
     return super unless request.format.json? && %w[archive destroy destroy_queries].include?(action_name)

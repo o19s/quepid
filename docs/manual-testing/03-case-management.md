@@ -10,15 +10,16 @@ The Cases list page (`/cases`) is where you find, filter, create, import, archiv
 
 - [ ] **Steps:**
   1. Log in and go to `/cases`.
-  2. Confirm the table shows: ID, Case Title (link), Last Try #, # of Queries, Last Score (or "Never Run"), Last Run On, Last Run By, Associated Judgements (badge count or "—"), Teams (linked), Owner.
+  2. Confirm the table shows: ID, Case Title (link), Last Try #, # of Queries, Last Score (or "Never Run", with a 🐸 titled "Hop to it! There are unrated results!" when the latest run left results unrated), Last Run On (relative, e.g. "2 hours ago", with the full date on hover), Last Run By, Associated Judgements (badge count or "—"), Teams (linked), Owner.
   3. Type a partial case name into the filter box, submit.
   4. Type an exact case ID into the filter box, submit.
   5. Use the **Team** dropdown to filter to a specific team's cases; set back to "All".
-  6. Check the **Archived** checkbox — list should auto-submit and switch to archived cases only. Uncheck to return to active cases.
-- **Expected:** Each filter narrows the list correctly; filters can combine (e.g., team + text + archived together).
+  6. Use the **Owner** dropdown: **Mine** lists only cases you own; **Shared with me** lists cases you see through a team but don't own (including cases whose owner is gone); set back to "All".
+  7. Check the **Archived** checkbox — list should auto-submit and switch to archived cases only. Uncheck to return to active cases.
+- **Expected:** Each filter narrows the list correctly; filters can combine (e.g., owner + team + text + archived together).
 - **Edge cases:**
   - [ ] Filter text that matches nothing — table should render empty, not error.
-  - [ ] With zero cases at all (no filter applied), confirm the "Create your first case by clicking New Case above." message appears — and confirm it does **not** appear when a filter/search/team/archived selection simply matches zero cases (i.e. you still have cases overall, just none matching).
+  - [ ] With zero cases at all (no filter applied), confirm the "Create your first case by clicking New Case above." message appears — and confirm it does **not** appear when a filter/search/owner/team/archived selection simply matches zero cases (i.e. you still have cases overall, just none matching).
   - [ ] For a case with a long score history, confirm Last Score, Last Run On, and Last Run By match its latest run. Cases without scores still show "Never Run"; a score without a user shows "System". The list should fetch only one score summary per visible case, without loading historical query payloads.
   - [ ] Pagination — with enough cases to span multiple pages, confirm page controls work and filters persist across pages.
   - [ ] Confirm only cases you're "involved with" (own, or shared via a team you belong to) ever appear — log in as a second unrelated account and confirm you don't see the first account's private cases.
@@ -132,7 +133,7 @@ The wizard's later steps are 3.2c (Endpoint), 3.2d (Display Fields and Queries) 
 
 - [ ] **Steps:**
   1. On an active case's row, click the folder/archive icon in the rightmost column.
-  2. Confirm the inline confirmation dialog ("Archive {case name}?").
+  2. Confirm the inline confirmation dialog ("Archive {case name}?" followed by the "deep freeze" explanation that the case can be found again through the **Archived** checkbox).
   3. Confirm — case should disappear from the active list.
   4. Check the **Archived** filter checkbox, find the case, click its (now green) unarchive icon, confirm the dialog, confirm.
 - **Expected:** Archiving moves the case out of the default list and flashes "Case #{name} archived."; unarchiving reverses this and flashes "Case #{name} unarchived." Archiving also reassigns case ownership to the archiving user.

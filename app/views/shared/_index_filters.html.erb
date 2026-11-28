@@ -38,6 +38,13 @@
           <% end %>
         </div>
       <% end %>
+      <% local_assigns.fetch(:selects, []).each do |labeled_select| %>
+        <div class="col-auto d-flex align-items-center">
+          <%= label_tag labeled_select.fetch(:name), "#{labeled_select.fetch(:label)}:", class: 'me-2 mb-0' %>
+          <%= select_tag labeled_select.fetch(:name), options_for_select(labeled_select.fetch(:options), labeled_select[:selected]),
+              class: 'form-select form-select-sm', style: 'width: auto; min-width: 140px;', data: { controller: "auto-submit", action: "change->auto-submit#submit" } %>
+        </div>
+      <% end %>
       <% if local_assigns[:team_options] %>
         <% team_select = capture do %>
           <%= select_tag :team_id, options_for_select([['All', '']] + team_options, params[:team_id]),
