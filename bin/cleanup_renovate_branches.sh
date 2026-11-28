@@ -1,6 +1,6 @@
 #!/bin/bash
 
-# Script to clean up old Renovate branches
+# Delete Renovate's leftover branches (origin/renovate/*) on GitHub.
 # Usage: ./bin/cleanup_renovate_branches.sh [--dry-run]
 
 set -e
@@ -14,12 +14,12 @@ if [ "$1" = "--dry-run" ]; then
   echo ""
 fi
 
-# Fetch latest remote info
+# Fetch origin explicitly: a bare `git fetch` only updates the current branch's remote.
 echo "Fetching remote branches..."
-git fetch --prune
+git fetch --prune origin
 
-# Get all renovate branches
-RENOVATE_BRANCHES=$(git branch -r | grep "origin/renovate/" | sed 's|origin/||' || true)
+# Exact branch names (renovate/...), with none of `git branch -r`'s indentation.
+RENOVATE_BRANCHES=$(git for-each-ref --format='%(refname:lstrip=3)' 'refs/remotes/origin/renovate/')
 
 if [ -z "$RENOVATE_BRANCHES" ]; then
   echo "✅ No Renovate branches found to clean up"
@@ -54,12 +54,13 @@ DELETED=0
 FAILED=0
 
 while IFS= read -r branch; do
-  if git push origin --delete "$branch" 2>/dev/null; then
+  # git's own error stays visible, so a failure says why.
+  if git push origin --delete "$branch"; then
     echo "✅ Deleted: $branch"
-    ((DELETED++))
+    DELETED=$((DELETED + 1))
   else
     echo "❌ Failed to delete: $branch"
-    ((FAILED++))
+    FAILED=$((FAILED + 1))
   fi
 done <<< "$RENOVATE_BRANCHES"
 
