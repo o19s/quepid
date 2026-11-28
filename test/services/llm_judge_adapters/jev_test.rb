@@ -88,6 +88,14 @@ module LlmJudgeAdapters
         assert_includes state[:document]['body'], Jev::TRUNCATION_MARKER.strip
       end
 
+      test 'a pair with no document fields sends an empty document' do
+        # Test & Refine posts the fields form as typed, so an untouched one arrives as "".
+        query_doc_pair.document_fields = ''
+        state = envelope(scale: JudgeScale.for(book))[:body][:state]
+
+        assert_equal({}, state[:document])
+      end
+
       test 'the envelope is still inert data that survives JSON' do
         result = envelope(scale: JudgeScale.for(book))
 
