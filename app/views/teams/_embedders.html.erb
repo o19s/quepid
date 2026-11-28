@@ -8,9 +8,6 @@
           <%= link_to 'See all embedders', embedders_path, class: 'text-decoration-none' %>
         </small>
       </h5>
-      <%= link_to new_embedder_path(team_id: team.id), class: 'btn btn-primary btn-sm' do %>
-        <i class="bi bi-plus-circle" aria-hidden="true"></i> Create embedder
-      <% end %>
     </div>
 
     <% if embedders.any? %>
@@ -47,7 +44,7 @@
                 </td>
                 <td><%= embedder.owner&.fullname || '—' %></td>
                 <td>
-                  <span class="badge rounded-pill bg-secondary"><%= pluralize(embedder_case_counts.fetch(embedder.id, 0), 'Case') %></span>
+                  <%= relationship_count embedder_case_counts.fetch(embedder.id, 0), 'case', record: embedder, kind: :cases %>
                 </td>
                 <td class="text-end">
                   <%= button_to unshare_embedder_teams_path,

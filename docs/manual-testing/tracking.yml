@@ -144,9 +144,9 @@ parts:
           authenticated-dashboard: "1.2/authenticated-dashboard"
           login-error: "1.2/login-error"
           login-form: "1.2/login-form"
-        last_run: 2026-10-20T19:57:32Z
+        last_run: 2026-11-05T22:43:42Z
         result: pass
-        notes: "Covered live via Playwright MCP on Current :3000: wrong-password generic error, seeded login, GET /logout 404 with session retained, hover retains session, and native POST/_method=delete logout from management and core returns 303 to sign-in. Logout screenshot inspected and Current refreshed. Not covered live: lockout/locked-account edges or diff-baseline replay."
+        notes: "Covered live on Current :3000 as quepid+admin: wrong password returns 422 with the generic Unknown email/password message; valid login lands on /; GET /logout returns 404 and the session stays active; account-menu Log out (POST _method=delete, data-turbo=false) returns to /sessions/new. Not covered: logout from core, rapid failed-login lockout."
         paths: ["app/controllers/sessions_controller.rb", "app/views/sessions/", "app/views/shared/_account_dropdown.html.erb", "app/views/layouts/_sidebar.html.erb", "app/views/layouts/_sidebar_item.html.erb", "config/routes.rb", "app/views/layouts/application.html.erb"]
       "1.3":
         title: "OAuth login"
@@ -223,7 +223,7 @@ parts:
           danger-zone: "1.9/danger-zone"
         last_run: 2026-10-15T12:05:07Z
         result: pass_with_fixes
-        notes: "Covered live on Current :3000: disposable owner with one private and one team-shared case/query; captured Danger Zone, confirmation, cancel (session remains 200), completed deletion and teammate view of surviving shared case. Rails verification confirms owner/private case/private query removed; shared case/query retained with owner nil and the original team association. Five states inspected and registered, retaining historical images. Not covered live: snapshots/ratings, failed destruction, annotations or sole-member-team edges; Base/Legacy not replayed. All associated disposable fixtures removed; unrelated record IDs preserved and zero fixture tokens remain, verified in the batch ledger. Approved retention follow-up: isolated annotation author8876 repeats self-service delete; HTTP422 returns Profile with Danger Zone annotations error and session retained. Model/account/admin tests63pass cover private-case/query/note/score preservation. Current restriction capture inspected/registered in follow-up; older successful deletion coverage retained. Cleanup evidence in parity-fixes-20261015."
+        notes: "Covered live on Current :3000: disposable owner with one private and one team-shared case/query; captured Danger Zone, confirmation, cancel (session remains 200), completed deletion and teammate view of surviving shared case. Rails verification confirms owner/private case/private query removed; shared case/query retained with owner nil and the original team association. Five states inspected and registered, retaining historical images. Not covered live: snapshots/ratings, failed destruction, annotations or sole-member-team edges; Base/Legacy not replayed. All associated disposable fixtures removed; unrelated record IDs preserved and zero fixture tokens remain, verified in the batch ledger. Approved retention follow-up: isolated annotation author8876 repeats self-service delete; HTTP422 returns Profile with Danger Zone annotations error and session retained. Model/account/admin tests63pass cover private-case/query/note/score preservation. Current restriction capture inspected/registered in follow-up; older successful deletion coverage retained. Cleanup evidence in parity-fixes-20261015. Automated follow-up 2026-11-04: 124 model/account/admin tests passed, including rejection before dependent cleanup for own and other-owned embedders; native Playwright submitted account deletion, verified HTTP422 and the Danger Zone connection restriction, retained session/embedder, then removed the embedder and successfully deleted the account during cleanup. Restriction screenshot inspected. Manual rerun remains blocked because Playwright MCP tools are unavailable; last_run retains the previous manual verification timestamp."
         paths: ["app/controllers/accounts_controller.rb", "app/models/user.rb", "app/views/profiles/show.html.erb", "app/views/profiles/_profile_form.html.erb", "app/views/profiles/_account_security.html.erb", "app/views/profiles/_personal_access_tokens.html.erb", "app/views/profiles/_danger_zone.html.erb", "config/initializers/field_errors.rb", "app/javascript/application.js", "app/javascript/controllers/confirm_dialog_controller.js", "app/views/shared/_confirm_modal.html.erb", "app/models/annotation.rb"]
       "1.10":
         title: "Transactional emails (invitation & password reset)"
@@ -237,9 +237,9 @@ parts:
         title: "Health check"
         screenshots:
           healthcheck: "1.11/healthcheck"
-        last_run: 2026-10-14T23:41:05Z
+        last_run: 2026-11-05T22:43:42Z
         result: pass
-        notes: "Covered live: unauthenticated Current :3000 /healthcheck returns HTTP 200 and the green Rails health page; full-viewport image inspected and registered, retaining Previous/Legacy. Not covered live: database-down probe or Base/Legacy replay in this pass."
+        notes: "Covered live on Current :3000: /healthcheck returns 200 logged out. Not covered: database-down probe."
         paths: ["config/routes.rb"]
 
   "02":
@@ -314,16 +314,18 @@ parts:
       "3.1":
         title: "Cases list — browsing and filtering"
         screenshots:
+          relationship-counts: "3.1/relationship-counts"
           cases-no-match: "3.1/cases-no-match"
           cases-archived-empty: "3.1/cases-archived-empty"
           cases-team-filter: "3.1/cases-team-filter"
           cases-id-filter: "3.1/cases-id-filter"
           cases-name-filter: "3.1/cases-name-filter"
           cases-active: "3.1/cases-active"
-        last_run: 2026-10-26T12:03:32Z
+        last_run: 2026-11-20T12:08:53Z
         result: pass
-        notes: "branch-ui-diff sweep for the Stylelint/CSS-variable change (CSS only): Current :3000 vs diff baseline :3003 at 7c27a90e on a fresh copy of the dev database, 1280x900 unless noted; captures in .playwright-mcp/branch-ui-diff-stylelint/, not recorded in screen history. Covered: list (full page), name filter 'Typeahead', archived; all pixel-identical. Not covered: ID, team and combined filters, pagination, other accounts."
-        paths: ["app/controllers/cases_controller.rb", "app/views/cases/index.html.erb", "app/models/concerns/text_search.rb", "app/views/shared/_index_filters.html.erb", "app/views/shared/_index_pagination.html.erb", "app/views/layouts/application.html.erb", "app/views/layouts/_head_common.html.erb", "app/views/layouts/_case_head.html.erb", "app/views/layouts/_case_workspace.html.erb", "app/javascript/controllers/auto_submit_controller.js", "app/models/score.rb", "db/migrate/20261002202000_add_case_latest_score_index.rb", "app/assets/stylesheets/application-overrides.css", "app/assets/stylesheets/base.css"]
+        notes: "Partial MCP Current :3000 listing check: existing case team-name links remain clickable names; no relationship-count styling was applied to rating statistics. Current relationship-counts screenshot inspected/recorded. The blank unshared-team state is implemented; creation, filtering, archiving and sharing a case were not repeated in this sample."
+        paths: ["app/controllers/cases_controller.rb", "app/views/cases/index.html.erb", "app/models/concerns/text_search.rb", "app/views/shared/_index_filters.html.erb", "app/views/shared/_index_pagination.html.erb", "app/views/layouts/application.html.erb", "app/views/layouts/_head_common.html.erb", "app/views/layouts/_case_head.html.erb", "app/views/layouts/_case_workspace.html.erb", "app/javascript/controllers/auto_submit_controller.js", "app/models/score.rb", "db/migrate/20261002202000_add_case_latest_score_index.rb", "app/assets/stylesheets/application-overrides.css", "app/assets/stylesheets/base.css", "app/helpers/application_helper.rb"]
+
       "3.2":
         title: "Create a new case (setup wizard)"
         screenshots:
@@ -342,9 +344,9 @@ parts:
           wizard-endpoint: "3.2/wizard-endpoint"
           wizard-name: "3.2/wizard-name"
           wizard-welcome: "3.2/wizard-welcome"
-        last_run: 2026-10-26T15:00:22Z
-        result: pass
-        notes: "branch-ui-diff sweep for the Stylelint/CSS-variable change (CSS only): Current :3000 vs diff baseline :3003 at 7c27a90e on a fresh copy of the dev database, 1280x900 unless noted; captures in .playwright-mcp/branch-ui-diff-stylelint/, not recorded in screen history. Covered on existing scratch case 260 via ?showWizard=true: Welcome step and Name step; byte-identical to the baseline, but that baseline (7c27a90e, HEAD instead of the merge-base) already had the regression: the done dot was #339 (navy) instead of #393 (green). Caught by yarn test:visual (wizard-name, 124px); fixed to #393 in misc.css and yarn test:visual passes 6/6. Not covered: Endpoint onward, validation, completing the wizard, edge cases."
+        last_run: 2026-11-08T16:22:35Z
+        result: pass_with_fixes
+        notes: "Partial MCP live Vespa wizard on disposable case12: reproduced endpoint validation failure (pagination hits assigned to JSON string), fixed parser, then validated the actual demo endpoint, verified title/movie_id defaults, added matrix and completed Finish. Current fields capture uses Vespa instead of the older fixture. Native Vespa validation and three Qdrant wizard ID variants pass. Scratch case12 deleted; shared Vespa endpoint preserved. Other wizard engines/edge paths not repeated."
         paths: ["app/javascript/modules/tour.js", "app/assets/stylesheets/tour.css", "test/playwright/walkthrough.spec.ts", "app/javascript/modules/search_endpoint_select.js", "test/javascript/modules/search_endpoint_select.test.js", "test/playwright/wizard_behaviour.spec.ts", "app/assets/stylesheets/core-overrides.css", "package.json", "yarn.lock", "build_css.js", "test/javascript/controllers/wizard_controller.test.js", "app/javascript/utils/endpoint_settings.js", "app/controllers/core_controller.rb", "app/javascript/controllers/wizard_controller.js", "app/javascript/controllers/wizard_launcher_controller.js", "app/javascript/core_stimulus.js", "app/javascript/utils/core_capabilities_runtime.js", "app/javascript/utils/case_runtime.js", "app/javascript/utils/settings_catalog_runtime.js", "app/javascript/utils/search_endpoint_runtime.js", "app/javascript/utils/mapper_search_runtime.js", "app/javascript/utils/wizard_contracts.js", "app/javascript/utils/snapshot_import.js", "config/importmap.rb", "app/views/layouts/_header_core_app.html.erb", "app/views/core/index.html.erb", "app/views/shared/_wizard_modal.html.erb", "app/javascript/utils/live_query_runtime_owner.js", "app/javascript/utils/core_workspace_runtime.js", "app/javascript/utils/query_lifecycle.js", "test/javascript/utils/case_runtime.test.js", "test/playwright/wizard_completion.spec.ts", "app/javascript/api/json.js", "app/views/layouts/_header_navigation.html.erb", "app/views/layouts/_header_help_links.html.erb", "app/javascript/core_runtime.js", "app/javascript/controllers/core_bootstrap_controller.js", "app/javascript/utils/navigation_runtime.js", "app/javascript/utils/settings_runtime.js", "app/assets/stylesheets/fonts.css", "app/assets/stylesheets/core-additions.css"]
       "3.2b":
         title: "Case wizard: Static CSV endpoint"
@@ -514,10 +516,10 @@ parts:
           query-rerun: "4.10/query-rerun"
           query-edited: "4.10/query-edited"
           query-sandbox: "4.10/query-sandbox"
-        last_run: 2026-10-26T12:06:13Z
-        result: pass
-        notes: "branch-ui-diff sweep for the Stylelint/CSS-variable change (CSS only): Current :3000 vs diff baseline :3003 at 7c27a90e on a fresh copy of the dev database, 1280x900 unless noted; captures in .playwright-mcp/branch-ui-diff-stylelint/, not recorded in screen history. Covered: drawer open on Query tab at 1280 (white editor) and 768 (see 4.24); byte-identical. Not covered: editing the template, tab round-trip, Rerun, static/protocol edges."
-        paths: ["app/javascript/utils/core_workspace_runtime.js", "test/playwright/workspace_settings.spec.ts", "app/javascript/controllers/tune_relevance_controller.js", "app/javascript/controllers/pane_controller.js", "app/javascript/controllers/core_bootstrap_controller.js", "app/javascript/controllers/case_toolbar_controller.js", "app/javascript/utils/settings_catalog_runtime.js", "app/javascript/utils/settings_runtime.js", "app/javascript/utils/search_endpoint_runtime.js", "app/javascript/utils/tune_relevance.js", "app/views/core/_tune_relevance.html.erb", "app/views/core/index.html.erb", "config/importmap.rb", "app/javascript/modules/editor.js", "app/javascript/api/json.js", "app/assets/stylesheets/core-overrides.css", "app/assets/stylesheets/core-additions.css", "yarn.lock", "package.json", "esbuild.config.js", "app/views/layouts/_case_workspace.html.erb", "app/javascript/core_stimulus.js"]
+        last_run: 2026-11-08T16:33:19Z
+        result: pass_with_fixes
+        notes: "Qdrant no-limit follow-up: MCP on dense case6/try3 removed the top-level limit in memory, changed count to700, switched back to Query and verified exact query text still omits limit; original settings restored without saving. Current screenshot inspected/refreshed. Native disposable-case browser test covers explicit limit synchronization, then removal, count700 edit, Rerun and reload: stored query still omits limit, stored count700 and outgoing request limit700. Focused unit/property checks and tidy pass. Earlier live BM25 persistence and Vespa coverage retained in prior captures. Native visual suite remains blocked by missing static fixture case219. Other engines, static/protocol edges and resize not repeated."
+        paths: ["db/mapper_based_search_engines/qdrant.js", "app/javascript/utils/query_service.js", "app/javascript/utils/core_workspace_runtime.js", "test/playwright/workspace_settings.spec.ts", "app/javascript/controllers/tune_relevance_controller.js", "app/javascript/controllers/pane_controller.js", "app/javascript/controllers/core_bootstrap_controller.js", "app/javascript/controllers/case_toolbar_controller.js", "app/javascript/utils/settings_catalog_runtime.js", "app/javascript/utils/settings_runtime.js", "app/javascript/utils/search_endpoint_runtime.js", "app/javascript/utils/tune_relevance.js", "app/views/core/_tune_relevance.html.erb", "app/views/core/index.html.erb", "config/importmap.rb", "app/javascript/modules/editor.js", "app/javascript/api/json.js", "app/assets/stylesheets/core-overrides.css", "app/assets/stylesheets/core-additions.css", "yarn.lock", "package.json", "esbuild.config.js", "app/views/layouts/_case_workspace.html.erb", "app/javascript/core_stimulus.js"]
       "4.11":
         title: "Tune Relevance drawer — Tuning Knobs tab"
         screenshots:
@@ -549,9 +551,9 @@ parts:
           settings-edited: "4.12/settings-edited"
           endpoint-empty: "4.12/endpoint-empty"
           settings-initial: "4.12/settings-initial"
-        last_run: 2026-10-26T12:12:40Z
+        last_run: 2026-11-09T22:12:55Z
         result: pass
-        notes: "branch-ui-diff sweep for the Stylelint/CSS-variable change (CSS only): Current :3000 vs diff baseline :3003 at 7c27a90e on a fresh copy of the dev database, 1280x900 unless noted; captures in .playwright-mcp/branch-ui-diff-stylelint/, not recorded in screen history. Covered: Settings tab default expansion on case 6; pixel-identical. Not covered: changing endpoint, fields, results count, nightly, escaping, failure/retry."
+        notes: "Targeted live check on fix/qdrant-number-of-rows-limit: item 5 (Number of Results to Show) plus its >100 edge case, against real Vespa (case 5, mapper-based endpoint 7, a119b8dc...z.vespa-app.cloud) and real Solr (case 1, TMDB Solr endpoint 2, quepid-solr.dev.o19s.com) endpoints via Playwright/claude-in-chrome against the live dev server. Both behave the same as each other and as documented for non-Qdrant engines: raising count from 10 to 25 increased results shown (Vespa 'love' 10->25 of 34; Solr 'star wars' 10->25 of 267), and entering 500 (>100) left the badge/count unchanged and fired no network request to the search backend (native number-input max=100 blocks the rerun silently) on both engines - confirmed via read_network_requests, not just visually. Reset both cases back to 10 afterward. Not covered this pass: endpoint switching, displayed fields, nightly/escape toggles, failure/retry paths (a prior 2026-10-26 branch-ui-diff pass covered Settings tab default expansion, CSS-only, pixel-identical)."
         paths: ["app/javascript/utils/tune_relevance.js", "test/javascript/utils/tune_relevance.test.js", "test/javascript/utils/tune_relevance_properties.test.js", "app/javascript/modules/search_endpoint_select.js", "test/javascript/modules/search_endpoint_select.test.js", "test/playwright/tune_relevance.spec.ts", "test/javascript/controllers/tune_relevance_controller.test.js", "app/assets/stylesheets/core-overrides.css", "app/javascript/utils/core_workspace_runtime.js", "test/playwright/workspace_settings.spec.ts", "app/javascript/utils/endpoint_settings.js", "app/javascript/controllers/tune_relevance_controller.js", "app/views/core/_tune_relevance.html.erb", "app/javascript/utils/settings_catalog_runtime.js", "app/javascript/utils/settings_runtime.js", "app/javascript/api/json.js", "app/assets/stylesheets/core-additions.css"]
       "4.13":
         title: "Tune Relevance drawer — History tab"
@@ -930,14 +932,15 @@ parts:
       "7.1":
         title: "Browse / filter the Search Endpoints list"
         screenshots:
+          relationship-counts: "7.1/relationship-counts"
           endpoint-team: "7.1/endpoint-team"
           endpoint-archived: "7.1/endpoint-archived"
           endpoint-empty-filter: "7.1/endpoint-empty-filter"
           endpoint-filter: "7.1/endpoint-filter"
           endpoint-list: "7.1/endpoint-list"
-        last_run: 2026-10-20T18:40:34Z
+        last_run: 2026-11-20T12:07:40Z
         result: pass
-        notes: "Covered live on Current :3000: columns, icon and Share button, name, Mine, Archived and Team filters and a combined filter, a no-match filter shows no first-endpoint message, a fresh account sees \"Create your first search endpoint ...\" only unfiltered, and an unrelated endpoint redirects with the permissions message."
+        notes: "Partial MCP Current :3000 listing check: mixed team/try counts render independent positive pills; zero relationships have neither pills nor replacement text. Current relationship-counts screenshot inspected/recorded. Native endpoint regression passes creation, sharing to one team, reload, unsharing the last team, archiving and cleanup; each count updates correctly. Other filters/permission scenarios deferred. Representative Rails visuals still fail on the existing unrelated New Team sidebar baseline drift (7082 pixels); baselines unchanged."
         paths: ["app/controllers/search_endpoints_controller.rb", "app/views/search_endpoints/index.html.erb", "app/models/concerns/text_search.rb", "app/views/shared/_index_filters.html.erb", "app/views/shared/_index_pagination.html.erb", "app/javascript/controllers/codemirror_controller.js", "app/helpers/application_helper.rb", "app/javascript/controllers/auto_submit_controller.js"]
       "7.2":
         title: "Create a Search Endpoint — one per engine type"
@@ -1047,10 +1050,10 @@ parts:
           proxy-invalid-scheme: "7.11/proxy-invalid-scheme"
           proxy-loopback: "7.11/proxy-loopback"
           proxy-public: "7.11/proxy-public"
-        last_run: 2026-10-15T02:40:36Z
+        last_run: 2026-11-16T21:26:23Z
         result: pass
-        notes: "Authenticated live proxy: public Solr GET returned200 with docs; 127.0.0.1, localhost,10/172.16/192.168,link-local,IPv6 fc00 and ::1 returned400/disallowed-address; file/ftp and unresolvable hostname returned400/Invalid proxy URL. Three captures inspected/registered. Same run core searches already used real proxied endpoint. Credential attachment/non-leak network inspection and public-hostname\u2192private-IP fixture pending."
-        paths: ["app/controllers/proxy_controller.rb"]
+        notes: "Covered live on Current :3000 after the ENV allowlist removal (1b6a5130b), via authenticated /proxy/fetch as quepid+admin: public Solr 200; 127.0.0.1, localhost, 0.0.0.0, 10/172.16/192.168, 169.254.169.254, fc00::1, ::ffff:10.0.0.5 and keycloak (172.18.0.2, by IP and name) 400 disallowed-address; file, ftp and an unresolvable host 400 Invalid proxy URL. With PROXY_ALLOWLIST_ADMIN_MANAGED on: adding keycloak's /32 allowed it by IP and name with no restart while 172.18.0.3 stayed blocked; a rejected edit to 127.0.0.1 left it allowed; editing to 172.18.0.3/32 blocked keycloak again. Host entry keycloak allowed the name (also as KEYCLOAK.) but not its bare IP; host entry localhost still 400. Deleting entries re-blocked. Not covered live: flag-off restart (Rails tests), credential attachment."
+        paths: ["app/controllers/proxy_controller.rb", "app/services/proxy_allowlist.rb", "app/models/proxy_allowlist_entry.rb", "config/initializers/customize_quepid.rb"]
 
       "7.12":
         title: "Qdrant preset: case creation, search and rated-document lookup"
@@ -1131,10 +1134,11 @@ parts:
           communal-edit-denied: "8.4/communal-edit-denied"
           scorer-reopened: "8.4/scorer-reopened"
           scorer-edited: "8.4/scorer-edited"
+          scorer-updated: "8.4/scorer-updated"
           scorer-edit: "8.4/scorer-edit"
-        last_run: 2026-10-25T13:51:23Z
+        last_run: 2026-11-20T01:19:08Z
         result: pass
-        notes: "Partial Herb-cleanup MCP smoke scorer5/edit, communal AP@10: ordinary sidebar appearance/sticky position retained; its identical CSS is now in head with dynamic Turbo tracking. Screenshot inspected. No scorer edit/save. 557 affected controller tests pass; native visual2pass/4known fixture/baseline failures."
+        notes: "Partial MCP Current :3000 check: created an owned disposable scorer with binary scale, edited its name and saved to Scorers listing with the updated row visible. Current scorer-updated screenshot inspected/recorded; scratch scorer deleted. All37 controller tests pass for custom/admin communal edits,303 index redirects, notices, access restrictions and422 invalid-scale rendering. Native scorer-management browser test passes11-value rejection, correcting the scale and saving to index, notice and filtered reload persistence; its scorer is removed in afterAll. Tidy passes. Representative Rails visual check retains the known unrelated New Team sidebar baseline mismatch (7082 pixels); baselines unchanged. Other code-editor/label, default-setting and sharing paths not repeated live."
         paths: ["app/views/layouts/application.html.erb", "app/views/layouts/_sidebar_styles.html.erb", "config/importmap.rb", "app/javascript/modules/editor.js", "app/controllers/scorers_controller.rb", "app/views/scorers/edit.html.erb", "app/views/scorers/_form.html.erb", "app/views/scorers/_scale_label.html.erb", "app/javascript/controllers/scorer_scale_controller.js", "app/services/team_sharing.rb", "app/models/concerns/text_search.rb", "app/javascript/controllers/codemirror_controller.js", "app/helpers/application_helper.rb"]
       "8.5":
         title: "Clone a scorer"
@@ -1234,6 +1238,7 @@ parts:
       "9.5":
         title: "Sharing a Case/Book/Search Endpoint/Scorer with a team"
         screenshots:
+          relationship-counts: "9.5/relationship-counts"
           team-scorer-unshared: "9.5/team-scorer-unshared"
           team-scorer-shared: "9.5/team-scorer-shared"
           team-scorer-form: "9.5/team-scorer-form"
@@ -1258,9 +1263,9 @@ parts:
           index-case-unshared: "9.5/index-case-unshared"
           index-case-shared: "9.5/index-case-shared"
           index-case-form: "9.5/index-case-form"
-        last_run: 2026-10-20T20:49:05Z
+        last_run: 2026-11-20T12:08:58Z
         result: pass
-        notes: "Covered live via Playwright MCP on Current :3000: disposable Case/Book/Endpoint/Scorer index Share modals all share with disposable team; Case/Book/Endpoint index unshare/re-share and Scorer roundtrip8.7. Team entrypoint all4Unshare submits; associations removed, scorer modal Not shared with any teams yet (its controller redirects to global Scorers list, explaining retained owned row). Not covered live: duplicate/concurrent/two-team/unauthorized/no-team matrices or diff-baseline replay."
+        notes: "Partial MCP Current :3000 check: shared and unshared a disposable endpoint using the index modal, verified persisted counts after reload, then removed the endpoint. Final team1 listing shows positive case/team pills and blank zero-case cells for endpoints, embedders and scorers. Current relationship-counts screenshot inspected/recorded. Native endpoint share/unshare regression passes the final positive-only pills and cleanup. Other resource sharing mutations, permissions and simultaneous sessions deferred."
         paths: ["app/views/shared/_share_case_modal.html.erb", "app/views/shared/_share_book_modal.html.erb", "app/views/shared/_share_search_endpoint_modal.html.erb", "app/views/shared/_share_scorer_modal.html.erb", "app/javascript/controllers/share_case_controller.js", "app/javascript/controllers/share_book_controller.js", "app/javascript/controllers/share_scorer_controller.js", "app/javascript/controllers/share_search_endpoint_controller.js", "app/javascript/controllers/share_entity_controller_base.js", "app/views/cases/index.html.erb", "app/views/teams/_cases.html.erb", "app/views/books/_book.html.erb", "app/views/teams/_books.html.erb", "app/views/scorers/index.html.erb", "app/views/scorers/_list.html.erb", "app/views/teams/_scorers.html.erb", "app/views/search_endpoints/index.html.erb", "app/views/teams/_search_endpoints.html.erb", "app/views/shared/_index_filters.html.erb", "app/views/shared/_index_pagination.html.erb", "app/javascript/controllers/codemirror_controller.js", "app/helpers/application_helper.rb", "app/javascript/controllers/auto_submit_controller.js", "app/controllers/share_modals_controller.rb", "app/views/share_modals/show.html.erb", "app/views/shared/_share_entity_modal.html.erb", "app/views/sessions/new.html.erb"]
       "9.6":
         title: "Archive/unarchive a Case or Search Endpoint from the team page"
@@ -1278,12 +1283,28 @@ parts:
         notes: "Refresh: team case and endpoint Archive/Unarchive confirmations, filtered archived rows, restored states driven. DB confirms both active, acting owner retained, team82 association preserved. Eight selected captures inspected and registered. Ownership transfer from a different owner and unrelated-team POST were not repeated; earlier evidence retained."
         paths: ["app/controllers/teams_controller.rb", "app/views/teams/_cases.html.erb", "app/services/team_sharing.rb", "app/models/concerns/text_search.rb", "app/views/shared/_index_filters.html.erb", "app/javascript/controllers/auto_submit_controller.js", "app/javascript/application.js", "app/javascript/controllers/confirm_dialog_controller.js", "app/views/shared/_confirm_modal.html.erb", "app/views/teams/_search_endpoints.html.erb"]
 
+      "9.7":
+        title: "Inspect sharing and usage pills"
+        screenshots:
+          books-teams: "9.7/books-teams"
+          embedders-teams: "9.7/embedders-teams"
+          judges-teams: "9.7/judges-teams"
+          endpoints-teams: "9.7/endpoints-teams"
+          endpoint-tries: "9.7/endpoint-tries"
+          team-book-cases: "9.7/team-book-cases"
+          team-scorer-teams: "9.7/team-scorer-teams"
+        last_run: 2026-11-21T11:42:00Z
+        result: pass
+        notes: "Partial MCP Current :3000 refresh: opened team pills on Books, Embedders, AI Judges and Search Endpoints, plus endpoint tries and team1 book-case/scorer-team pills. Fixed focus-induced scrolling on long team pages; links now stay in view and the native in-viewport regression passes. Final screenshots inspected and recorded. All301 affected controller tests,23 JavaScript tests,5 native browser checks and tidy pass. Browser coverage includes lazy loading, cached reopening, actual team navigation, every visible team-table pill, specific-try links and existing Connections behavior. The browser fixture health checks are stubbed; records from the earlier timed-out teardown were explicitly removed, and the final run cleaned up successfully. Controller coverage verifies source/relationship visibility, unsupported inputs and case deduplication. Zero counts and blue content pills remain unchanged. Large lists, cross-session changes and second-browser permission replay deferred. Representative Rails visuals retain the known unrelated New Team sidebar baseline mismatch (7082 pixels); baselines unchanged."
+        paths: ["app/controllers/relationship_items_controller.rb", "app/helpers/application_helper.rb", "app/views/relationship_items/show.html.erb", "app/views/shared/_relationship_popover_templates.html.erb", "app/views/layouts/application.html.erb", "app/views/books/_book.html.erb", "app/views/embedders/index.html.erb", "app/views/ai_judges/index.html.erb", "app/views/search_endpoints/index.html.erb", "app/views/teams/_cases.html.erb", "app/views/teams/_books.html.erb", "app/views/teams/_embedders.html.erb", "app/views/teams/_scorers.html.erb", "app/views/teams/_search_endpoints.html.erb", "app/javascript/controllers/relationship_popover_controller.js", "app/javascript/utils/bs_popover.js", "config/routes.rb"]
+
   "10":
     file: 10-books-management.md
     scenarios:
       "10.1":
         title: "Books list"
         screenshots:
+          relationship-counts: "10.1/relationship-counts"
           combined-filters: "10.1/combined-filters"
           archived-list: "10.1/archived-list"
           empty-filter: "10.1/empty-filter"
@@ -1291,10 +1312,11 @@ parts:
           team-search: "10.1/team-search"
           book-search: "10.1/book-search"
           book-list: "10.1/book-list"
-        last_run: 2026-10-20T20:15:36Z
-        result: fail
-        notes: "Covered live via Playwright MCP on Current :3000: index columns ID/Name/Teams/Scale/Status/share, unmatched text gives zero rows, clear restores, archived then active navigation, New Book form. Not covered live: combined team/text/archive filters, zero-account book state or diff-baseline replay. Unresolved earlier failure evidence: 2026-10-15 retained historical Base86e3de9 nonempty All-teams search500(teams.name join), while Legacy8ceb live search passed. Current replay does not reclassify that historical/runtime-specific failure."
-        paths: ["app/controllers/books_controller.rb", "app/views/books/index.html.erb", "app/models/concerns/text_search.rb", "app/views/shared/_index_filters.html.erb", "app/views/shared/_index_pagination.html.erb", "app/javascript/controllers/auto_submit_controller.js"]
+        last_run: 2026-11-20T12:07:46Z
+        result: pass
+        notes: "Partial MCP Current :3000 Books listing check: shared book shows 2 teams; unshared book has neither a pill nor text in its Teams cell. Content statistics retain their existing styling. Current relationship-counts screenshot inspected/recorded. Filters, archived books and permissions not repeated."
+        paths: ["app/controllers/books_controller.rb", "app/views/books/index.html.erb", "app/models/concerns/text_search.rb", "app/views/shared/_index_filters.html.erb", "app/views/shared/_index_pagination.html.erb", "app/javascript/controllers/auto_submit_controller.js", "app/helpers/application_helper.rb"]
+
       "10.2":
         title: "Create a new book"
         screenshots:
@@ -1646,22 +1668,24 @@ parts:
           json-options: "12.1/json-options"
           configured: "12.1/configured"
           new-form: "12.1/new-form"
-        last_run: 2026-10-25T13:51:23Z
+        last_run: 2026-11-11T04:05:15Z
         result: pass
-        notes: "Partial Herb-cleanup MCP DOM check /ai_judges/new?scorer_id=1: rating-scale picker has exactly one selected option, value1, with /ai_judges/new?scorer_id=1 data-url. Unavailable scorer5 correctly selects no eligible option. No prompt run, judge creation or sharing; full creation flow not repeated. 557 affected controller tests pass."
-        paths: ["app/controllers/ai_judges_controller.rb", "app/views/ai_judges/_form.html.erb", "app/views/ai_judges/_provider_options.html.erb", "app/views/ai_judges/_prompt_testing.html.erb", "app/views/ai_judges/new.html.erb", "app/javascript/controllers/ai_judge_form_controller.js", "app/models/ai_judge.rb", "app/models/user.rb", "app/views/shared/_team_picker.html.erb", "app/javascript/controllers/ai_judge_wizard_controller.js", "config/routes.rb", "app/models/llm_provider.rb", "app/models/judge_scale.rb", "app/services/llm_judge_adapters.rb", "app/services/llm_judge_adapters/", "app/services/llm_connection.rb", "app/services/judgement_finalizer.rb", "app/javascript/controllers/status_message_behavior.js", "app/helpers/application_helper.rb"]
+        notes: "Targeted live check on feature/judge-connections for MigrateAiJudgesToConnections (#1897 follow-up): created a disposable legacy judge (owner, llm_key, judge_options.llm_service_url/timeout, no connection) directly via rails runner, since the form can no longer create one. Opened its edit form: own_settings notice reads 'choose a connection to save changes... Existing configured judges are moved to connections by the database migration', with no Migrate to connection link/button anywhere on the page (confirmed via element search). Saving with no connection chosen is refused with 'Connection is required: choose a connection first'. Choosing a connection (Ollama) and saving succeeds ('AI Judge was successfully updated'), clears the deprecation notice, and the chosen connection/provider (Ollama/qwen3:0.6b) persists after a full page reload. Disposable judge destroyed afterward. Not covered this pass: the rest of 12.1's creation flow, sharing, json-options, or the migration's own owner-fallback logic (that's covered by test/integration/ai_judge_connection_migration_test.rb's 14 passing tests, not manually)."
+        paths: ["app/controllers/ai_judges_controller.rb", "app/views/ai_judges/_form.html.erb", "app/views/ai_judges/_provider_options.html.erb", "app/views/ai_judges/_prompt_testing.html.erb", "app/views/ai_judges/new.html.erb", "app/javascript/controllers/ai_judge_form_controller.js", "app/models/ai_judge.rb", "app/models/user.rb", "app/views/shared/_team_picker.html.erb", "app/javascript/controllers/ai_judge_wizard_controller.js", "config/routes.rb", "app/models/llm_provider.rb", "app/models/judge_scale.rb", "app/services/llm_judge_adapters.rb", "app/services/llm_judge_adapters/", "app/services/llm_connection.rb", "app/services/judgement_finalizer.rb", "app/javascript/controllers/status_message_behavior.js", "app/helpers/application_helper.rb", "db/migrate/20261110120000_migrate_ai_judges_to_connections.rb", "test/integration/ai_judge_connection_migration_test.rb"]
       "12.2":
         title: "Edit / delete an AI Judge"
         screenshots:
+          relationship-counts: "12.2/relationship-counts"
           deleted: "12.2/deleted"
           delete-confirm: "12.2/delete-confirm"
           delete-cancelled: "12.2/delete-cancelled"
           reloaded: "12.2/reloaded"
           edited: "12.2/edited"
           edit-form: "12.2/edit-form"
-        last_run: 2026-10-22T21:10:45Z
+          judge-updated: "12.2/judge-updated"
+        last_run: 2026-11-20T12:08:03Z
         result: pass
-        notes: "Covered live on Current :3000 (deletion edges only): deleting disposable judges without judgements (1044838953, 1044838954) through DELETE /ai_judges/:id removed them; for MT 12.1 Ollama Judge with 4 judgements, AI Judges index Delete shows the 'Delete AI judge MT 12.1 Ollama Judge?' Confirm dialog and Confirm returns to the index with the judge kept (model error 'Please reassign ownership of the 4 judgements.'), so the restriction holds, but neither a success notice nor that error is shown. Not a branch regression: the merge base 698aa8ff had the same silent destroy; origin/main added the notice/alert in a31569e4 (#1826), which this branch has not merged. Not covered this pass: edit/rename, Cancel, hidden-team preservation, other-user denial."
+        notes: "Partial MCP Current :3000 judge listing check: shared judges show singular/plural team-count pills under Shared With. Current relationship-counts screenshot inspected/recorded. This pass was read-only; judge editing, deletion and unshared-judge setup were not repeated."
         paths: ["app/controllers/ai_judges_controller.rb", "app/views/ai_judges/edit.html.erb", "app/javascript/controllers/ai_judge_form_controller.js", "app/views/ai_judges/index.html.erb", "app/views/ai_judges/_form.html.erb", "app/views/ai_judges/_provider_options.html.erb", "app/views/ai_judges/_prompt_testing.html.erb", "app/views/shared/_team_picker.html.erb", "app/models/ai_judge.rb", "app/models/concerns/for_user_scope.rb", "app/javascript/application.js", "app/javascript/controllers/confirm_dialog_controller.js", "app/views/shared/_confirm_modal.html.erb", "app/helpers/application_helper.rb"]
       "12.3":
         title: "Assign an AI Judge to a Book"
@@ -1796,6 +1820,12 @@ parts:
         result: pass
         notes: "Covered live via Playwright MCP on Current :3000: shared disposable Ollama judge with disposable team; nested clone route loads Clone of name, same qwen model/prompt and team checked; Save returns team and distinct clone appears. Not covered live: validation retention/account-privilege copy/foreign access edges or diff-baseline replay."
         paths: ["app/controllers/ai_judges_controller.rb", "config/routes.rb", "app/views/ai_judges/new.html.erb", "app/views/ai_judges/_form.html.erb", "app/views/ai_judges/_provider_options.html.erb", "app/views/ai_judges/_prompt_testing.html.erb", "app/views/shared/_team_picker.html.erb", "app/models/ai_judge.rb", "app/javascript/controllers/ai_judge_wizard_controller.js", "app/javascript/controllers/ai_judge_form_controller.js", "app/javascript/controllers/status_message_behavior.js", "app/helpers/application_helper.rb"]
+      "12.12":
+        title: "Limit an AI judge to the scales it can predict"
+        last_run: 2026-11-27T20:42:29Z
+        result: pass
+        notes: "Covered live via Playwright MCP on Current :3000 (pr/1910) with disposable judges and books, since deleted: all six steps (picker grouping and none-fits message; 0/1 disables Run with the note and keeps the typed limit, 0-3 re-enables it; abc refused with the validation message and 0,1,2,3 saved; 0/1 book settings disable the judge with the Incompatible badge, 0-3 reads only rates on; auto-run queued nothing after limiting to 0,1 and the book page shows the disabled button with its tooltip; the waker's settings line warns its on-call judge won't be woken) and all four edge cases. Not assigned shows once on a failed save (blank name, with the browser's required check turned off) and on the judged book, whose refused scale change leaves the judge unassigned and the note naming (0,1). The direct run_judge_judy PATCH needed the waker's escalation cleared first, since an on-call judge is refused as on call before the scale check. Not covered as written: limiting a judge while its run is queued. The dev Solid Queue worker had stopped heartbeating (stuck on an unrelated BroadcastLinkedCasesJob), so the queued run never started; RunJudgeJudyJob.perform_now from rails runner stood in, and its stopped-not-completed notice reached the browser over solid_cable."
+        paths: ["app/models/ai_judge.rb", "app/models/book.rb", "app/models/books_ai_judge.rb", "app/controllers/books_controller.rb", "app/controllers/ai_judges/wizard_controller.rb", "app/jobs/run_judge_judy_job.rb", "app/jobs/auto_run_judge_judy_job.rb", "app/views/ai_judges/_provider_options.html.erb", "app/views/ai_judges/_prompt_testing.html.erb", "app/views/books/_ai_judge_assignment_fields.html.erb", "app/views/books/_judge_status_cell.html.erb", "app/javascript/controllers/ai_judge_wizard_controller.js", "app/javascript/controllers/ai_judge_form_controller.js"]
 
   "13":
     file: 13-analytics.md
@@ -1844,17 +1874,17 @@ parts:
         title: "Admin access gating"
         screenshots:
           denied: "14.1/denied"
-        last_run: 2026-10-15T05:17:09Z
+        last_run: 2026-11-05T21:55:09Z
         result: pass
-        notes: "Current refresh: nonadmin Run has no Admin Home link. /admin redirects home with inline You must be a Quepid Administrator alert; users/announcements/websocket_tester direct requests302home. Mounted jobs/blazer/rails_pulse/requests return404. Denied capture inspected and registered. Unrelated pre-existing live announcement preserved."
-        paths: ["app/controllers/admin/admin_controller.rb", "app/controllers/admin/websocket_tester_controller.rb", "app/views/layouts/_header.html.erb", "app/assets/stylesheets/base.css", "build_css.js"]
+        notes: "Covered live on Current :3000 as nonadmin quepid+es: no Admin Home link; /admin, users, announcements, websocket_tester, proxy_allowlist_entries and proxy_allowlist_entries/new all redirect home, and /admin/proxy_allowlist_entries shows the inline You must be a Quepid Administrator alert. Not covered: mounted engines this pass."
+        paths: ["app/controllers/admin/admin_controller.rb", "app/controllers/admin/websocket_tester_controller.rb", "app/controllers/admin/proxy_allowlist_entries_controller.rb", "app/views/layouts/_header.html.erb", "app/assets/stylesheets/base.css", "build_css.js"]
       "14.2":
         title: "Admin Home dashboard"
         screenshots:
           home: "14.2/home"
-        last_run: 2026-10-26T12:19:39Z
+        last_run: 2026-11-05T22:44:21Z
         result: pass
-        notes: "branch-ui-diff sweep for the Stylelint/CSS-variable change (CSS only): Current :3000 vs diff baseline :3003 at 7c27a90e on a fresh copy of the dev database, 1280x900 unless noted; captures in .playwright-mcp/branch-ui-diff-stylelint/, not recorded in screen history. Covered as quepid+admin: /admin home cards; pixel-identical. Not covered: following each link."
+        notes: "Covered live on Current :3000 as quepid+admin with PROXY_ALLOWLIST_ADMIN_MANAGED on: three cards (Managing Quepid: Users, Announcements; Analytics: SQL Analytics; Background Jobs: Job Manager, Websocket Tester, Rails Pulse), every card link returns 200, and the sidebar lists Proxy Allowlist between Announcements and Websocket Tester. Not covered: flag-off sidebar (Rails test only)."
         paths: ["app/controllers/admin/home_controller.rb", "app/views/admin/home/index.html.erb", "app/views/layouts/_admin_sidebar.html.erb", "build_css.js", "app/assets/stylesheets/application-overrides.css", "app/assets/stylesheets/fonts.css", "app/assets/stylesheets/navbar-brand.css", "app/views/layouts/application.html.erb", "app/views/layouts/_admin_sidebar_styles.html.erb"]
       "14.3":
         title: "User management — list & search"
@@ -1910,9 +1940,9 @@ parts:
           annotation-restricted: "14.8/annotation-restricted"
           deleted: "14.8/deleted"
           delete-confirm: "14.8/delete-confirm"
-        last_run: 2026-10-15T12:07:21Z
-        result: pass_with_fixes
-        notes: "Approved follow-up: block author deletion, preserve notes/score history. Live admin DELETE on disposable8876 returns422 Edit with annotations restriction, not foreign-key error. Self-service1.9 also422/session retained. DB verifies same user/privatecase3414/query/note020/score031 remain after both attempts; guarded cleanup then removes only fixtures and preserves unrelated IDs.63model/account/admin tests249assertions pass; Ruby lint clean. Restriction capture inspected/registered; prior successful deletion/shared-resource coverage retained. Earlier annotation-destruction discrepancy resolved under explicit user policy; no new historical deletion replay."
+        last_run: 2026-11-05T22:45:39Z
+        result: pass
+        notes: "Covered live on Current :3000 as quepid+admin: disposable admin allowlist-disposable@example.com (1044838995, created via 14.12 form, owned only a proxy allowlist entry) deleted from its Edit page; confirm modal read Are you sure you want to delete this User?; redirected to /admin/users with User account was successfully deleted., show page 404; their proxy allowlist entry survived with Added by unknown and Last changed still quepid+admin. Not covered: judgement-restricted user, case/team owner, annotation author edge cases."
         paths: ["app/controllers/admin/users_controller.rb", "app/views/admin/users/edit.html.erb", "app/models/concerns/text_search.rb", "app/services/csv_export.rb", "app/javascript/application.js", "app/javascript/controllers/confirm_dialog_controller.js", "app/views/shared/_confirm_modal.html.erb", "app/models/user.rb", "app/models/annotation.rb"]
       "14.9":
         title: "Announcements"
@@ -1972,6 +2002,12 @@ parts:
         result: pass
         notes: "Partial Ruby/gem update MCP sample on Current :3000 as realisticactivity administrator: Rails Pulse 0.5 dashboard and Requests load after the additive events migration; Requests includes the just-visited homepage with status200 and timing. Dashboard screenshot inspected and refreshed. Dashboard has no aggregated request summaries yet; summary generation, job details and retention cleanup not driven live. Fourteen integration/authorization/migration tests pass, including upgrade, fresh install, rollback/replay, dashboard, request/job recording, normalized SQL and cleanup."
         paths: ["config/initializers/rails_pulse.rb", "config/recurring.yml", "config/routes.rb", "app/views/admin/home/index.html.erb", "db/migrate/20261005192545_install_rails_pulse_tables.rb", "db/rails_pulse_schema.rb", "db/migrate/20261024233000_create_rails_pulse_events.rb", "Gemfile.lock", "config/initializers/postgresql_schema_compatibility.rb"]
+      "14.14":
+        title: "Proxy allowlist entries"
+        last_run: 2026-11-16T21:26:23Z
+        result: pass
+        notes: "Covered live on Current :3000 after the ENV allowlist removal (1b6a5130b) as quepid+admin: page shows the updated warning and one Proxy Allowlist Entries card, no ENV section. Added 172.18.0.2 via the form (normalized to /32, note and Added/Last changed attribution); 10.0.0.0/8 (with the new add-narrower-entries hint), 127.0.0.1, 0.0.0.0/16, 169.254.169.254, 10.0.0.0/99, host *.internal and a duplicate all 422; edit to 127.0.0.1 showed the loopback error and left the entry unchanged; edit to 172.18.0.3/32 with a new note saved; deleted via the confirm modal (other two disposable entries deleted by direct DELETE). One [proxy_allowlist] log line per create/update (old -> new)/delete. Pre-existing 10.20.5.0/24 and fd00::/48 untouched. Not covered live: flag-off 404 and hidden link, second-admin edit, non-admin redirect (Rails tests)."
+        paths: ["app/controllers/admin/proxy_allowlist_entries_controller.rb", "app/views/admin/proxy_allowlist_entries/", "app/models/proxy_allowlist_entry.rb", "app/services/proxy_allowlist.rb", "app/views/layouts/_admin_sidebar.html.erb", "db/migrate/20261105120000_create_proxy_allowlist_entries.rb", "test/playwright/admin.spec.ts"]
 
   "15":
     file: 15-global-navigation-and-notebooks.md
@@ -2274,9 +2310,9 @@ parts:
         paths: ["test/playwright/screenshot-viewer.html", "test/playwright/generate-screenshot-manifest.mjs", "test/playwright/screenshot-viewer-server.mjs", "test/playwright/screen-history.mjs", "test/playwright/record-screenshot.mjs", "test/playwright/screen-history.test.mjs", "test/playwright/png-diff.mjs", "test/playwright/screenshot-tracker.mjs", "test/playwright/screenshot-dependencies.mjs", "test/playwright/screenshot-status.mjs", "test/playwright/screenshot-reviews.mjs", "test/playwright/capture-registry.mjs", "test/playwright/capture-recipes.mjs", "test/playwright/capture-screenshot.mjs", "test/playwright/capture-jobs.mjs", "test/playwright/capture-recipes.test.mjs", "test/playwright/capture-options.mjs", "test/playwright/capture-claude.mjs", "test/playwright/capture-agent.md", "test/playwright/capture-claude.test.mjs"]
       "17.12":
         title: "Routine visual regression suite"
-        last_run: 2026-10-24T15:26:00Z
-        result: pass
-        notes: "yarn test:visual 6 passed after updating the three affected tests' baselines (core workspace and widgets, Rails forms and empty lists, narrow core and Rails form; 14 PNGs). Each regenerated PNG was pixel-diffed against HEAD and inspected: all changes come from intended UI changes (-- instead of Unrated as in Legacy, visually hidden .score-state shifting rows, footer padding, unified header recents, outlined modal Cancel buttons, book form matching main). Nothing unexpected."
+        last_run: 2026-11-06T14:56:11Z
+        result: fail
+        notes: "Pre-existing failure, not from branch admin-managed-proxy-allowlist. Verified 2026-11-06: yarn test:visual on the :3003 baseline at merge-base 563d2f54 (fresh dev DB copy) and on this branch on Current :3000 both fail the same three captures with identical diffs: core-workspace 4282 px (case toolbar icons), rails-team-form 6185 px (left nav-rail icons) and narrow-core 4182 px. Baselines date from 8d4fc1cd (2026-10-24), so this is drift on main since then. The admin test passes on both: the branch updated admin-home and admin-user-form for the new Proxy Allowlist sidebar link (only that change, inspected). wizard and admin tests pass. Not done: re-baselining the three failing captures, which needs its own review of what changed on main."
         paths: ["package.json", "test/playwright/visual.config.ts", "test/playwright/visual_smoke.spec.ts", "test/playwright/baselines/visual_smoke.spec.ts/", "test/playwright/playwright.config.ts", "test/playwright/auth.setup.ts", "test/playwright/case_helpers.ts"]
 
   "18":
@@ -2335,25 +2371,50 @@ parts:
     scenarios:
       "19.1":
         title: "Create an embedder and test it"
-        last_run: 2026-10-05T19:30:00Z
+        last_run: 2026-11-06T20:02:14Z
         result: pass
-        notes: "New scenario, driven with a Playwright script against localhost:3000. Checked: OpenAI shows key and hides instruction fields; switching to Ollama filled the configured URL, hid the key and showed Instruction/Input template; Ollama all-minilm with native 128 dims and an instruction tested live (128 dimensions, instruction template in the sent text) and saved. Voyage with 300 dims showed the allowed-sizes error. Not covered: live OpenAI/Voyage/OpenAI-compatible calls (no keys/servers here; covered by WebMock tests), client-side truncation live, a failing provider live."
-        paths: ["app/controllers/embedders_controller.rb", "app/controllers/embedders/connection_checks_controller.rb", "app/views/embedders/_form.html.erb", "app/javascript/controllers/embedder_form_controller.js", "app/models/embedder.rb", "app/models/embedder_provider.rb", "app/services/embedder_adapters"]
+        notes: "Partial live coverage via Playwright MCP on Current :3000: opened the saved Ollama embedder and ran Check; it returned 384 dimensions and displayed five preview values followed by an ellipsis. No embedder settings were saved. Not covered in this pass: creating an embedder, provider cycling, invalid URL, instruction/template options or failed-provider display."
+        paths: ["app/controllers/connections_controller.rb", "app/controllers/embedders_controller.rb", "app/controllers/embedders/connection_checks_controller.rb", "app/views/connections/", "app/views/embedders/_form.html.erb", "app/javascript/controllers/embedder_form_controller.js", "app/models/connection.rb", "app/models/embedder.rb", "app/models/embedder_provider.rb", "app/services/embedder_adapters"]
       "19.2":
         title: "Edit, clone, share and delete an embedder"
-        last_run: 2026-10-05T19:45:00Z
+        screenshots:
+          relationship-counts: "19.2/relationship-counts"
+          embedder-updated: "19.2/embedder-updated"
+        last_run: 2026-11-20T12:08:08Z
         result: pass
-        notes: "Partially driven. Team page part (steps 7-8) with a Playwright script on team OSC: the Embedders card listed the shared embedder with provider/model/128/owner/0 Cases and a Create Embedder button; removing it via the confirm dialog showed the notice and emptied the card; header count went to 0. Earlier pass: Test on the saved embedder with a blank key worked. Clone keeping the key, blank-key update and sharing from the form are covered by controller tests but were not clicked through this pass."
-        paths: ["app/controllers/embedders_controller.rb", "app/views/embedders/index.html.erb", "app/views/embedders/_form.html.erb", "app/views/teams/_embedders.html.erb", "app/controllers/teams_controller.rb"]
+        notes: "Partial MCP Current :3000 listing check: shared embedder shows a team-count pill on the index; its zero-case Used by cell on team1 is blank. Index and team relationship-counts screenshots inspected/recorded. Editing, cloning, sharing, checking and deletion not repeated in this sample."
+        paths: ["app/controllers/connections_controller.rb", "app/controllers/embedders_controller.rb", "app/controllers/embedders/connection_checks_controller.rb", "app/models/connection.rb", "app/models/embedder.rb", "app/views/connections/", "app/views/embedders/index.html.erb", "app/views/embedders/_form.html.erb", "app/views/teams/_embedders.html.erb", "app/controllers/teams_controller.rb", "db/migrate/20261105150000_simplify_connection_access.rb", "app/helpers/application_helper.rb"]
+
+      "19.5":
+        title: "Private and instance-wide connections"
+        screenshots:
+          relationship-counts: "19.5/relationship-counts"
+          connection-updated: "19.5/connection-updated"
+          connections-index: "19.5/connections-index"
+        last_run: 2026-11-20T12:08:32Z
+        result: pass
+        notes: "Partial MCP Current :3000 listing check: separate positive embedder/AI-judge pills remain; a connection with no embedders shows only its AI-judge pill. Current relationship-counts screenshot inspected/recorded. This pass was read-only; connection editing, creation, provider checks and access controls not repeated."
+        paths: ["app/controllers/connections_controller.rb", "app/controllers/connections/checks_controller.rb", "app/controllers/embedders_controller.rb", "app/models/connection.rb", "app/models/embedder.rb", "app/models/team.rb", "app/views/connections/", "app/views/embedders/", "db/migrate/20261105150000_simplify_connection_access.rb", "app/helpers/application_helper.rb"]
+
       "19.3":
         title: "Pick a case's embedder"
-        last_run: 2026-10-05T19:30:00Z
+        last_run: 2026-11-05T17:36:01Z
         result: pass
-        notes: "Re-exercised with phase 3 in the user's Chrome on case 6: the picker opened with the status summary (20 pending) and Re-vectorize all; the user switched the case to another embedder with it, and the header and badges followed. The earlier full pass (pick, header shows it, survives reload, set back to None) was on case 1 with a Playwright script. Not covered live: the not-shared-with-you warning, Create New Embedder, clone (Vitest/model tests cover the warning and clone)."
+        notes: "Covered live via Playwright MCP on Current :3000, case 6: the picker showed MiniLM as current; setting None removed it from the header, and selecting MiniLM again restored it in the header after reload. Not covered: inaccessible-current warning, Create New Embedder, or cloning a case in this pass."
         paths: ["app/javascript/controllers/case_embedder_core_controller.js", "app/views/shared/_case_embedder_core_modal.html.erb", "app/controllers/api/v1/case_embedders_controller.rb", "app/views/core/_case_header.html.erb", "app/views/core/_case_toolbar.html.erb", "app/javascript/core_stimulus.js"]
       "19.4":
         title: "Vectorise a case's queries"
-        last_run: 2026-10-05T19:25:00Z
-        result: pass_with_fixes
-        notes: "Driven in the user's Chrome on case 6 (20 queries, Ollama all-minilm, 128 dims): rows showed pending badges; Re-vectorize all ran through the SolidQueue worker and the badges cleared without a reload. First pass found that the page never received the vectors (queriesSvc.fetchOptions JSON.parse'd an object the API already returns parsed and silently kept the old options); fixed, re-driven: all 20 queries current with 128-dim query_vec and query_vec_meta in the page, shown in Set Options (closed with Cancel). The user switched the case to a keyless OpenAI embedder: 20 failed badges with OpenAI's 401 in the tooltip, as intended. Not covered live: stale after editing an embedder (model/job tests cover it), adding a query with sync vectorisation (controller test covers it)."
+        last_run: 2026-11-05T17:32:35Z
+        result: pass
+        notes: "Covered live on Current :3000, case 6: with MiniLM selected and two current vectors, Re-vectorize all queries returned to the idle state with both current. Native Playwright captured and asserted the pending state showed the spinner and ‘Vectorising…’ until status polling reported completion. Not covered in this pass: a full case-wide batch, stale vectors after changing embedder settings or a provider failure."
         paths: ["app/services/query_vectorizer.rb", "app/jobs/vectorize_case_queries_job.rb", "app/models/query_vector_status.rb", "app/models/query.rb", "app/javascript/utils/live_query_events.js", "app/javascript/utils/live_query_factory.js", "app/javascript/controllers/query_row_controller.js", "app/views/core/_query_list_templates.html.erb", "app/javascript/controllers/case_embedder_core_controller.js", "app/controllers/api/v1/case_embedders_controller.rb", "app/controllers/api/v1/queries_controller.rb"]
+      "19.6":
+        title: "Inspect connection usage"
+        screenshots:
+          embedders-below: "19.6/embedders-below"
+          embedders-above: "19.6/embedders-above"
+          ai-judges-below: "19.6/ai-judges-below"
+        last_run: 2026-11-20T12:29:10Z
+        result: pass
+        notes: "Partial MCP Current :3000 check on existing owned Ollama connection: opened both usage kinds, inspected links, followed the judge link and returned with Back; no popover or expanded state survived navigation. Verified vertical placement at normal and reduced heights. Final compact design has no visible heading or footer. All36 controller tests,23 JavaScript tests,3 native Playwright checks and tidy pass. Native regression covers lazy requests, cached reopening, both destination links, Escape/focus, outside dismissal, failure/retry and scratch cleanup; controller tests cover private usages, inaccessible connections, unsupported kinds and credentials. Loading-request cancellation is covered by unit test. Teammate session replay and large lists deferred. Representative Rails visuals retain the known unrelated New Team sidebar mismatch (7082 pixels); baselines unchanged."
+        paths: ["app/controllers/connections_controller.rb", "app/views/connections/index.html.erb", "app/controllers/relationship_items_controller.rb", "app/views/relationship_items/show.html.erb", "app/javascript/controllers/relationship_popover_controller.js", "app/javascript/utils/bs_popover.js", "config/routes.rb"]

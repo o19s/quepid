@@ -5,6 +5,10 @@ require 'zip'
 
 # rubocop:disable-next Style/StringConcatenation
 class SampleData < Thor
+  # The Playwright specs key off this case id as RICH_CASE_FIXTURE_ID (test/playwright/case_helpers.ts) -
+  # rename one and rename the other to match.
+  RICH_CASE_FIXTURE_ID = 219
+
   # rubocop:disable Metrics/AbcSize
   # rubocop:disable Metrics/MethodLength
   # rubocop:disable Metrics/BlockLength
@@ -151,11 +155,16 @@ class SampleData < Thor
     # model (sentence-transformers/all-minilm-l6-v2, 384 dims) the Qdrant demo collection's
     # 'dense' vector was built with, so the QDRANT CASE below gets real nearest-neighbour
     # results instead of a vector no document was indexed against.
+    ollama_connection = ::Connection.find_or_create_by provider: 'ollama', base_url: 'http://ollama:31434' do |connection|
+      connection.name        = 'Ollama'
+      connection.auth_scheme = 'none'
+      connection.owner       = realistic_activity_user
+    end
     minilm_embedder = ::Embedder.find_or_create_by name: 'MiniLM Embedder (Ollama)' do |embedder|
-      embedder.provider    = 'ollama'
-      embedder.service_url = 'http://ollama:31434'
-      embedder.model       = 'all-minilm'
-      embedder.owner       = realistic_activity_user
+      embedder.provider   = 'ollama'
+      embedder.connection = ollama_connection
+      embedder.model      = 'all-minilm'
+      embedder.owner      = realistic_activity_user
     end
     print_step "Seeded embedder: name: #{minilm_embedder.name}, provider: #{minilm_embedder.provider}"
 
@@ -195,57 +204,16 @@ class SampleData < Thor
     }
     user_params = user_specifics # user_defaults.merge(user_specifics)
     osc_ai_judge = seed_judge user_params
+    # The judges run on connections of the user who owns them; the OSC team shares the judges.
+    osc_ai_judge.owner ||= realistic_activity_user
+    osc_ai_judge.connection = ollama_connection
     osc_ai_judge.judge_options = {
       llm_provider:    'ollama',
-      llm_service_url: 'http://ollama:31434',
       llm_model:       'qwen3:0.6b',
-      llm_timeout:     60,
       llm_api_version: '',
     }
     osc_ai_judge.save!
     print_user_info user_params
-
-    ######################################
-    # Azure OpenAI AI Judge
-    ######################################
-
-    user_specifics = {
-      name:          'Azure OpenAI Judge',
-      llm_key:       'your-azure-openai-key',
-      system_prompt: LlmProvider::CHAT_SYSTEM_PROMPT,
-    }
-    user_params = user_specifics
-    azure_openai_judge = seed_judge user_params
-    azure_openai_judge.judge_options = {
-      llm_provider:    'azure_openai',
-      llm_service_url: 'https://YOUR-RESOURCE.openai.azure.com',
-      llm_model:       'gpt-4.1',
-      llm_timeout:     30,
-      llm_api_version: '2024-12-01-preview',
-    }
-    azure_openai_judge.save!
-    print_step "Seeded AI judge: name: #{user_specifics[:name]}"
-
-    ######################################
-    # Azure AI Foundry Anthropic Judge
-    ######################################
-
-    user_specifics = {
-      name:          'Azure Anthropic Judge',
-      llm_key:       'your-azure-ai-services-key',
-      system_prompt: LlmProvider::CHAT_SYSTEM_PROMPT,
-    }
-    user_params = user_specifics
-    azure_anthropic_judge = seed_judge user_params
-    azure_anthropic_judge.judge_options = {
-      llm_provider:    'azure_ai_foundry_anthropic',
-      llm_service_url: 'https://YOUR-RESOURCE.services.ai.azure.com/anthropic',
-      llm_model:       'claude-haiku-5-5',
-      llm_timeout:     30,
-      llm_api_version: '',
-    }
-    azure_anthropic_judge.save!
-    print_step "Seeded AI judge: name: #{user_specifics[:name]}"
 
     print_step 'End of seeding users................'
 
@@ -468,6 +436,8 @@ class SampleData < Thor
 
     print_step 'End of seeding tries................'
 
+    seed_e2e_fixture tens_of_queries_case, realistic_activity_user
+
     # Teams
     print_step 'Seeding teams................'
 
@@ -480,8 +450,6 @@ class SampleData < Thor
     osc.members << osc_member_user unless osc.members.include?(osc_member_user)
     osc.members << realistic_activity_user unless osc.members.include?(realistic_activity_user)
     osc.members << osc_ai_judge unless osc.members.include?(osc_ai_judge)
-    osc.members << azure_openai_judge unless osc.members.include?(azure_openai_judge)
-    osc.members << azure_anthropic_judge unless osc.members.include?(azure_anthropic_judge)
     osc.cases << tens_of_queries_case unless osc.cases.include?(tens_of_queries_case)
     osc.search_endpoints << statedecoded_solr_endpoint unless osc.search_endpoints.include?(statedecoded_solr_endpoint)
     print_step 'End of seeding teams................'
@@ -497,8 +465,6 @@ class SampleData < Thor
 
     book.teams << osc unless book.teams.include?(osc)
     book.ai_judges << osc_ai_judge unless book.ai_judges.include?(osc_ai_judge)
-    book.ai_judges << azure_openai_judge unless book.ai_judges.include?(azure_openai_judge)
-    book.ai_judges << azure_anthropic_judge unless book.ai_judges.include?(azure_anthropic_judge)
     book.save
 
     # this code copied from populate_controller.rb and should be in a service...
@@ -805,7 +771,68 @@ class SampleData < Thor
   # rubocop:enable Metrics/CyclomaticComplexity
   # rubocop:enable Metrics/PerceivedComplexity
 
+  desc 'e2e_fixture', 'create the static case the Playwright e2e specs expect (case 219)'
+  long_desc <<-LONGDESC
+  `e2e_fixture`
+
+  Clones the "10s of Queries" case (created by `sample_data`) into case #{RICH_CASE_FIXTURE_ID}, records a
+  snapshot of its rated documents, and points the clone at a `static` search endpoint serving that
+  snapshot, so test/playwright/case_helpers.ts works without a live search engine.
+
+  EXAMPLES:
+
+  $ thor sample_data:e2e_fixture
+  LONGDESC
+  def e2e_fixture
+    load_environment
+
+    source_case = ::Case.find_by case_name: '10s of Queries'
+    if source_case.nil?
+      print_step 'No "10s of Queries" case found; run `thor sample_data:sample_data` first.'
+      return
+    end
+
+    seed_e2e_fixture source_case, source_case.owner
+  end
+
   private
+
+  # Hand-built fixture the Playwright specs assume exists: a clone of the "10s of Queries" case
+  # (same queries and ratings) whose try searches a `static` endpoint backed by a snapshot, so no
+  # external search engine is involved. The id is forced because case_helpers.ts hardcodes it
+  # (override with QUEPID_E2E_CASE_ID).
+  def seed_e2e_fixture source_case, user
+    print_step 'Seeding e2e fixture case................'
+
+    fixture_case = ::Case.find_by id: RICH_CASE_FIXTURE_ID
+    if fixture_case.present?
+      print_step "Case #{RICH_CASE_FIXTURE_ID} already exists (#{fixture_case.case_name}); leaving it alone."
+      return
+    end
+
+    fixture_case = ::Case.new id: RICH_CASE_FIXTURE_ID, case_name: 'E2E Static Fixture (10s of Queries)'
+    fixture_case.clone_case source_case, user, try: source_case.tries.latest, clone_queries: true, clone_ratings: true
+
+    docs_by_query = {}
+    fixture_case.queries.each do |query|
+      docs = query.ratings.order(:id).each_with_index.map do |rating, index|
+        { id: rating.doc_id, position: index + 1, fields: { title: rating.doc_id } }
+      end
+      docs_by_query[query.query_text] = { docs: docs }
+    end
+
+    snapshot = fixture_case.snapshots.create name: 'E2E Static Fixture Results'
+    ::SnapshotManager.new(snapshot).import_queries(docs_by_query)
+
+    static_endpoint = ::SearchEndpoint.create! search_engine: :static, name: 'E2E Static Fixture (10s of Queries) Endpoint', owner: user,
+                                               endpoint_url: "http://localhost:3000/api/cases/#{fixture_case.id}/snapshots/#{snapshot.id}/search",
+                                               api_method: 'GET'
+
+    fixture_case.tries.latest.update! search_endpoint: static_endpoint, field_spec: 'id:id, title:title',
+                                      query_params: 'q=#$query##'
+
+    print_case_info fixture_case
+  end
 
   def seed_judge hash
     ::AiJudge.find_by(name: hash[:name]) || ::AiJudge.create(hash)

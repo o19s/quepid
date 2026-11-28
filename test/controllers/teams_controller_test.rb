@@ -107,36 +107,36 @@ class TeamsControllerTest < ActionDispatch::IntegrationTest
     assert_select 'tr', text: /Counted case 0/ do
       assert_select 'td:nth-child(4)', text: '1' # queries
       assert_select 'td:nth-child(8)', text: '1' # judgements
-      assert_select '.badge', text: '2 Teams'
+      assert_select '.badge', text: '2 teams'
     end
     assert_select 'tr', text: /Counted case 2/ do
       assert_select 'td:nth-child(4)', text: '3'
       assert_select 'td:nth-child(8)', text: '3'
-      assert_select '.badge', text: '1 Teams'
+      assert_select '.badge', text: '1 team'
     end
     assert_select 'tr', text: /Counted book 0/ do
       assert_select '.badge', text: '2 Judgements'
-      assert_select '.badge', text: '1 Cases'
-      assert_select '.badge', text: '2 Teams'
+      assert_select '.badge', text: '1 case'
+      assert_select '.badge', text: '2 teams'
     end
     assert_select 'tr', text: /Counted book 2/ do
       assert_select '.badge', text: '4 Judgements'
-      assert_select '.badge', text: '1 Teams'
+      assert_select '.badge', text: '1 team'
     end
     assert_select 'tr', text: /Counted scorer 0/ do
-      assert_select '.badge', text: '1 Cases'
-      assert_select '.badge', text: '2 Teams'
+      assert_select '.badge', text: '1 case'
+      assert_select '.badge', text: '2 teams'
     end
     assert_select 'tr', text: /Counted scorer 1/ do
-      assert_select '.badge', text: '1 Teams'
+      assert_select '.badge', text: '1 team'
     end
     assert_select 'tr', text: /Counted endpoint 0/ do
-      assert_select '.badge', text: '1 Cases' # two tries, one case
-      assert_select '.badge', text: '2 Teams'
+      assert_select '.badge', text: '1 case' # two tries, one case
+      assert_select '.badge', text: '2 teams'
     end
     assert_select 'tr', text: /Counted endpoint 1/ do
-      assert_select '.badge', text: '1 Cases'
-      assert_select '.badge', text: '1 Teams'
+      assert_select '.badge', text: '1 case'
+      assert_select '.badge', text: '1 team'
     end
   end
 
@@ -399,10 +399,65 @@ class TeamsControllerTest < ActionDispatch::IntegrationTest
       foreign_team = teams(:another_shared_team)
       original_name = foreign_team.name
 
-      post rename_team_path(foreign_team), params: { team: { name: 'Pwned' } }
+      patch team_path(foreign_team), params: { team: { name: 'Pwned' } }
 
       assert_redirected_to teams_path
       assert_equal original_name, foreign_team.reload.name
+    end
+
+    it 'does not let a non-member view the settings page' do
+      foreign_team = teams(:another_shared_team)
+
+      get edit_team_path(foreign_team)
+
+      assert_redirected_to teams_path
+    end
+
+    it 'does not let a non-member delete a team' do
+      foreign_team = teams(:another_shared_team)
+
+      delete team_path(foreign_team)
+
+      assert_redirected_to teams_path
+      assert Team.exists?(foreign_team.id)
+    end
+  end
+
+  describe 'edit' do
+    it 'renders the settings page' do
+      get edit_team_path(@team)
+
+      assert_response :success
+      assert_select 'form[action=?]', team_path(@team), count: 2
+      assert_select 'form input[name="_method"][value="patch"]'
+      assert_select 'form input[name="_method"][value="delete"]'
+    end
+  end
+
+  describe 'update' do
+    it 'renames the team and redirects to the show page' do
+      patch team_path(@team), params: { team: { name: 'Renamed team' } }
+
+      assert_redirected_to team_path(@team)
+      assert_equal 'Renamed team', @team.reload.name
+    end
+
+    it 're-renders the settings page with errors when the name is invalid' do
+      other_team = Team.create!(name: 'Taken name')
+
+      patch team_path(@team), params: { team: { name: other_team.name } }
+
+      assert_response :unprocessable_content
+      assert_select '#error_explanation', /Name has already been taken/
+    end
+  end
+
+  describe 'destroy' do
+    it 'deletes the team and redirects to the teams list' do
+      delete team_path(@team)
+
+      assert_redirected_to teams_path
+      assert_not Team.exists?(@team.id)
     end
   end
 
@@ -599,8 +654,7 @@ class TeamsControllerTest < ActionDispatch::IntegrationTest
       assert_response :success
       assert_select 'td a', text: embedder.name
       assert_select 'td a', text: embedders(:private_ollama).name, count: 0
-      assert_select 'span.badge', text: '1 Case'
-      assert_select 'a[href=?]', new_embedder_path(team_id: shared_team.id)
+      assert_select 'button.badge', text: '1 case'
     end
   end
 

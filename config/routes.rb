@@ -119,6 +119,19 @@ Rails.application.routes.draw do
     resource :connection_check, only: :create, module: :embedders
   end
 
+  get 'relationship_items/:record_type/:id/:kind', to: 'relationship_items#show', as: :relationship_items
+
+  resources :connections do
+    # A check runs the form's current values in memory: a collection route serves the unsaved
+    # form, a member route one that is saved (and can fall back on its saved secret).
+    collection do
+      post 'check', to: 'connections/checks#create', as: :check
+    end
+    resource :check, only: :create, module: :connections
+    # Whether the saved connection answers right now, for the list's status column.
+    resource :status, only: :show, module: :connections
+  end
+
   resources :teams, only: [] do
     resources :ai_judges, controller: :ai_judges, except: [ :index ] do
       get :clone, on: :member
@@ -158,6 +171,7 @@ Rails.application.routes.draw do
       patch 'assign_anonymous'
       patch 'run_judge_judy/:ai_judge_id', action: :run_judge_judy, as: :run_judge_judy
       patch 'cancel_judge_judy/:ai_judge_id', action: :cancel_judge_judy, as: :cancel_judge_judy
+      delete 'remove_ai_judge/:ai_judge_id', action: :remove_ai_judge, as: :remove_ai_judge
       get :judge_overview
       get :judge_activity
       delete 'delete_ratings_by_assignee', action: :delete_ratings_by_assignee, as: :delete_ratings_by_assignee
@@ -177,9 +191,8 @@ Rails.application.routes.draw do
     resources :export, only: [ :update ], param: :book_id
   end
 
-  resources :teams, only: [ :index, :new, :create, :show ] do
+  resources :teams, only: [ :index, :new, :create, :show, :edit, :update, :destroy ] do
     member do
-      post :rename
       get 'suggest_members' => 'teams#suggest_members', as: :suggest_members
       post 'members' => 'teams#add_member', as: :members
       delete 'members/:member_id' => 'teams#remove_member', as: :member
@@ -230,6 +243,7 @@ Rails.application.routes.draw do
     end
 
     resources :announcements, except: [ :show ]
+    resources :proxy_allowlist_entries, except: [ :show ]
     resources :websocket_tester, only: [ :index ] do
       post 'test_background_job', on: :collection
     end
