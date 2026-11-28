@@ -504,6 +504,8 @@ class SampleData < Thor
     star_movies_book.owner = realistic_activity_user
     star_movies_book.scale = ndcg_scorer.scale
     star_movies_book.scale_with_labels = ndcg_scorer.scale_with_labels
+    # Attached, not auto-run: it judges when someone starts it from the book.
+    star_movies_book.ai_judges << osc_ai_judge unless star_movies_book.ai_judges.include?(osc_ai_judge)
     star_movies_book.save
     solr_case.update book: star_movies_book
     populate_book_from_case_run star_movies_book, solr_case, realistic_activity_user if star_movies_book.query_doc_pairs.none?
