@@ -120,6 +120,8 @@ Now fire up Quepid locally at http://localhost:3000 (or the port set by `APP_POR
 bin/docker server
 ```
 
+The server runs in the `quepid_app` container (the `app` service in `docker-compose.yml`). `bin/docker server` starts it and attaches your terminal: logs stream there, `binding.irb` / `debugger` breakpoints take input there, and Ctrl-C stops the server while the databases and other services keep running. Ctrl-P Ctrl-Q detaches and leaves it running; `bin/docker daemon` starts it in the background, and running `bin/docker server` again re-attaches.
+
 It can take up to a minute for the server to respond as it compiles all the front end assets on the first call.
 
 Restart the running app container after adding an autoload directory or changing

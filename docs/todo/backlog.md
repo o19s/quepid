@@ -1045,11 +1045,9 @@ Use the established destinations in the [Documentation index](../README.md).
 
 - P2 I2 C1 — Replace conflicting operational advice with safe, complete procedures for identifying and reusing the running server. The guide currently recommends throwaway commands during development, killing port owners, resetting the environment and pruning Docker resources, while agent guidance requires preserving the server. Once the shared procedures are correct, link to them from `AGENTS.md` and remove duplicated human-facing policy. Retain agent-specific safeguards.
 
-### P2 I2 C2 — 3. Add safe execution support for existing server containers
+### P3 I1 C1 — 3. Add a `bin/docker` command that runs inside the server
 
-`bin/docker s` / `q` start servers through `docker compose run`; `r`, `b` and `c` create separate containers. Add an explicit exec command that recognizes actual `quepid-app-run-*` servers and refuses ambiguous choices, preserving startup semantics.
-
-Until that exists, use `docker exec <actual-server-container>` or `docker compose exec app` for an existing service container. Do not infer that the server is stopped from an empty Compose service listing.
+`bin/docker s` / `q` now run the server in the `app` service container (`quepid_app`), so `docker compose exec app` reaches it. `r`, `b` and `c` still create throwaway `docker compose run` containers. Add an exec subcommand (e.g. `bin/docker x`) for running a command in the live server.
 
 ## Someday
 
