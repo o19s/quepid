@@ -9,6 +9,26 @@ class SampleData < Thor
   # rename one and rename the other to match.
   RICH_CASE_FIXTURE_ID = 219
 
+  # Typeahead cases against TMDB: each completes what someone has typed so far into one kind of
+  # field, so every query is a partial name.
+  TYPEAHEAD_CASES = [
+    { case_name: 'Typeahead: Title',    field: 'title',     queries: [ 'star wa', 'harry pot', 'the godf' ] },
+    { case_name: 'Typeahead: Actor',    field: 'cast',      queries: [ 'tom han', 'meryl str', 'denzel wash' ] },
+    # Director alone sends Solr's JSON Query DSL (a JSON POST body) where the others send
+    # classic URL params, so the sample data exercises both request shapes.
+    { case_name: 'Typeahead: Director', field: 'directors', queries: [ 'steven spiel', 'stanley kub', 'martin scor' ],
+      json_query_dsl: true }
+  ].freeze
+
+  # The tuning story each typeahead case's tries tell, oldest first: match the phrase typed so far
+  # (the last word as a prefix, so "tom han" finds Tom Hanks but not Tom Berenger beside a Han),
+  # then rank those matches by how many people voted for the movie, then by votes and rating.
+  TYPEAHEAD_BOOSTS = [
+    nil,
+    'log(sum(vote_count,1))',
+    'product(vote_average,log(sum(vote_count,1)))'
+  ].freeze
+
   # rubocop:disable Metrics/AbcSize
   # rubocop:disable Metrics/MethodLength
   # rubocop:disable Metrics/BlockLength
@@ -498,69 +518,13 @@ class SampleData < Thor
     end
 
     # Multiple Cases
-    print_step 'Seeding multiple cases................'
-    case_names = [ 'Typeahead: Dairy', 'Typeahead: Meats', 'Typeahead: Dessert' ]
+    print_step 'Seeding typeahead cases................'
 
-    case_names.each do |case_name|
-      # check if we've already created the case
-      break if realistic_activity_user.cases.exists?(case_name: case_name)
-
-      kase = realistic_activity_user.cases.create case_name: case_name
-
-      kase.queries.create(query_text: case_name.split(':').last.strip.downcase)
-
-      days_of_experimentation = rand(3..20) # somewhere between
-
-      # Dessert alone demonstrates Solr's JSON Query DSL (a JSON POST body) against the same
-      # endpoint the other Typeahead cases hit with classic q=...&magicBoost=... params.
-      dessert_case = ('Typeahead: Dessert' == case_name)
-
-      days_of_experimentation.times do |counter|
-        query_params = if dessert_case
-                         { query: '#$query##', limit: 10 + counter }.to_json
-                       else
-                         'q=#$query##' + "&magicBoost=#{counter + 2}"
-                       end
-
-        try_specifics = {
-          try_number:   counter,
-          query_params: query_params,
-        }
-
-        try_params = try_defaults.merge(try_specifics)
-
-        new_try = kase.tries.build try_params
-
-        try_number = kase.last_try_number + 1
-
-        new_try.try_number   = try_number
-        kase.last_try_number = try_number
-
-        new_try.save
-
-        score_specifics = {
-          user:       realistic_activity_user,
-          try:        new_try,
-          score:      (0.01 * counter),
-          scorer:     kase.scorer,
-          created_at: DateTime.now - (days_of_experimentation - counter).days,
-          updated_at: DateTime.now - (days_of_experimentation - counter).days,
-        }
-        new_case_score = kase.scores.build(score_specifics)
-        new_case_score.save
-
-        kase.save
-
-        # seventy percent of the time lets grab a new origin for the try in the tree
-        # 30 percent of the time we just add a new one
-        parent_try = kase.tries.sample if rand(0..100) <= 70
-        new_try.parent = parent_try
-
-        new_try.save
-      end
+    TYPEAHEAD_CASES.each do |typeahead|
+      seed_typeahead_case typeahead, realistic_activity_user, tmdb_solr_endpoint
     end
 
-    print_step 'End of multiple cases................'
+    print_step 'End of typeahead cases................'
     print_step ''
     print_step 'Run `bin/docker s` and browse to http://localhost:3000. Log in with quepid+realisticactivity@o19s.com / password.'
   end
@@ -832,6 +796,47 @@ class SampleData < Thor
                                       query_params: 'q=#$query##'
 
     print_case_info fixture_case
+  end
+
+  def seed_typeahead_case typeahead, user, endpoint
+    return if user.cases.exists?(case_name: typeahead[:case_name])
+
+    kase = user.cases.create case_name: typeahead[:case_name]
+    typeahead[:queries].each { |query_text| kase.queries.create query_text: query_text }
+
+    field_spec = 'id:id, title:title, thumb:poster_path'
+    field_spec += ", #{typeahead[:field]}" unless 'title' == typeahead[:field]
+
+    # A new case starts with an empty try 1; the first boost fills it in and later ones branch from it.
+    parent_try = nil
+    TYPEAHEAD_BOOSTS.each_with_index do |boost, index|
+      kase_try = parent_try ? kase.tries.build(try_number: kase.last_try_number + 1, parent: parent_try) : kase.tries.latest
+      kase_try.update! search_endpoint: endpoint, field_spec: field_spec,
+                       query_params: typeahead_query_params(typeahead, boost)
+      kase.update! last_try_number: kase_try.try_number
+
+      days_ago = TYPEAHEAD_BOOSTS.size - index
+      kase.scores.create! user: user, try: kase_try, scorer: kase.scorer, score: (5 + index) / 10.0,
+                          created_at: days_ago.days.ago, updated_at: days_ago.days.ago
+      parent_try = kase_try
+    end
+
+    print_case_info kase
+  end
+
+  # The search for one typeahead try: a phrase prefix on the case's field, optionally
+  # multiplied by a popularity function.
+  def typeahead_query_params typeahead, boost
+    prefix = format('{!complexphrase df=%<field>s}"#$query##*"', field: typeahead[:field])
+
+    if typeahead[:json_query_dsl]
+      query = boost ? { boost: { b: boost, query: prefix } } : prefix
+      return { query: query, limit: 10 }.to_json
+    end
+
+    return format('defType=complexphrase&df=%<field>s&q="#$query##*"', field: typeahead[:field]) unless boost
+
+    "q={!boost b=$popularity v=$typeahead}&typeahead=#{prefix}&popularity=#{boost}"
   end
 
   def seed_judge hash
