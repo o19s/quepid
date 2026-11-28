@@ -170,6 +170,12 @@ class Book < ApplicationRecord
     scoring_guidelines.presence || default_scoring_guidelines
   end
 
+  # The scale a save leaves this book on: a new scale doesn't stick once judgements use the old one
+  # (scale_cannot_be_changed_if_judgements_exist), so anything checked before saving checks this.
+  def scale_after_save
+    persisted? && scale_changed? && judgements.exists? ? scale_was : scale
+  end
+
   def scale_list= value
     self.scale = value.split(',') if value.present?
   end
@@ -297,7 +303,8 @@ class Book < ApplicationRecord
   # missing just because it didn't exist yet when a viewer's page loaded.
   def judge_activity_rows days: 30
     on_call_ids = on_call_ai_judges.map(&:id)
-    judge_ids = (judgements.where.not(user_id: nil).distinct.pluck(:user_id) + ai_judges.pluck(:id) + on_call_ids).uniq
+    assigned_ids = ai_judges.pluck(:id)
+    judge_ids = (judgements.where.not(user_id: nil).distinct.pluck(:user_id) + assigned_ids + on_call_ids).uniq
     return [] if judge_ids.empty?
 
     actively_judging_ids = RunJudgeJudyJob.actively_judging_user_ids(self).to_set
@@ -313,9 +320,9 @@ class Book < ApplicationRecord
 
       stats = activity.fetch(uid, { sparkline: [], count: 0, last_judged_at: nil })
       { judge: judge, sparkline: stats[:sparkline], last_judged_at: stats[:last_judged_at],
-        count: stats[:count], actively_judging: actively_judging_ids.include?(judge.id),
-        auto_run: auto_run_ids.include?(judge.id), on_call: on_call_ids.include?(judge.id),
-        wakes: wakes[judge.id], labels: labels[uid] }
+        count: stats[:count], actively_judging: actively_judging_ids.include?(uid),
+        auto_run: auto_run_ids.include?(uid), on_call: on_call_ids.include?(uid),
+        assigned: assigned_ids.include?(uid), wakes: wakes[uid], labels: labels[uid] }
     end
 
     rows.sort_by { |row| row[:judge].fullname }
@@ -330,7 +337,8 @@ class Book < ApplicationRecord
   # "shouldn't normally happen" case its caller already falls back on.
   def judge_activity_row_for judge, days: 30
     on_call = judge.ai_judge? && on_call_for?(judge)
-    return nil unless on_call || ai_judges.exists?(id: judge.id) || judgements.exists?(user_id: judge.id)
+    assigned = ai_judges.exists?(id: judge.id)
+    return nil unless on_call || assigned || judgements.exists?(user_id: judge.id)
 
     activity = judge_activity_for([ judge.id ], days: days).fetch(judge.id)
     auto_run = books_ai_judges.where(user_id: judge.id).pick(:auto_run) || false
@@ -338,7 +346,7 @@ class Book < ApplicationRecord
 
     { judge: judge, sparkline: activity[:sparkline], last_judged_at: activity[:last_judged_at],
       count: activity[:count], actively_judging: actively_judging, auto_run: auto_run,
-      on_call: on_call, wakes: AiJudge.escalation_target_names([ judge.id ])[judge.id],
+      on_call: on_call, assigned: assigned, wakes: AiJudge.escalation_target_names([ judge.id ])[judge.id],
       labels: judge_label_counts([ judge.id ])[judge.id] }
   end
 
@@ -398,17 +406,9 @@ class Book < ApplicationRecord
   # Validates that scale values cannot be changed if judgements exist
   # but allows changing scale_with_labels for the same scale
   def scale_cannot_be_changed_if_judgements_exist
-    return unless persisted? && scale_changed?
+    return if scale_after_save == scale
 
-    # Allow scale changes if no judgements exist yet
-    return if judgements.empty?
-
-    # Check if the actual scale values have changed (not just the labels)
-    old_scale = scale_was
-    new_scale = scale
-
-    # If the scale values themselves have changed, prevent it
-    errors.add(:scale, "cannot be changed when judgements exist. Current judgements use scale #{old_scale.inspect}") if old_scale != new_scale
+    errors.add(:scale, "cannot be changed when judgements exist. Current judgements use scale #{scale_was.inspect}")
   end
 
   def judgement_merge_tiers_are_judge_kinds

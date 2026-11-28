@@ -8,10 +8,11 @@ class BooksController < ApplicationController
   before_action :set_book,
                 only: [ :show, :edit, :update, :destroy, :combine, :assign_anonymous, :delete_ratings_by_assignee,
                         :reset_unrateable, :reset_judge_later, :delete_query_doc_pairs_below_position,
-                        :eric_steered_us_wrong, :remap_judgement_ratings, :run_judge_judy, :cancel_judge_judy, :judge_overview, :judge_activity, :judgement_stats, :export, :archive, :unarchive,
+                        :eric_steered_us_wrong, :remap_judgement_ratings, :run_judge_judy, :cancel_judge_judy, :remove_ai_judge, :judge_overview, :judge_activity, :judgement_stats, :export, :archive, :unarchive,
                         :judgement_merging ]
 
   before_action :find_user, only: [ :reset_unrateable, :reset_judge_later, :delete_ratings_by_assignee ]
+  after_action :carry_unassigned_judges_note, only: [ :create, :update ]
 
   respond_to :html
 
@@ -234,6 +235,8 @@ class BooksController < ApplicationController
   def create
     @book = Book.new(book_params.except(:team_ids, :ai_judge_ids, :auto_run_ai_judge_ids))
     @book.owner = current_user
+    # The scale first: assign_book_memberships checks judges against it.
+    apply_scorer_to_book(@book, book_params[:scorer_id]) if book_params[:scorer_id].present?
     assign_book_memberships
     @origin_case = current_user.cases_involved_with.find_by(id: params.dig(:book, :origin_case_id))
     @link_the_case = deserialize_bool_param(params.dig(:book, :link_the_case))
@@ -247,8 +250,6 @@ class BooksController < ApplicationController
       render :new, status: :unprocessable_content
       return
     end
-
-    apply_scorer_to_book(@book, book_params[:scorer_id])
 
     if @book.save
       @book.books_ai_judges.each(&:save!)
@@ -268,10 +269,9 @@ class BooksController < ApplicationController
   end
 
   def update
-    assign_book_memberships
-
-    # Handle scorer selection
+    # The scale first: assign_book_memberships checks judges against it.
     apply_scorer_to_book(@book, book_params[:scorer_id]) if book_params[:scorer_id].present?
+    assign_book_memberships
 
     @book.update(book_params.except(
                    :team_ids, :ai_judge_ids, :auto_run_ai_judge_ids, :link_the_case, :origin_case_id, :scorer_id,
@@ -355,6 +355,11 @@ class BooksController < ApplicationController
       return
     end
 
+    unless ai_judge.supports_scale?(@book.scale)
+      redirect_to book_path(@book), alert: "AI Judge #{ai_judge.name} can't rate on this book's scale (#{@book.scale_list}).", status: :see_other
+      return
+    end
+
     judge_all = deserialize_bool_param(params[:judge_all])
     number_of_pairs = params[:number_of_pairs].to_i
     number_of_pairs = nil if judge_all
@@ -398,6 +403,19 @@ class BooksController < ApplicationController
 
     UpdateCaseJob.perform_later @book
     redirect_to book_path(@book), :notice => "Deleted #{deleted_count} judgements belonging to #{@user.fullname}.", status: :see_other
+  end
+
+  # Like the settings form, only removes judges the current user can access,
+  # so nobody drops a judge they could not assign back. Cancels any run
+  # first: once unassigned, cancel_judge_judy can no longer find the judge.
+  def remove_ai_judge
+    judge = @book.ai_judges.merge(AiJudge.for_user(current_user)).find_by(id: params[:ai_judge_id])
+    return redirect_to(book_path(@book), alert: 'AI Judge not found.', status: :see_other) unless judge
+
+    RunJudgeJudyJob.cancel(@book, judge)
+    @book.ai_judges.delete(judge)
+    kept = helpers.pluralize(@book.judgements.where(user: judge).count, 'judgement')
+    redirect_to book_path(@book), notice: "Removed #{judge.fullname} from this book; #{kept} kept.", status: :see_other
   end
 
   def reset_unrateable
@@ -523,6 +541,7 @@ class BooksController < ApplicationController
   def assign_book_memberships
     available_judges = AiJudge.for_user(current_user)
     judges = available_judges.find(Array(book_params[:ai_judge_ids]).compact_blank.uniq)
+    judges = drop_judges_unsupported_by_scale(judges)
     hidden_judges = @book.ai_judges.where.not(id: available_judges.select(:id)).to_a
     TeamSharing.new(current_user).assign_teams(@book, book_params[:team_ids])
     selected = (hidden_judges + judges).uniq
@@ -536,6 +555,27 @@ class BooksController < ApplicationController
       assignment.auto_run = auto_ids.include?(assignment.user_id)
       assignment.save! if assignment.persisted?
     end
+  end
+
+  # Newly picked judges limited to other scales than the book's (BooksAiJudge would refuse them).
+  # Judges already on the book stay. No scale yet (new's prefill) means nothing to check.
+  # The note is for this response: carry_unassigned_judges_note keeps it through a successful
+  # save's redirect, so a form re-rendered with errors doesn't show it again on the next page.
+  def drop_judges_unsupported_by_scale judges
+    scale = @book.scale_after_save
+    return judges if scale.blank?
+
+    assigned_ids = @book.ai_judge_ids
+    unsupported, supported = judges.partition { |j| assigned_ids.exclude?(j.id) && !j.supports_scale?(scale) }
+    if unsupported.any?
+      @unassigned_judges_noted = true
+      flash.now[:alert] = "Not assigned: #{unsupported.map(&:name).to_sentence} can't rate on this book's scale (#{scale.join(',')})."
+    end
+    supported
+  end
+
+  def carry_unassigned_judges_note
+    flash.keep(:alert) if @unassigned_judges_noted && response.redirect?
   end
 
   # This set_book is different because we use :id, not :book_id.
