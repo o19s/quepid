@@ -251,7 +251,10 @@ class SampleData < Thor
     # Solr Case
     ######################################
 
+    # Graded 0-3 relevance, scored with the communal 4-point nDCG@10 (its book shares the scale).
+    ndcg_scorer = ::Scorer.communal.find_by!(name: 'nDCG@10')
     solr_case = realistic_activity_user.cases.find_or_create_by case_name: 'SOLR CASE'
+    solr_case.update scorer: ndcg_scorer
     solr_try = solr_case.tries.latest
     solr_params = {
       field_spec:   'id:id, title:title, overview, cast, thumb:poster_path',
@@ -259,7 +262,9 @@ class SampleData < Thor
     }
     solr_try.search_endpoint = tmdb_solr_endpoint
     solr_try.update solr_params
-    solr_case.queries.find_or_create_by(query_text: 'star wars')
+    [ 'star wars', 'Star Trek', 'starman' ].each do |query_text|
+      solr_case.queries.find_or_create_by(query_text: query_text)
+    end
     print_case_info solr_case
 
     ######################################
@@ -493,6 +498,15 @@ class SampleData < Thor
     book.teams << osc unless book.teams.include?(osc)
     book.ai_judges << osc_ai_judge unless book.ai_judges.include?(osc_ai_judge)
     book.save
+
+    # A book for SOLR CASE, on nDCG@10's 0-3 scale so its judgements and the case's ratings line up.
+    star_movies_book = ::Book.where(name: 'Book of Star Movies').first_or_create
+    star_movies_book.owner = realistic_activity_user
+    star_movies_book.scale = ndcg_scorer.scale
+    star_movies_book.scale_with_labels = ndcg_scorer.scale_with_labels
+    star_movies_book.save
+    solr_case.update book: star_movies_book
+    populate_book_from_case_run star_movies_book, solr_case, realistic_activity_user if star_movies_book.query_doc_pairs.none?
 
     # this code copied from populate_controller.rb and should be in a service...
     # has a hacked in judgement creator...
@@ -845,6 +859,37 @@ class SampleData < Thor
     return format('defType=complexphrase&df=%<field>s&q="#$query##*"', field: typeahead[:field]) unless boost
 
     "q={!boost b=$popularity v=$typeahead}&typeahead=#{prefix}&popularity=#{boost}"
+  end
+
+  # Fills a book with a case's current results without a browser: runs the case's searches on the
+  # server, as nightly evaluation does (RunCaseEvaluationJob records a snapshot and a score), then
+  # adds each returned doc as a query/doc pair. Fields are stored under the try's field spec names
+  # (title, thumb, ...), as the case page's book sync does, so the book shows titles and posters.
+  def populate_book_from_case_run book, kase, user
+    atry = kase.tries.latest
+    ::RunCaseEvaluationJob.perform_now(kase, atry, user: user)
+    snapshot = kase.snapshots.where(try: atry).order(:id).last
+    field_spec = field_spec_sources(atry)
+
+    snapshot.snapshot_queries.includes(:query, :snapshot_docs).find_each do |snapshot_query|
+      snapshot_query.snapshot_docs.each do |snapshot_doc|
+        raw = snapshot_doc.fields.present? ? JSON.parse(snapshot_doc.fields) : {}
+        fields = field_spec.transform_values { |source| Array(raw[source]).join(', ').presence }.compact
+        pair = book.query_doc_pairs.find_or_initialize_by(query_text: snapshot_query.query.query_text, doc_id: snapshot_doc.doc_id)
+        pair.update!(position: snapshot_doc.position, document_fields: fields)
+      end
+    end
+    print_step "Populated #{book.name} with #{book.query_doc_pairs.count} query/doc pairs from #{kase.case_name}"
+  rescue StandardError => e
+    print_step "Could not run #{kase.case_name} to populate #{book.name} (#{e.class}: #{e.message}); sync it from the case page instead."
+  end
+
+  # A try's field spec as { display name => Solr field }, e.g. 'thumb:poster_path' -> { 'thumb' => 'poster_path' }.
+  def field_spec_sources atry
+    atry.field_spec.split(/\s*,\s*/).to_h do |field|
+      name, source = field.split(':', 2)
+      [ name, source || name ]
+    end.except('id')
   end
 
   def seed_judge hash
