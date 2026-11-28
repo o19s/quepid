@@ -99,7 +99,7 @@ class AiJudgesControllerTest < ActionDispatch::IntegrationTest
     assert_select '#judge_options_llm_provider option[selected]', count: 0
     # The URL and timeout belong to the connection now.
     assert_select '#judge_options_llm_service_url', count: 0
-    assert_select '#judge_options_llm_model[value="gpt-4o"]'
+    assert_select '#judge_options_llm_model[value="gpt-6-luna"]'
     assert_select '#judge_options_llm_timeout', count: 0
     assert_select '#judge_options_llm_api_version[value=""]'
     assert_select 'textarea[name="user[system_prompt]"]', text: LlmProvider::CHAT_SYSTEM_PROMPT
