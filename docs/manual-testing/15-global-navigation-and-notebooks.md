@@ -11,7 +11,7 @@ This part covers the chrome that surrounds every logged-in page — the left ico
 - [ ] **Steps:** On any logged-in page, confirm the left sidebar shows icons (each with a tooltip on hover/focus) for: Dashboard (home), Relevancy Cases, Judgements (Books), Scorers, Notebooks, Search Endpoints, AI Judges, Embedders (`[::]`), Teams — plus an avatar dropdown at the bottom with **Create case...**, **Profile**, **Log out**. There is no second Home item.
 - **Expected:** Each icon navigates to the correct page; the icon for whichever section you're currently in is visually highlighted (active state).
 - **Edge cases:**
-  - [ ] Confirm tooltips appear correctly on hover (this is BS5-tooltip-driven — see Part 16 for known BS3→BS5 tooltip/popover traps).
+  - [ ] Confirm tooltips appear correctly on hover (this is BS5-tooltip-driven — see Part 16 for known tooltip/popover paint traps).
   - [ ] At a narrow/mobile viewport, confirm the sidebar remains usable (doesn't overlap content or clip icons) — see Part 16.2.
 
 ### 15.2 Top navbar quick-access dropdowns

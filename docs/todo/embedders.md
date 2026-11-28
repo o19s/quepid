@@ -91,7 +91,7 @@ end
 
 `Embedder` includes `ForUserScope`, `MaskableCredential`; validates provider exists, `dimensions` positive and in `allowed_dimensions` when present, `truncation: native` only when the provider supports it, `instruction` blank unless the provider supports it. A `#fingerprint` method returns a digest of `provider/model/dimensions/truncation/instruction/input_template` — used in phase 3 to detect stale vectors.
 
-### UI (Rails pages, Stimulus — not core/Angular)
+### UI (Rails pages and Stimulus)
 
 - `EmbeddersController` with index/new/edit/clone/create/update/destroy, mirroring `AiJudgesController` (team pre-select, `apply_team_ids`).
 - `_form.html.erb` with provider dropdown, preset/help panel, and fields shown/hidden from the registry's `supports_*` flags (one Stimulus controller, `embedder_form_controller.js`).
@@ -114,7 +114,7 @@ An embedder is attached to a **case only**, exactly like a scorer (`cases.scorer
 - Migration: `cases.embedder_id` (nullable, indexed). `Case belongs_to :embedder, optional: true`; `Embedder has_many :cases, dependent: :nullify`.
 - API, mirroring `Api::V1::CaseScorersController`: `GET api/cases/:case_id/embedders` (embedders the user can pick, plus the current one) and `PUT api/cases/:case_id/embedders/:id`, with `0` meaning "remove". Unlike the scorer endpoint, check the id against `current_user.embedders_involved_with` -- assigning an embedder means spending its owner's API key.
 - `embedder_id` (and the embedder's name) included in the case JSON.
-- UI: per the `angular-case-migration` rule, the picker on the core case page is **Stimulus**, not Angular. Model it on the existing toolbar modals in `core/_case_toolbar.html.erb` (`pick-scorer-core`, `clone-case-core`; base class `core_modal_controller_base.js`): a button opening a modal listing the visible embedders, with "None". Show the current embedder, the vectorized/total query count, and a "Re-vectorize" button.
+- UI: the picker on the core case page is a Stimulus modal. Model it on the existing toolbar modals in `core/_case_toolbar.html.erb` (`pick-scorer-core`, `clone-case-core`; base class `core_modal_controller_base.js`): a button opening a modal listing the visible embedders, with "None". Show the current embedder, the vectorized/total query count, and a "Re-vectorize" button.
 - Cases list / case wizard: no picker in phase 2; the case page is the one place to set it.
 - Case clone keeps `embedder_id`. Export writes the embedder **name** only (ids aren't portable); import leaves the link empty.
 - **Decided:** case exports keep each query's `query_vec`, `query_vec_meta` and `query_vec_error` in its options (they are not stripped like they are for books), so an export carries its vectors and how they were made.
