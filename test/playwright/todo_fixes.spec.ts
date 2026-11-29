@@ -1,5 +1,5 @@
 import { test, expect } from "@playwright/test"
-import { gotoCase, expandFirstQuery } from "./case_helpers"
+import { caseIdByName, expandFirstQuery, gotoCase, LIVE_SOLR_CASE } from "./case_helpers"
 
 // These regressions use existing seed rows and intercept writes; no DB rows are created.
 test.beforeEach(async ({ page }) => {
@@ -87,7 +87,7 @@ for (const status of [200, 500]) {
 
 for (const operation of ["search", "reset", "paginate"]) {
   test(`Missing Documents recovers after failed ${operation}`, async ({ page }) => {
-    await gotoCase(page, "", 6)
+    await gotoCase(page, "", await caseIdByName(page, LIVE_SOLR_CASE))
     await expandFirstQuery(page)
     await page.getByRole("button", { name: "Missing Documents", exact: true }).first().click()
     const root = page.locator('.modal.show [data-controller="missing-documents"]')
@@ -154,7 +154,8 @@ test("book pairs import without a file requests an upload", async ({ page }) => 
 // create no shared database rows and exercise native browser downloads.
 for (const format of ["Basic", "TREC"]) {
   test(`snapshot selection preserves ${format} through the download`, async ({ page }) => {
-    await page.route("**/api/cases/6/snapshots?*", (route) =>
+    const caseId = await caseIdByName(page, LIVE_SOLR_CASE)
+    await page.route(`**/api/cases/${caseId}/snapshots?*`, (route) =>
       route.fulfill({
         json: { snapshots: [{ id: 9999, name: "Format regression", time: "2026-10-07T21:10:00Z" }] }
       })
@@ -162,7 +163,7 @@ for (const format of ["Basic", "TREC"]) {
     const expectedFormat = format === "TREC" ? "trec_snapshot" : "basic_snapshot"
     const content = format === "TREC" ? "1 0 doc1 1\n" : "query,docid,rating\nheart,doc1,1\n"
     let requestedFormat = ""
-    await page.route("**/api/export/ratings/6.*?*", async (route) => {
+    await page.route(`**/api/export/ratings/${caseId}.*?*`, async (route) => {
       const params = new URL(route.request().url()).searchParams
       requestedFormat = params.get("file_format") || ""
       expect(params.get("snapshot_id")).toBe("9999")
@@ -171,7 +172,7 @@ for (const format of ["Basic", "TREC"]) {
         contentType: format === "TREC" ? "text/plain" : "text/csv"
       })
     })
-    await gotoCase(page, "", 6)
+    await gotoCase(page, "", caseId)
     await page.getByRole("button", { name: "Export", exact: true }).click()
     const modal = page.getByRole("dialog")
     await modal.getByRole("radio", { name: format, exact: true }).check()
@@ -194,7 +195,7 @@ for (const format of ["Basic", "TREC"]) {
 test("Solr Missing Documents searches the edited try params and resets to them", async ({
   page
 }) => {
-  await gotoCase(page, "", 6)
+  await gotoCase(page, "", await caseIdByName(page, LIVE_SOLR_CASE))
   await expandFirstQuery(page)
   const originalQuery = (await page.locator(".results-list-element h2").first().innerText()).trim()
   const requests: URL[] = []

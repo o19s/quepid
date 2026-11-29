@@ -193,6 +193,8 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_27_212205) do
     t.datetime "created_at", null: false
     t.string "export_job"
     t.string "import_job"
+    t.string "judgement_merge_rule", default: "quepid_classic", null: false
+    t.text "judgement_merge_tiers"
     t.string "name"
     t.integer "owner_id"
     t.string "populate_job"

@@ -4,23 +4,35 @@
   <div class="row g-3 mb-4">
 
     <div class="col-md-4">
+      <%# Red until a pair is fully judged, yellow while some are, green once all are. %>
+      <% fully_judged_color = if complete_count.zero? then 'danger'
+                              elsif complete_count < total_pairs then 'warning'
+                              else 'success'
+                              end %>
       <%= metric_card "#{coverage_pct}%", 'Fully Judged',
                       "#{complete_count} of #{total_pairs} pairs have 3+ judgements — best practice met",
-                      icon: 'bi-trophy', color: 'success' do %>
+                      icon: 'bi-trophy', color: fully_judged_color do %>
         <div class="progress mt-2" style="height:6px;">
-          <div class="progress-bar bg-success" style="width:<%= coverage_pct %>%"></div>
+          <%= tag.div class: "progress-bar bg-#{fully_judged_color}", style: "width:#{coverage_pct}%" %>
         </div>
       <% end %>
     </div>
 
     <div class="col-md-4">
-      <%= metric_card zero_judgement_count, 'Not Started', 'Pairs with no judgements — highest priority',
-                      icon: 'bi-exclamation-circle', color: 'danger' %>
+      <%# Once every pair has a judgement, a zero here is good news, not a call to act. %>
+      <% all_started = zero_judgement_count.zero? %>
+      <%= metric_card zero_judgement_count, 'Not Started',
+                      "Pairs with no judgements — #{all_started ? 'good job!' : 'highest priority'}",
+                      icon: all_started ? 'bi-check-circle' : 'bi-exclamation-circle',
+                      color: all_started ? 'success' : 'danger' %>
     </div>
 
     <div class="col-md-4">
-      <%= metric_card partial_count, 'In Progress', 'Pairs with 1–2 judgements, need more',
-                      icon: 'bi-hourglass-split', color: 'warning' %>
+      <%# Nothing half-judged is good news too, once judging has started; an unjudged book stays yellow. %>
+      <% none_in_progress = partial_count.zero? && zero_judgement_count < total_pairs %>
+      <%= metric_card partial_count, 'In Progress', "Pairs with 1–2 judgements, #{none_in_progress ? 'all done' : 'need more'}",
+                      icon: none_in_progress ? 'bi-check-circle' : 'bi-hourglass-split',
+                      color: none_in_progress ? 'success' : 'warning' %>
     </div>
 
   </div>

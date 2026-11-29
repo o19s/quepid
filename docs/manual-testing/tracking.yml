@@ -321,10 +321,11 @@ parts:
           cases-id-filter: "3.1/cases-id-filter"
           cases-name-filter: "3.1/cases-name-filter"
           cases-active: "3.1/cases-active"
-        last_run: 2026-11-20T12:08:53Z
+          cases-owner-shared: "3.1/cases-owner-shared"
+        last_run: 2026-11-28T16:36:00Z
         result: pass
-        notes: "Partial MCP Current :3000 listing check: existing case team-name links remain clickable names; no relationship-count styling was applied to rating statistics. Current relationship-counts screenshot inspected/recorded. The blank unshared-team state is implemented; creation, filtering, archiving and sharing a case were not repeated in this sample."
-        paths: ["app/controllers/cases_controller.rb", "app/views/cases/index.html.erb", "app/models/concerns/text_search.rb", "app/views/shared/_index_filters.html.erb", "app/views/shared/_index_pagination.html.erb", "app/views/layouts/application.html.erb", "app/views/layouts/_head_common.html.erb", "app/views/layouts/_case_head.html.erb", "app/views/layouts/_case_workspace.html.erb", "app/javascript/controllers/auto_submit_controller.js", "app/models/score.rb", "db/migrate/20261002202000_add_case_latest_score_index.rb", "app/assets/stylesheets/application-overrides.css", "app/assets/stylesheets/base.css", "app/helpers/application_helper.rb"]
+        notes: "branch-ui-diff sweep for the case-list owner filter, unrated frog and relative last-run time: Current :3000 vs diff baseline :3003 at e6e35ef8c (main) on a fresh copy of the dev database, 1400x900. Covered as quepid+realisticactivity: default list (Owner select added between Archived and Team; frogs titled 'Hop to it! There are unrated results!' with a visually hidden 'Unrated results' label on the three cases whose latest score has all_rated false; Last Run On shows '27 minutes ago' / 'yesterday at 9:24am' with the full date in the hover title); Mine auto-submits and keeps all 11 owned cases; Shared with me is empty without the first-case prompt. As quepid+oscMember, Shared with me lists only 10s of Queries (owned by the sample user, via OSC). Books list (10.1) before/after byte-identical, so the shared filter partial is unchanged elsewhere. Current cases-active and cases-owner-shared recorded. Not covered live: ownerless shared cases (controller-tested), owner + team + archived combinations, pagination with the owner filter. Re-checked 16:05 UTC after the Last Score / Last Run On cells moved into shared cases/ partials: Shared with me as quepid+oscMember is byte-identical to the 15:20 capture. At the user's request the Owner select became a scorers-style Mine | Shared with me btn-check group (owner[] params; none or both lists all): re-checked 16:36 UTC as quepid+oscMember, toggling Shared with me auto-submits to owner[]=shared and lists only 10s of Queries; cases-owner-shared re-recorded."
+        paths: ["app/controllers/cases_controller.rb", "app/views/cases/index.html.erb", "app/models/concerns/text_search.rb", "app/views/shared/_index_filters.html.erb", "app/views/shared/_index_pagination.html.erb", "app/views/layouts/application.html.erb", "app/views/layouts/_head_common.html.erb", "app/views/layouts/_case_head.html.erb", "app/views/layouts/_case_workspace.html.erb", "app/javascript/controllers/auto_submit_controller.js", "app/models/score.rb", "db/migrate/20261002202000_add_case_latest_score_index.rb", "app/assets/stylesheets/application-overrides.css", "app/assets/stylesheets/base.css", "app/helpers/application_helper.rb", "app/views/cases/_last_run_cells.html.erb"]
 
       "3.2":
         title: "Create a new case (setup wizard)"
@@ -391,7 +392,7 @@ parts:
           archive-confirm: "3.5/archive-confirm"
         last_run: 2026-10-17T14:49:11Z
         result: pass
-        notes: "Current: Archived filter lists archived cases and Unarchive case asks \"Confirm Unarchive <case>?\" then restores the case (used to restore a fixture case). Legacy used a different modal (recorded in todo.md). Not covered: Archive case from the list."
+        notes: "Current: Archived filter lists archived cases and Unarchive case asks \"Confirm Unarchive <case>?\" then restores the case (used to restore a fixture case). Legacy used a different modal (decided in the case-list parity review; see NOT-DOING.md). Not covered: Archive case from the list."
         paths: ["app/controllers/cases_controller.rb", "app/views/cases/index.html.erb", "app/javascript/controllers/destructive_form_behavior.js", "app/javascript/utils/bs_modal.js", "app/models/concerns/text_search.rb", "app/views/shared/_index_filters.html.erb", "app/views/shared/_index_pagination.html.erb", "app/javascript/controllers/auto_submit_controller.js", "app/javascript/controllers/confirm_dialog_controller.js", "app/views/shared/_confirm_modal.html.erb", "app/javascript/application.js"]
       "3.6":
         title: "Share a case from the list"
@@ -1086,7 +1087,7 @@ parts:
           default-proxy-controls: "7.13/default-proxy-controls"
         last_run: 2026-10-20T20:46:18Z
         result: fail
-        notes: "Covered live via Playwright MCP on Current :3000: temporary required-proxy flag enabled and same server restarted; Edit hides proxy/JSONP, hiddenfalse tamper422 retains name/error, correctedtrue303. Mapper hides switch. Wizard rejects existingTMDBSolr, accepts disposable proxyGET endpoint, validates then finishes1query case1067525021 retaining endpoint1048858388/GET/proxytrue. Original.env exact bytes restored and same server restarted; proxy/JSONP controls return. Not covered live: new/unreachable endpoint validation, incompatible mid-try Finish or mapper save matrix, or Legacy/diff-baseline replay. Unresolved earlier failure evidence: Prior archived/dummy-credential endpoint reuse failure classified2026-10-19 as inherited lookup behavior from#1705, not required-proxy regression (after-angular-removal.md); clean fixture did not retest it."
+        notes: "Covered live via Playwright MCP on Current :3000: temporary required-proxy flag enabled and same server restarted; Edit hides proxy/JSONP, hiddenfalse tamper422 retains name/error, correctedtrue303. Mapper hides switch. Wizard rejects existingTMDBSolr, accepts disposable proxyGET endpoint, validates then finishes1query case1067525021 retaining endpoint1048858388/GET/proxytrue. Original.env exact bytes restored and same server restarted; proxy/JSONP controls return. Not covered live: new/unreachable endpoint validation, incompatible mid-try Finish or mapper save matrix, or Legacy/diff-baseline replay. Unresolved earlier failure evidence: Prior archived/dummy-credential endpoint reuse failure classified2026-10-19 as inherited lookup behavior from#1705, not required-proxy regression (backlog.md); clean fixture did not retest it."
         paths: ["config/initializers/customize_quepid.rb", "app/models/search_endpoint.rb", "app/helpers/application_helper.rb", "app/views/search_endpoints/_form.html.erb", "app/views/shared/_wizard_modal.html.erb", "app/javascript/controllers/wizard_controller.js", "app/views/mapper_wizards/show.html.erb", "app/views/mapper_wizards/_mapper_editor.html.erb"]
 
   "08":
@@ -1199,10 +1200,10 @@ parts:
           team-validation: "9.1/team-validation"
           team-form: "9.1/team-form"
           team-list: "9.1/team-list"
-        last_run: 2026-10-20T20:14:25Z
+        last_run: 2026-11-28T16:36:20Z
         result: pass
-        notes: "Covered live via Playwright MCP on Current :3000: Teams list, create Due MCP Team 20261020, automatic creator membership, rename to Due MCP Team Renamed 20261020 with Team renamed flash and reload persistence. Not covered live: blank/duplicate validation, cross-section filter persistence, zero-team state or diff-baseline replay."
-        paths: ["app/controllers/teams_controller.rb", "app/models/team.rb", "app/views/teams/index.html.erb", "app/views/teams/new.html.erb", "app/views/teams/show.html.erb", "app/services/team_sharing.rb", "app/models/concerns/text_search.rb", "app/views/shared/_index_filters.html.erb", "app/views/shared/_index_pagination.html.erb", "app/views/teams/_cases.html.erb", "app/views/teams/_books.html.erb", "app/views/teams/_search_endpoints.html.erb", "app/views/teams/_scorers.html.erb", "app/javascript/controllers/auto_submit_controller.js", "test/playwright/todo_fixes.spec.ts", "test/controllers/teams_controller_test.rb", "app/views/teams/_section.html.erb"]
+        notes: "Partial branch-ui-diff check (step 6 Cases table only) after the case-list Last Score / Last Run On / Last Run By cells moved into the shared cases/_last_run_cells partial: OSC team page as quepid+oscMember, Current :3000 vs diff baseline :3003 at e6e35ef8c. Last Run On changed from '27 Nov 14:24' to 'yesterday at 9:24am' with the full date in the hover title; 10s of Queries has no unrated latest run, so no frog appeared (frog covered by a controller test). Not repeated: create/rename/validation and section filters, last verified 2026-10-20. Re-checked 16:36 UTC after _index_filters gained the toggles option (index variant only): the team page differs from the 16:34 capture only in the ticking relative time; 10s of Queries now shows a live frog after its latest run left results unrated."
+        paths: ["app/controllers/teams_controller.rb", "app/models/team.rb", "app/views/teams/index.html.erb", "app/views/teams/new.html.erb", "app/views/teams/show.html.erb", "app/services/team_sharing.rb", "app/models/concerns/text_search.rb", "app/views/shared/_index_filters.html.erb", "app/views/shared/_index_pagination.html.erb", "app/views/teams/_cases.html.erb", "app/views/teams/_books.html.erb", "app/views/teams/_search_endpoints.html.erb", "app/views/teams/_scorers.html.erb", "app/javascript/controllers/auto_submit_controller.js", "test/playwright/todo_fixes.spec.ts", "test/controllers/teams_controller_test.rb", "app/views/teams/_section.html.erb", "app/views/cases/_last_run_cells.html.erb"]
       "9.2":
         title: "Add a team member (existing user)"
         screenshots:
@@ -1231,9 +1232,9 @@ parts:
           member-removed: "9.4/member-removed"
           member-remove-confirm: "9.4/member-remove-confirm"
           member-resource-access: "9.4/member-resource-access"
-        last_run: 2026-10-15T03:16:24Z
+        last_run: 2026-11-28T20:46:00Z
         result: pass
-        notes: "Refresh: accepted invitee could open shared case3406; owner Remove confirm succeeded, then same invitee direct case404 and no longer sees shared book/endpoint/scorer; team access redirects to list. Four captured states inspected and registered. Last-human/memberless-team edge not exercised; main run user remains team member."
+        notes: "Refresh: accepted invitee could open shared case3406; owner Remove confirm succeeded, then same invitee direct case404 and no longer sees shared book/endpoint/scorer; team access redirects to list. Four captured states inspected and registered. Last-human/memberless-team edge not exercised; main run user remains team member. Partial re-check 2026-11-28 after the Remove member icon became bi-person-x: on a disposable team (sample user + OSC Team Owner) the bi-person-x button opened 'Remove Osc Team Owner from this team?', Confirm flashed 'Osc Team Owner removed from the team.' and left only the sample user; disposable team deleted. Current member-remove-confirm and member-removed recorded. Not repeated: revoked resource access and last-member edge cases."
         paths: ["app/controllers/teams_controller.rb", "app/services/team_sharing.rb", "app/services/team_membership.rb", "app/controllers/concerns/controller_configuration.rb", "app/models/concerns/text_search.rb", "app/javascript/application.js", "app/javascript/controllers/confirm_dialog_controller.js", "app/views/shared/_confirm_modal.html.erb", "app/views/teams/show.html.erb"]
       "9.5":
         title: "Sharing a Case/Book/Search Endpoint/Scorer with a team"
@@ -2128,7 +2129,7 @@ parts:
     file: 16-cross-cutting-bs5-responsive-and-accessibility.md
     scenarios:
       "16.1":
-        title: "Popover & tooltip paint check (BS3↔BS5 trap)"
+        title: "Popover & tooltip paint check (BS5 paint trap)"
         screenshots:
           narrow-popover: "16.1/narrow-popover"
           tooltip: "16.1/tooltip"
@@ -2294,19 +2295,16 @@ parts:
         title: "Screenshot viewer and screen history"
         screenshots:
           analytics-pair: "17.11/analytics-pair"
-          difference-navigation: "17.11/difference-navigation"
-          approval-navigation: "17.11/approval-navigation"
           claude-ready: "17.11/claude-ready"
           recapture: "17.11/recapture"
           capture-failure: "17.11/capture-failure"
           approval: "17.11/approval"
           archive: "17.11/archive"
           history: "17.11/history"
-          legacy: "17.11/legacy"
           sections: "17.11/sections"
-        last_run: 2026-10-20T20:55:41Z
+        last_run: 2026-11-28T17:01:30Z
         result: pass
-        notes: "Covered live via Playwright MCP: registered8inspected Current states plus2earlier and analytics Legacy; viewer11screen branch loads. Analytics Previous explicitly absent, Legacy/Current both1280px loaded and switching preserves Current; Approve persisted reload/reselection, Undo restored Unreviewed; History only1selectedscreen entry; Archive has no approval. Not covered live: recapture/Claude failure/concurrency/source-change/difference-navigation timing matrices; existing corpus from other branches not imported."
+        notes: "Covered live via Playwright MCP: registered8inspected Current states plus2earlier and analytics Legacy; viewer11screen branch loads. Analytics Previous explicitly absent, Legacy/Current both1280px loaded and switching preserves Current; Approve persisted reload/reselection, Undo restored Unreviewed; History only1selectedscreen entry; Archive has no approval. Not covered live: recapture/Claude failure/concurrency/source-change/difference-navigation timing matrices; existing corpus from other branches not imported. Partial re-check 2026-11-28 after removing Legacy screenshot support (Legacy tab, Browse legacy/current differences, Approve & next, --legacy-* recorder flags): regenerated manifest; viewer on 127.0.0.1:3456 loads 91 screens with subtitle 'Left: Previous · Right: Current', no Legacy tab or difference browser, Previous/Current panels with tint and diff map, ArrowRight navigation; only console error is the favicon 404. screen-history (49), capture-recipes and capture-claude (6) node tests pass. Dropped the legacy, difference-navigation and approval-navigation screenshot links. Not re-run: approval, recapture, Claude fallback and archive/history flows."
         paths: ["test/playwright/screenshot-viewer.html", "test/playwright/generate-screenshot-manifest.mjs", "test/playwright/screenshot-viewer-server.mjs", "test/playwright/screen-history.mjs", "test/playwright/record-screenshot.mjs", "test/playwright/screen-history.test.mjs", "test/playwright/png-diff.mjs", "test/playwright/screenshot-tracker.mjs", "test/playwright/screenshot-dependencies.mjs", "test/playwright/screenshot-status.mjs", "test/playwright/screenshot-reviews.mjs", "test/playwright/capture-registry.mjs", "test/playwright/capture-recipes.mjs", "test/playwright/capture-screenshot.mjs", "test/playwright/capture-jobs.mjs", "test/playwright/capture-recipes.test.mjs", "test/playwright/capture-options.mjs", "test/playwright/capture-claude.mjs", "test/playwright/capture-agent.md", "test/playwright/capture-claude.test.mjs"]
       "17.12":
         title: "Routine visual regression suite"

@@ -1,6 +1,6 @@
 # Core UI Implementation Reference
 
-> **Role:** Deep internals for the `/case/...` workspace — quirks, edge cases, and field maps removed from [`QUEPID_COREUI_FEATURES.md`](./todo/QUEPID_COREUI_FEATURES.md) during condensation. **Behavior/UX** stays in COREUI §1–22. **Frontend cleanup** is tracked in [`after-angular-removal.md`](./todo/after-angular-removal.md).
+> **Role:** Deep internals for the `/case/...` workspace — quirks, edge cases, and field maps removed from [`QUEPID_COREUI_FEATURES.md`](./todo/QUEPID_COREUI_FEATURES.md) during condensation. **Behavior/UX** stays in COREUI §1–22. **Frontend cleanup** is tracked in [`backlog.md`](./todo/backlog.md).
 
 Source of truth is always the code; update this doc when you change the listed files.
 
@@ -309,6 +309,6 @@ through `ratingsStore`, while `adapter.rate`/`rateAll` call the doc's
 | Doc | Purpose |
 |-----|---------|
 | [QUEPID_COREUI_FEATURES.md](./todo/QUEPID_COREUI_FEATURES.md) | Case UI behavior (§1–22) — search flow, scoring, wizard, state, API |
-| [after-angular-removal.md](./todo/after-angular-removal.md) | Frontend cleanup after Angular removal |
+| [backlog.md](./todo/backlog.md) | Outstanding work, including frontend cleanup |
 | [DEVELOPER_GUIDE](../DEVELOPER_GUIDE.md#stimulus-http-conventions) | Stimulus fetch / URL conventions |
 | OpenAPI at `/api/docs` | Full REST surface (broader than §5 Rails snippets) |

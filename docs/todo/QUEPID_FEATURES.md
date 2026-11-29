@@ -1,6 +1,6 @@
 # Quepid: Complete Feature & Function Enumeration
 
-> **Role:** Broad app-wide inventory (all surfaces, backend, infra). For the core case UI deep dive see [`QUEPID_COREUI_FEATURES.md`](./QUEPID_COREUI_FEATURES.md). For per-table schema, HTML routes, and business rules see [`complete_application_specification.md`](../complete_application_specification.md). For frontend cleanup after Angular removal see [`after-angular-removal.md`](./after-angular-removal.md).
+> **Role:** Broad app-wide inventory (all surfaces, backend, infra). For the core case UI deep dive see [`QUEPID_COREUI_FEATURES.md`](./QUEPID_COREUI_FEATURES.md). For per-table schema, HTML routes, and business rules see [`complete_application_specification.md`](../complete_application_specification.md). For outstanding work see [`backlog.md`](./backlog.md).
 >
 > **Last reviewed:** October 2026 against branch `cleanup-new` (`Rails 8.1.4` / `Ruby 4.0.7` / AngularJS removed). Re-check `Gemfile`, `Gemfile.lock`, and `package.json` before citing exact versions.
 
@@ -227,7 +227,7 @@ end
 | Public/Private Toggle (Analytics) | The tries-visualization analytics page can flip a case between public and private (`analytics/cases/visibilities#update`) |
 | Server-Rendered Case Header | The core case header is a Turbo Frame: `GET /case/:id/header`, `PATCH …/header/case_name`, `PATCH …/header/try_name/:try_number` |
 | Annotations | Notes attached to specific scores |
-| Name Grouping (Disabled) | Colon-delimited prefix grouping (e.g., "Typeahead: Dairy", "Typeahead: Meats" → "Typeahead" group); currently **commented out** in HomeController due to performance issues |
+| Name Grouping (Disabled) | Colon-delimited prefix grouping (e.g., "Typeahead: Title", "Typeahead: Actor" → "Typeahead" group); currently **commented out** in HomeController due to performance issues |
 
 ### Case Lifecycle
 
@@ -707,7 +707,7 @@ Export includes CSV injection protection via `make_csv_safe()` method.
 | URL Fetch | Fetch HTML/JSON from search endpoint URLs |
 | Auth Support | Basic auth and custom headers (CodeMirror JSON editor) |
 | GET/POST | Support for both HTTP methods with context-sensitive placeholders |
-| AI Generation | LLM-powered mapper code generation (GPT-4o via RubyLLM) |
+| AI Generation | LLM-powered mapper code generation (the default OpenAI model via RubyLLM) |
 | Test Mapper | Execute mapper against fetched content in V8 with result display |
 | Refine Mapper | AI-assisted improvement based on user feedback |
 | Console Logging | Capture and display console.log/error/warn output from mappers |
