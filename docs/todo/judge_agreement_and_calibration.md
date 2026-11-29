@@ -158,7 +158,7 @@ more, it keeps the three highest and uses their value if they agree, otherwise t
 three**. Books without `support_implicit_judgements` round the result. The judging queue stops
 offering a pair at three judgement rows (`SelectionStrategy`, `HAVING COUNT(judgements.id) < 3`),
 so more than three arrive only by other routes, such as re-importing anonymous judgements
-(`docs/todo/todo.md`). The rule came in with #1597 ("Smarter averaging of ratings"), which links the
+(`docs/todo/backlog.md`). The rule came in with #1597 ("Smarter averaging of ratings"), which links the
 [Quepid manual page on how judgements become a rating](https://quepid-docs.dev.o19s.com/2/quepid/63/how-judgements-are-averaged-into-a-rating-in-a-case).
 That page assumes judges are rational, biased subject-matter experts who "overrate, in the general
 case". It cites no research or industry practice.

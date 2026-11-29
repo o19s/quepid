@@ -10,9 +10,9 @@ import { apiHeaders } from "./case_helpers"
  * rating buttons rendered by generate_rating_buttons instead of posting
  * form params directly.
  *
- * Book id 1 ("Of Ratings") is the seeded account's only Book with a large,
- * mostly-unrated pool of query_doc_pairs, so `/books/1/judge` reliably
- * finds one left to judge. We record the query_doc_pair id from the
+ * Book id 1 ("Book of Star Movies") leaves the seeded account most of its
+ * query_doc_pairs to judge (the sample data has it judge only the top three per
+ * query), so `/books/1/judge` reliably finds one left to judge. We record the query_doc_pair id from the
  * hidden field before rating so we can look the judgement back up (and
  * delete it afterward, leaving the pool exactly as we found it for
  * repeated runs).
@@ -53,11 +53,11 @@ test.describe("Single-item judging", () => {
         .getAttribute("value")
       expect(Number(queryDocPairId)).toBeGreaterThan(0)
 
-      // _form.html.erb renders one rating button per scorer scale value
-      // (e.g. "Irrelevant" / "Relevant" for this book's 0/1 scale), each
-      // wired to rate(value, key) which sets the hidden rating field and
-      // submits the form.
-      const ratingButton = page.getByRole("button", { name: "Relevant", exact: true })
+      // _form.html.erb renders one rating button per scale value, labelled from
+      // the book's scale (Poor / Fair / Good / Perfect for Book of Star Movies'
+      // 0-3 scale), each wired to rate(value, key) which sets the hidden rating
+      // field and submits the form.
+      const ratingButton = page.getByRole("button", { name: "Perfect", exact: true })
       await expect(ratingButton).toBeVisible({ timeout: 10_000 })
       await ratingButton.click()
 
@@ -77,9 +77,9 @@ test.describe("Single-item judging", () => {
         `books/${BOOK_ID}/judgements?filtered=1&q=query_doc_pair_id:${queryDocPairId}`
       )
       const rows = page.locator("table tbody tr")
-      const newRow = rows.filter({ has: page.getByText("User With Realistic Activity In Quepid") })
+      const newRow = rows.filter({ has: page.getByText("User With Realistic Activity") })
       await expect(newRow).toHaveCount(1)
-      await expect(newRow.getByRole("cell", { name: "1.0" })).toBeVisible()
+      await expect(newRow.getByRole("cell", { name: "3.0" })).toBeVisible()
 
       const judgementLink = newRow.locator("a").first()
       const judgementHref = await judgementLink.getAttribute("href")

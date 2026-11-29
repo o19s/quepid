@@ -11,7 +11,7 @@ A **Book** is Quepid's offline relevance-judgement workflow: a set of query/docu
 ### 10.1 Books list
 
 - [ ] **Steps:**
-  1. Go to `/books`. Confirm columns: ID, Name, Teams, Scale, Status (query/doc pair count + Archived badge), Share icon.
+  1. Go to `/books`. Confirm columns: ID, Name, Scale, Status (query/doc pair count + Archived badge), Teams (team-count pill when shared; blank when unshared), Share icon.
   2. Use the `q` search box (matches book or team name).
   3. Use the team dropdown filter.
   4. Toggle **View Archived Books** / **View Active Books**.
@@ -125,7 +125,7 @@ A **Book** is Quepid's offline relevance-judgement workflow: a set of query/docu
   - [ ] Upload structurally-invalid (but syntactically valid) JSON — expect "Invalid JSON file: Unable to process the provided data structure. {message}".
   - [ ] Upload judgements referencing a `user_email` not already in this Quepid instance with **Force create users unchecked** — expect "User with email '...' needs to be migrated over first." and the book is not created.
   - [ ] Repeat with **Force create users checked** — expect the user to be auto-invited and import to proceed successfully.
-  - [ ] Upload a payload whose pair carries **two judgements with no `user_email`** — expect *both* to land as separate rows on the Judgements tab with Rater "anonymous" (they must not collapse into one, nor be attributed to an AI judge; AI-judge users have no email, so a sloppy lookup matches them), and the Overview to report "This book has 2 anonymous judgements that could be mapped to a user." Note that re-uploading that same file *doubles* the anonymous rows — expected, since an anonymous judgement has no identity to upsert on; judgements carrying a `user_email` upsert instead. **Caveat worth checking:** that doubling is not cosmetic — once a pair reaches 3 judgements, `RatingsManager` stops averaging and takes the min of the top 3, so re-importing can move a computed case rating (see the anonymous-judgement idempotency entry in `docs/todo/todo.md`).
+  - [ ] Upload a payload whose pair carries **two judgements with no `user_email`** — expect *both* to land as separate rows on the Judgements tab with Rater "anonymous" (they must not collapse into one, nor be attributed to an AI judge; AI-judge users have no email, so a sloppy lookup matches them), and the Overview to report "This book has 2 anonymous judgements that could be mapped to a user." Note that re-uploading that same file *doubles* the anonymous rows — expected, since an anonymous judgement has no identity to upsert on; judgements carrying a `user_email` upsert instead. **Caveat worth checking:** that doubling is not cosmetic — once a pair reaches 3 judgements, `RatingsManager` stops averaging and takes the min of the top 3, so re-importing can move a computed case rating (see the anonymous-judgement idempotency entry in `docs/todo/backlog.md`).
 
 ### 10.8 Import additional data into an existing book
 

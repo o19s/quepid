@@ -26,7 +26,7 @@ Cases are a group of queries that you are evaluating and experimenting with.
 
 <p id="notice"><%= notice %></p>
 
-<% if @cases.empty? && @filter_q.blank? && @filter_team_id.blank? && !@archived %>
+<% if @cases.empty? && !@filtered %>
   Create your first case by clicking New Case above.
   <br>
 <% end %>
@@ -36,6 +36,7 @@ Cases are a group of queries that you are evaluating and experimenting with.
     <%= render "shared/index_filters",
       url: cases_path, placeholder: "Filter by case name or id", search_icon: "bi-search",
       checkboxes: [{ name: :archived, value: '1', checked: @archived, label: 'Archived' }],
+      toggles: [{ name: :owner, label: 'Owner filter', options: CasesController::OWNER_FILTERS, checked: @filter_owners }],
       team_options: current_user.teams.map { |team| [team.name, team.id] }, team_label: true %>
   </div>
 
@@ -66,30 +67,7 @@ Cases are a group of queries that you are evaluating and experimenting with.
             <td><%= link_to kase.case_name, case_core_path(kase) %></td>
             <td><%= kase.last_try_number || (kase.tries.first&.try_number) %></td>
             <td><%= kase.respond_to?(:queries_count) ? kase.queries_count : kase.queries.size %></td>
-            <td>
-              <% if last_score.present? %>
-                <%= number_with_precision(last_score.score || 0, precision: 3) %>
-              <% else %>
-                Never Run
-              <% end %>
-            </td>
-            <td>
-              <% if last_score.present? && last_score.updated_at.present? %>
-                <%= l(last_score.updated_at, format: :short) %>
-              <% else %>
-                —
-              <% end %>
-            </td>
-            <td>
-              <% if last_score.present? %>
-                <%= last_score.user&.fullname || 'System' %>
-              <% else %>
-                —
-              <% end %>
-              <% if kase.nightly? %>
-                <i class="bi bi-repeat float-end"></i>
-              <% end %>
-            </td>
+            <%= render 'cases/last_run_cells', last_score: last_score, nightly: kase.nightly? %>
             <td>
               <% ratings_count = @ratings_counts.fetch(kase.id, 0) %>
               <% if ratings_count > 0 %>
@@ -102,8 +80,6 @@ Cases are a group of queries that you are evaluating and experimenting with.
             <td>
               <% if kase.teams.any? %>
                 <%= safe_join(kase.teams.map { |t| link_to t.name, team_path(t) }, ', ') %>
-              <% else %>
-                —
               <% end %>
             </td>
             <td><%= kase.owner&.fullname || '—' %></td>
