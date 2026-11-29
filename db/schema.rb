@@ -191,6 +191,8 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_29_120000) do
   create_table "books", charset: "utf8mb3", collation: "utf8mb3_unicode_ci", force: :cascade do |t|
     t.boolean "archived", default: false, null: false
     t.datetime "created_at", null: false
+    t.string "judgement_merge_rule", default: "quepid_classic", null: false
+    t.text "judgement_merge_tiers"
     t.string "name"
     t.integer "owner_id"
     t.integer "rank_depth"
