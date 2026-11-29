@@ -24,10 +24,51 @@ class JudgementsControllerTest < ActionDispatch::IntegrationTest
     judgement = book.judgements.first
     judgement.update!(rating: judgement.rating || 1, confidence: 0.354)
 
-    get book_judgements_url book
+    get book_judgements_url(book), params: { filtered: '1', view: [ 'ai_centric' ] }
     assert_response :success
     assert_select 'th', text: 'Confidence'
     assert_select 'td', text: '0.35'
+  end
+
+  describe 'column views' do
+    def headers
+      css_select('thead th').map { |th| th.text.strip }
+    end
+
+    test 'defaults to compact, which hides confidence and the detail columns' do
+      get book_judgements_url book
+
+      assert_equal %w[compact], assigns(:views)
+      assert_equal [ 'Query', 'Query Doc ID', 'Doc ID', 'ID', 'Rating', 'Rater' ], headers
+      assert_select '#view-compact[checked]'
+      assert_select '#view-ai_centric[checked]', count: 0
+    end
+
+    test 'with neither view on, shows every column' do
+      get book_judgements_url(book), params: { filtered: '1' }
+
+      assert_empty assigns(:views)
+      assert_equal [ 'Query', 'Query Doc ID', 'Doc ID', 'ID', 'Document fields', 'Rating', 'Confidence', 'Unrateable',
+                     'Judge Later', 'Rater', 'Explanation', 'Created At', 'Updated At' ], headers
+    end
+
+    test 'AI centric adds confidence and explanation to the compact columns' do
+      get book_judgements_url(book), params: { filtered: '1', view: [ 'ai_centric' ] }
+
+      assert_equal [ 'Query', 'Query Doc ID', 'Doc ID', 'ID', 'Rating', 'Confidence', 'Rater', 'Explanation' ], headers
+    end
+
+    test 'AI centric shows confidence even with compact on' do
+      get book_judgements_url(book), params: { filtered: '1', view: %w[compact ai_centric] }
+
+      assert_equal [ 'Query', 'Query Doc ID', 'Doc ID', 'ID', 'Rating', 'Confidence', 'Rater', 'Explanation' ], headers
+    end
+
+    test 'ignores unknown views' do
+      get book_judgements_url(book), params: { filtered: '1', view: %w[bogus ai_centric] }
+
+      assert_equal %w[ai_centric], assigns(:views)
+    end
   end
 
   test 'returns not found when the book is missing or not accessible' do
@@ -222,14 +263,14 @@ class JudgementsControllerTest < ActionDispatch::IntegrationTest
       assert_includes listed_ids, judgements(:high_judgement).id
     end
 
-    test 'defaults compact on and respects the checkbox once filtered' do
+    test 'defaults compact on and respects the view toggles once filtered' do
       get book_judgements_url(jbm_book)
       assert assigns(:compact)
 
       get book_judgements_url(jbm_book), params: { filtered: '1' }
       assert_not assigns(:compact)
 
-      get book_judgements_url(jbm_book), params: { filtered: '1', compact: '1' }
+      get book_judgements_url(jbm_book), params: { filtered: '1', view: [ 'compact' ] }
       assert assigns(:compact)
     end
   end

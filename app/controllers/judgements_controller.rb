@@ -6,10 +6,14 @@ class JudgementsController < ApplicationController
   before_action :set_book
   before_action :set_judgement, only: [ :show, :edit, :update, :destroy ]
 
+  # Column views on the listing, toggled independently. Neither on shows every column.
+  VIEWS = { 'compact' => 'Compact', 'ai_centric' => 'AI Centric' }.freeze
+
   def index
-    # compact checkbox: default to checked
-    # when form is submitted (filtered param present), use the checkbox value
-    @compact = params[:filtered].present? ? params[:compact].present? : true
+    # Compact is on until the filter form is submitted; from then on the toggles say which views are on.
+    @views = params[:filtered].present? ? Array(params[:view]).map(&:to_s) & VIEWS.keys : %w[compact]
+    @compact = @views.include?('compact')
+    @ai_centric = @views.include?('ai_centric')
 
     query = @book.judgements.includes([ :query_doc_pair, :user ])
 
