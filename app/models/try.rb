@@ -114,6 +114,32 @@ class Try < ApplicationRecord
     end
   end
 
+  # Saves a new try in the same case as a child of this one, with this try's settings
+  # except those given in +changes+, and bumps the case's last_try_number.
+  def copy_with changes = {}, curator_vars: curator_vars_map
+    copy = self.case.tries.build(
+      { escape_query:    escape_query,
+        search_endpoint: search_endpoint,
+        field_spec:      field_spec,
+        number_of_rows:  number_of_rows,
+        query_params:    query_params }.merge(changes.compact.symbolize_keys)
+    )
+    copy.parent = self
+    self.case.transaction do
+      # Lock without reloading: Case initialization can assign an unsaved default scorer.
+      copy.try_number = Case.where(id: case_id).lock.pick(:last_try_number).to_i + 1
+      begin
+        copy.save!
+      rescue ActiveRecord::ValueTooLong
+        copy.parent = nil # the ancestry column is full: restart the chain
+        copy.save!
+      end
+      self.case.update!(last_try_number: copy.try_number)
+    end
+    copy.add_curator_vars curator_vars
+    copy
+  end
+
   def curator_vars_map
     curator_variables.to_h { |each| [ each.name.to_sym, each.value ] }
   end

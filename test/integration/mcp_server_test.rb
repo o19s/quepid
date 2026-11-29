@@ -7,6 +7,7 @@ require 'test_helper'
 class McpServerTest < ActionDispatch::IntegrationTest
   let(:doug) { users(:doug) }
   let(:matt) { users(:matt) }
+  let(:joey) { users(:joey) }
 
   def setup
     @enabled = Rails.application.config.x.mcp_server_enabled
@@ -68,6 +69,8 @@ class McpServerTest < ActionDispatch::IntegrationTest
       assert_includes names, 'create_case'
       assert_includes names, 'create_book'
       assert_includes names, 'rate_document'
+      assert_includes names, 'create_try'
+      assert_includes names, 'run_case_evaluation'
     end
   end
 
@@ -100,12 +103,11 @@ class McpServerTest < ActionDispatch::IntegrationTest
                      { '$lookup' => { 'from' => 'snapshot_query', 'localField' => 'snapshot_query',
                                       'foreignField' => '_id', 'as' => 'sq' } },
                      { '$match' => { 'sq.id' => snapshot_queries(:first_snapshot_query).id } },
-                     { '$project' => { 'doc_id' => 1, 'position' => 1, 'rating' => 1 } },
-                     { '$sort' => { 'position' => 1 } }
-                   ], token: token_for(owner))
+                     { '$project' => { 'doc_id' => 1, 'rating' => 1 } }
+                   ], token: token_for(owner)).index_by { |r| r['doc_id'] }
 
-      assert_equal 'doc_a', rows.first['doc_id']
-      assert_in_delta 1.0, rows.first['rating']
+      assert_in_delta 1.0, rows['doc_a']['rating']
+      assert_nil rows['doc_b']['rating']
 
       assert_empty query('snapshot_doc', [ { '$match' => { 'id' => snapshot_docs(:a_doc).id } } ],
                          token: token_for(matt))
@@ -163,6 +165,44 @@ class McpServerTest < ActionDispatch::IntegrationTest
 
       assert result['isError']
       assert_not_equal 'hijack', cases(:one).reload.case_name
+    end
+
+    test 'create_try copies the parent try and changes only what is given' do
+      kase = cases(:case_with_two_tries)
+      parent = kase.tries.find_by(try_number: kase.last_try_number)
+      parent.curator_variables.create!(name: 'boost', value: '2')
+      result = JSON.parse(call_tool('create_try', { case_id: kase.id, query_params: 'q=#$query##&defType=edismax' },
+                                    token: token_for(joey)).dig('content', 0, 'text'))
+      try = kase.tries.find_by(try_number: result['try_number'])
+
+      assert_equal parent.try_number + 1, try.try_number
+      assert_equal try.try_number, kase.reload.last_try_number
+      assert_equal 'q=#$query##&defType=edismax', try.query_params
+      assert_equal parent.search_endpoint_id, try.search_endpoint_id
+      assert_equal parent, try.parent
+      assert_equal parent.curator_vars_map, try.curator_vars_map
+    end
+
+    test 'create_try refuses a search endpoint the user cannot see' do
+      kase = cases(:case_with_two_tries)
+      hidden = SearchEndpoint.where.not(id: joey.search_endpoints_involved_with.select(:id)).first
+      result = call_tool('create_try', { case_id: kase.id, search_endpoint_id: hidden.id }, token: token_for(joey))
+
+      assert result['isError']
+    end
+
+    test 'run_case_evaluation queues the job for a visible case only' do
+      kase = cases(:case_with_two_tries)
+
+      assert_enqueued_with(job: RunCaseEvaluationJob) do
+        result = call_tool('run_case_evaluation', { case_id: kase.id }, token: token_for(joey))
+
+        assert_equal kase.last_try_number, JSON.parse(result.dig('content', 0, 'text'))['try_number']
+      end
+
+      assert_no_enqueued_jobs(only: RunCaseEvaluationJob) do
+        assert call_tool('run_case_evaluation', { case_id: kase.id }, token: token_for(matt))['isError']
+      end
     end
 
     test 'create_book copies the scorer scale' do

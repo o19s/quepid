@@ -10,7 +10,8 @@ Rails.application.config.x.mcp_server_enabled = 'true'.casecmp?(ENV.fetch('MCP_S
 mcp_instructions = <<~TXT
   Quepid is a search relevance testing tool. This server exposes the Quepid data the
   API token's owner can see in Quepid itself, queried with query_data_collections,
-  plus tools to create and change cases, queries, ratings and books.
+  plus tools to create and change cases, queries, ratings, books and tries, and to run a
+  case against a try in the background.
 
   Collections: "case" (relevance-testing workspaces), "query" (search strings inside
   a case), "rating" (per-document judgements inside a case), "book" (reusable
