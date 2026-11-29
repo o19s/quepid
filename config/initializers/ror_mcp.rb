@@ -16,7 +16,8 @@ mcp_instructions = <<~TXT
   a case), "rating" (per-document judgements inside a case), "book" (reusable
   judgement corpora), "query_doc_pair" (query/document pairs inside a book),
   "judgement" (verdicts on those pairs), "try" (tuning iterations of a case),
-  "snapshot" and "snapshot_query" (frozen results and their scores),
+  "snapshot", "snapshot_query" and "snapshot_doc" (frozen results, their scores and
+  the documents returned),
   "search_endpoint" (the search engines cases query), "scorer" (the metrics used to
   grade), "team" and "teams_case" (sharing), "ai_judge" (LLM-backed judges).
 
@@ -37,7 +38,8 @@ mcp_instructions = <<~TXT
 TXT
 
 RorMcp.configure do |c|
-  c.default_server name: 'quepid', stateless: true, instructions: mcp_instructions
+  c.default_server name: 'quepid', stateless: true, instructions: mcp_instructions,
+                   skills: Rails.root.join('app/mcp/skills/quepid') # playbooks, see docs/mcp_server.md
 
   # The same API keys as the REST API (Authorization: Bearer <key>, see ApiKeyAuthenticatable).
   c.authenticate do |request|

@@ -94,6 +94,23 @@ class McpServerTest < ActionDispatch::IntegrationTest
       assert_equal [ { 'query_text' => 'mcp join', 'case_name' => kase.case_name } ], rows
     end
 
+    test 'snapshot docs carry the current rating and follow case visibility' do
+      owner = users(:random)
+      rows = query('snapshot_doc', [
+                     { '$lookup' => { 'from' => 'snapshot_query', 'localField' => 'snapshot_query',
+                                      'foreignField' => '_id', 'as' => 'sq' } },
+                     { '$match' => { 'sq.id' => snapshot_queries(:first_snapshot_query).id } },
+                     { '$project' => { 'doc_id' => 1, 'position' => 1, 'rating' => 1 } },
+                     { '$sort' => { 'position' => 1 } }
+                   ], token: token_for(owner))
+
+      assert_equal 'doc_a', rows.first['doc_id']
+      assert_in_delta 1.0, rows.first['rating']
+
+      assert_empty query('snapshot_doc', [ { '$match' => { 'id' => snapshot_docs(:a_doc).id } } ],
+                         token: token_for(matt))
+    end
+
     test 'search endpoint credentials are not queryable' do
       result = call_tool('query_data_collections',
                          { collection:      'search_endpoint',
