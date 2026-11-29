@@ -23,7 +23,7 @@ number of iterations.
    and wait for it (step 3).
 4. **Write the baseline into the conversation**: snapshot id, case score (mean of non-null
    `snapshot_query.score`) and every query's score (`snapshot_query` with a `$lookup` on `query`
-   for `query_text`). Quepid keeps only the first and the 10 newest snapshots per case, so the
+   for `query_text`, `{"$limit": 1000}`: without a `$limit` only 100 rows come back). Quepid keeps only the first and the 10 newest snapshots per case, so the
    baseline snapshot can be deleted during a long session; your copy is what you compare with.
 5. Note judging gaps: unrated documents in the top k (`snapshot_doc`, `"rated_only": false`,
    `"rating": null`, `position` ≤ k). A query whose top k is mostly unrated cannot show a gain.

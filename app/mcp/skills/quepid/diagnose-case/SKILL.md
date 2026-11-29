@@ -52,7 +52,11 @@ then either group for counts or list the gaps:
 - Counts per query: `{"$group": {"_id": "$sq.query", "docs": {"$count": {}}}}` gives the docs in
   the top k; run it again with `"rating": null` added to the `$match` for the unrated ones.
 - Unrated docs of the worst queries: add `"rating": null` and `"sq.query": {"$in": [<query ids>]}`
-  to the `$match`, project `doc_id`, `position`, `"query": "$sq.query"`, sort by `position`.
+  to the `$match`, project `doc_id`, `position`, `"query": "$sq.query"`, sort by `position`,
+  `{"$limit": 1000}`.
+
+A pipeline without `$limit` returns 100 rows: always set one on row listings. `$group` is not cut
+short (it errors past 1000 groups).
 
 `rating` is today's rating of the document, so coverage reflects ratings added after the run too.
 A low score with many unrated documents in the top k is a judging gap, not necessarily a ranking

@@ -129,7 +129,8 @@ class Try < ApplicationRecord
       # Lock without reloading: Case initialization can assign an unsaved default scorer.
       copy.try_number = Case.where(id: case_id).lock.pick(:last_try_number).to_i + 1
       begin
-        copy.save!
+        # A savepoint, so PostgreSQL can retry after the failed insert.
+        Try.transaction(requires_new: true) { copy.save! }
       rescue ActiveRecord::ValueTooLong
         copy.parent = nil # the ancestry column is full: restart the chain
         copy.save!

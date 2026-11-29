@@ -113,6 +113,22 @@ class McpServerTest < ActionDispatch::IntegrationTest
                          token: token_for(matt))
     end
 
+    test 'the coverage pipelines of the skills work' do
+      owner = users(:random)
+      snapshot = snapshots(:a_snapshot)
+      lookup = { '$lookup' => { 'from' => 'snapshot_query', 'localField' => 'snapshot_query',
+                                'foreignField' => '_id', 'as' => 'sq' } }
+      top_k = { 'sq.snapshot' => snapshot.id, 'rated_only' => false, 'position' => { '$lte' => 10 } }
+      count = { '$group' => { '_id' => '$sq.query', 'docs' => { '$count' => {} } } }
+
+      totals = query('snapshot_doc', [ lookup, { '$match' => top_k }, count ], token: token_for(owner))
+      unrated = query('snapshot_doc', [ lookup, { '$match' => top_k.merge('rating' => nil) }, count ],
+                      token: token_for(owner))
+
+      assert_equal 4, totals.pluck('docs').sum
+      assert_equal 3, unrated.pluck('docs').sum
+    end
+
     test 'search endpoint credentials are not queryable' do
       result = call_tool('query_data_collections',
                          { collection:      'search_endpoint',
@@ -171,7 +187,9 @@ class McpServerTest < ActionDispatch::IntegrationTest
       kase = cases(:case_with_two_tries)
       parent = kase.tries.find_by(try_number: kase.last_try_number)
       parent.curator_variables.create!(name: 'boost', value: '2')
-      result = JSON.parse(call_tool('create_try', { case_id: kase.id, query_params: 'q=#$query##&defType=edismax' },
+      parent.curator_variables.create!(name: 'mm', value: '1')
+      result = JSON.parse(call_tool('create_try', { case_id: kase.id, query_params: 'q=#$query##&defType=edismax',
+                                                    curator_vars: { mm: 3 } },
                                     token: token_for(joey)).dig('content', 0, 'text'))
       try = kase.tries.find_by(try_number: result['try_number'])
 
@@ -180,7 +198,8 @@ class McpServerTest < ActionDispatch::IntegrationTest
       assert_equal 'q=#$query##&defType=edismax', try.query_params
       assert_equal parent.search_endpoint_id, try.search_endpoint_id
       assert_equal parent, try.parent
-      assert_equal parent.curator_vars_map, try.curator_vars_map
+      assert_equal parent.curator_vars_map[:boost], try.curator_vars_map[:boost]
+      assert_in_delta 3.0, try.curator_vars_map[:mm].to_f
     end
 
     test 'create_try refuses a search endpoint the user cannot see' do

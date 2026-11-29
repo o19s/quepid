@@ -103,3 +103,12 @@ Rails tests now check most of the request/response rules below, so a manual pass
   5. On the same disposable account, set `completed_case_wizard` false/true and check the wizard's automatic tour eligibility (3.2e). Restore the original preference afterward.
 - **Expected:** Lookup behavior agrees across numeric IDs and normalized emails; supported preferences persist. Missing users return JSON 404. Lookup responses must not contain password hashes, reset/invitation tokens or personal access tokens.
 - **Edge cases:** Use an inaccessible scorer and malformed update body; record the response and persisted default rather than assuming the Rails default-scorer form and API enforce identical validation. Restrict preference writes to the disposable user's own record.
+
+### 18.9 MCP skills: diagnose a case and run an experiment from Claude Code
+
+- [ ] **Steps:**
+  1. Start the app with `MCP_SERVER=true` and the job worker running. Create an API key on Profile and add the server to Claude Code (v2.1.331 or later, `/login` on Pro, Max or Ultra) at `http://localhost:3000/mcp` with `Authorization: Bearer <key>`. In `/skills`, confirm `quepid:diagnose-case` and `quepid:run-experiment`.
+  2. On a disposable case with several queries, some ratings and at least one server run, run `/quepid:diagnose-case`. Compare the case score, worst queries, failed/zero-result queries and unrated top-k doc ids with the case page in Quepid.
+  3. Run `/quepid:run-experiment` for one iteration: confirm it asks before creating the try, the new try copies the parent's endpoint, fields, rows and tuning variables with only the proposed change, a `Fetch [COMPLETED]` snapshot appears for it, and the per-query comparison matches the case's score history.
+- **Expected:** Both skills only read and orchestrate: no ratings are created or changed (compare the case's rating count before and after). The new try is the case's latest try in the workspace.
+- **Edge cases:** A case the key's owner cannot see is reported as not found. A search endpoint id the owner cannot see is refused by `create_try`. With the worker stopped, the experiment says the run is queued instead of polling forever.

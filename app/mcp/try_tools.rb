@@ -10,7 +10,7 @@ class TryTools < QuepidToolset
     param :number_of_rows, :integer
     param :escape_query, :boolean
     param :search_endpoint_id, :integer, desc: 'an existing search endpoint you can see; default: the parent try\'s'
-    param :curator_vars, :object, desc: 'values for ##name## variables; default: the parent try\'s'
+    param :curator_vars, :object, desc: 'values for ##name## variables, merged onto the parent try\'s'
   end
 
   def create_try case_id:, parent_try_number: nil, search_endpoint_id: nil, curator_vars: nil, **changes
@@ -25,7 +25,7 @@ class TryTools < QuepidToolset
       changes[:search_endpoint] = endpoint
     end
 
-    try = parent.copy_with(changes, curator_vars: curator_vars || parent.curator_vars_map)
+    try = parent.copy_with(changes, curator_vars: parent.curator_vars_map.merge((curator_vars || {}).to_h.symbolize_keys))
     track { Analytics::Tracker.track_try_saved_event current_user, try }
     json = try.as_json(only: [ :id, :try_number, :name, :case_id, :search_endpoint_id, :query_params, :field_spec,
                                :number_of_rows, :escape_query, :ancestry ])
