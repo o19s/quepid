@@ -309,6 +309,55 @@ class BooksControllerTest < ActionDispatch::IntegrationTest
     assert_equal [ judge_judy.id ], james_bond_movies.reload.ai_judge_ids
   end
 
+  test 'update changes how judgements are merged' do
+    login_user_for_integration_test user
+    james_bond_movies.update!(owner: user)
+    patch book_path(james_bond_movies), params: { book: { judgement_merge_rule: 'mean', judgement_merge_tier_list: 'human,ai' } }
+    assert_redirected_to book_path(james_bond_movies)
+    james_bond_movies.reload
+    assert_predicate james_bond_movies, :judgement_merge_rule_mean?
+    assert_equal %w[human ai], james_bond_movies.judgement_merge_tiers
+  end
+
+  test 'judgement_merging changes only how judgements are merged' do
+    login_user_for_integration_test user
+    james_bond_movies.update!(owner: user)
+    james_bond_movies.ai_judges = [ judge_judy ]
+    team_ids = james_bond_movies.team_ids
+
+    patch judgement_merging_book_path(james_bond_movies),
+          params: { book: { judgement_merge_rule: 'median', judgement_merge_tier_list: 'human,ai' } }
+
+    assert_redirected_to book_path(james_bond_movies)
+    james_bond_movies.reload
+    assert_predicate james_bond_movies, :judgement_merge_rule_median?
+    assert_equal %w[human ai], james_bond_movies.judgement_merge_tiers
+    assert_equal [ judge_judy.id ], james_bond_movies.ai_judge_ids
+    assert_equal team_ids, james_bond_movies.team_ids
+  end
+
+  test 'show displays the merge rule with an edit popup' do
+    login_user_for_integration_test user
+    james_bond_movies.update!(owner: user, judgement_merge_rule: 'mean')
+
+    get book_path(james_bond_movies)
+
+    assert_response :success
+    assert_select 'dd', text: /Combined by Mean/
+    assert_select 'button[data-bs-target="#judgement_merging_modal"][aria-label=?]', 'Change how judgements are merged'
+    assert_select '#judgement_merging_modal form[action=?]', judgement_merging_book_path(james_bond_movies)
+  end
+
+  test 'judgement_merging rejects an unknown rule' do
+    login_user_for_integration_test user
+    james_bond_movies.update!(owner: user)
+
+    patch judgement_merging_book_path(james_bond_movies), params: { book: { judgement_merge_rule: 'telepathy' } }
+
+    assert_redirected_to book_path(james_bond_movies)
+    assert_predicate james_bond_movies.reload, :judgement_merge_rule_quepid_classic?
+  end
+
   test 'create rejects a foreign team without creating a book' do
     login_user_for_integration_test user
     foreign = Team.create!(name: 'Foreign team')
@@ -386,6 +435,34 @@ class BooksControllerTest < ActionDispatch::IntegrationTest
       james_bond_movies.query_doc_pairs.each { |query_doc_pair| query_doc_pair.judgements.delete_all }
     end
 
+    test 'shows the populating banner only while a sync for the book is in flight' do
+      login_user_for_integration_test user
+
+      get "/books/#{james_bond_movies.id}"
+      assert_no_match 'Populating book from case', response.body
+
+      job = queued_solid_queue_job PopulateBookJob, james_bond_movies, cases(:case_with_book), nil
+      get "/books/#{james_bond_movies.id}"
+      assert_match 'Populating book from case', response.body
+
+      job.failed_with(RuntimeError.new('worker died'))
+      get "/books/#{james_bond_movies.id}"
+      assert_no_match 'Populating book from case', response.body
+    end
+
+    test 'shows the import banner only while an import is in flight, not for a failed import' do
+      login_user_for_integration_test user
+      # A failed import keeps its file for a retry; that alone must not read as in progress.
+      james_bond_movies.import_file.attach(io: StringIO.new('{}'), filename: 'import.bin.zip')
+
+      get "/books/#{james_bond_movies.id}"
+      assert_no_match 'Import in progress', response.body
+
+      queued_solid_queue_job ImportBookJob, user, james_bond_movies
+      get "/books/#{james_bond_movies.id}"
+      assert_match 'Import in progress', response.body
+    end
+
     test 'flags unjudged pairs needing attention' do
       login_user_for_integration_test user
 
@@ -393,8 +470,44 @@ class BooksControllerTest < ActionDispatch::IntegrationTest
 
       assert_response :success
       assert_match 'Not Started', response.body
+      assert_match 'Pairs with no judgements — highest priority', response.body
+      assert_select '.card.border-danger .bi-exclamation-circle.text-danger'
+      assert_select '.card.border-danger .bi-trophy.text-danger'
+      # Nothing is in progress, but nothing is judged either, so In Progress stays yellow.
+      assert_select '.card.border-warning .bi-hourglass-split.text-warning'
+      assert_match 'Pairs with 1–2 judgements, need more', response.body
       assert_equal james_bond_movies.query_doc_pairs.count, assigns(:zero_judgement_count)
       assert_equal 0, assigns(:coverage_pct)
+    end
+
+    test 'praises rather than flags Not Started once every pair has a judgement' do
+      login_user_for_integration_test user
+      james_bond_movies.query_doc_pairs.each { |qdp| qdp.judgements.create! rating: 1, user: matt }
+
+      get "/books/#{james_bond_movies.id}"
+
+      assert_response :success
+      assert_equal 0, assigns(:zero_judgement_count)
+      assert_match 'Pairs with no judgements — good job!', response.body
+      assert_no_match 'highest priority', response.body
+      assert_select '.card.border-success .bi-check-circle.text-success'
+      assert_select '.bi-exclamation-circle', count: 0
+      # No pair has three judgements yet, so Fully Judged is still red and every pair is in progress.
+      assert_select '.card.border-danger .bi-trophy.text-danger'
+      assert_select '.card.border-warning .bi-hourglass-split.text-warning'
+      assert_match 'Pairs with 1–2 judgements, need more', response.body
+    end
+
+    test 'shows Fully Judged in yellow while only some pairs have three judgements' do
+      login_user_for_integration_test user
+      first_pair = james_bond_movies.query_doc_pairs.first
+      [ matt, joe, jane ].each { |judge| first_pair.judgements.create! rating: 1, user: judge }
+
+      get "/books/#{james_bond_movies.id}"
+
+      assert_response :success
+      assert_select '.card.border-warning .bi-trophy.text-warning'
+      assert_select '.progress-bar.bg-warning'
     end
 
     test 'shows the book as complete once every pair has three judgements' do
@@ -411,6 +524,13 @@ class BooksControllerTest < ActionDispatch::IntegrationTest
       assert_response :success
       assert_match 'Fully Judged', response.body
       assert_equal 100, assigns(:coverage_pct)
+      assert_select '.card.border-success .bi-trophy.text-success'
+      assert_select '.progress-bar.bg-success'
+      # Nothing is left not started or in progress, so both of those cards are green too.
+      assert_select '.card.border-success .bi-check-circle.text-success', count: 2
+      assert_select '.bi-hourglass-split', count: 0
+      assert_match 'Pairs with 1–2 judgements, all done', response.body
+      assert_no_match 'need more', response.body
     end
 
     test 'prompts to populate the book when it has no query/doc pairs' do

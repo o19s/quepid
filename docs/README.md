@@ -18,8 +18,7 @@
 | [`todo/escalating_judges.md`](./todo/escalating_judges.md) | Planned: a cheap judge that wakes an expensive one when it is unsure (explicit escalation order per book) |
 | [`todo/judge_agreement_and_calibration.md`](./todo/judge_agreement_and_calibration.md) | Research and plan: how IR research and industry measure, calibrate and combine disagreeing relevance judges (human and LLM); then Krippendorff's α and confusion matrices between a book's judges on Judgement Stats, a calibration sample to create overlap, and how to use a calibration |
 | [`todo/optimizing_llm_as_judge_query_based_on_golden_dataset.md`](./todo/optimizing_llm_as_judge_query_based_on_golden_dataset.md) | How-to and plan: build a golden dataset from expert judgements, tune an AI judge's prompt against it (DSPy for chat judges), and re-validate inside Quepid |
-| [`todo/todo.md`](./todo/todo.md) | AngularJS-removal sign-off gate and migration follow-ups |
-| [`todo/after-angular-removal.md`](./todo/after-angular-removal.md) | Work deferred until the AngularJS-removal branch lands: frontend consolidation, Legacy behaviour kept only for parity, and pre-existing bugs, security and backend fixes |
+| [`todo/backlog.md`](./todo/backlog.md) | Outstanding work: behaviour to revisit, frontend consolidation, bugs, security and backend hardening |
 | [`operating_documentation.md`](./operating_documentation.md) | Deployment, configuration, health checks, integrations, and operational runbooks |
 | [`manual-testing/README.md`](./manual-testing/README.md) | Manual-test guide, scenario index, and execution policy |
 
@@ -44,8 +43,7 @@
 ## Dedup rules (Aug 2026)
 
 - **Encryption:** one living doc — [`ENCRYPTION_SETUP.md`](./ENCRYPTION_SETUP.md).
-- **Frontend cleanup:** tracked in [`todo/after-angular-removal.md`](./todo/after-angular-removal.md). Former migration-plan documents are historical.
-- **Open bugs / hardening:** [`todo/after-angular-removal.md`](./todo/after-angular-removal.md) (pre-existing) and [`todo/todo.md`](./todo/todo.md) (migration). Outstanding work only; remove entries when fixed (no completed section).
+- **Outstanding work:** one backlog, [`todo/backlog.md`](./todo/backlog.md), for frontend cleanup, bugs and hardening. Outstanding work only; remove entries when fixed (no completed section).
 - **Data model:** narrative — [`data_mapping.md`](./data_mapping.md); feature relationships — [`todo/QUEPID_FEATURES.md` §3](./todo/QUEPID_FEATURES.md#3-data-model--relationships); schema columns — [`complete_application_specification.md` §3](./complete_application_specification.md#3-data-model).
 - **JavaScript tooling:** detailed scope, commands, and policy — [`js_tooling.md`](./js_tooling.md); the developer guide keeps only setup/test entry points and links back here.
 - **REST API:** canonical list — OpenAPI at `/api/docs`; Stimulus client conventions — [`DEVELOPER_GUIDE.md` § Stimulus HTTP conventions](../DEVELOPER_GUIDE.md#stimulus-http-conventions); HTML routes — [`complete_application_specification.md` §20.5](./complete_application_specification.md#205-html-rails-routes-non-api).

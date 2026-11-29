@@ -8,7 +8,8 @@ class BooksController < ApplicationController
   before_action :set_book,
                 only: [ :show, :edit, :update, :destroy, :combine, :assign_anonymous, :delete_ratings_by_assignee,
                         :reset_unrateable, :reset_judge_later, :delete_query_doc_pairs_below_position,
-                        :eric_steered_us_wrong, :remap_judgement_ratings, :run_judge_judy, :cancel_judge_judy, :remove_ai_judge, :judge_overview, :judge_activity, :judgement_stats, :export, :archive, :unarchive ]
+                        :eric_steered_us_wrong, :remap_judgement_ratings, :run_judge_judy, :cancel_judge_judy, :remove_ai_judge, :judge_overview, :judge_activity, :judgement_stats, :export, :archive, :unarchive,
+                        :judgement_merging ]
 
   before_action :find_user, only: [ :reset_unrateable, :reset_judge_later, :delete_ratings_by_assignee ]
   after_action :carry_unassigned_judges_note, only: [ :create, :update ]
@@ -56,6 +57,9 @@ class BooksController < ApplicationController
 
     @count_of_anonymous_book_judgements = @book.judgements.where(user: nil).count
 
+    @populating = PopulateBookJob.populating?(@book)
+    @importing = ImportBookJob.importing?(@book)
+
     @moar_judgements_needed = SelectionStrategy.moar_judgements_needed? @book
 
     @cases = @book.cases.includes(:owner)
@@ -82,6 +86,7 @@ class BooksController < ApplicationController
 
   # if this becomes richer, then move to it's own controller
   def export
+    @exporting = ExportBookJob.exporting?(@book)
   end
 
   def judge_overview
@@ -299,6 +304,16 @@ class BooksController < ApplicationController
   def archive
     @book.update(archived: true)
     redirect_to books_path, notice: "Book '#{@book.name}' has been archived.", status: :see_other
+  end
+
+  # Changes only how judgements merge, from the book overview. The full update would also
+  # reassign teams and AI judges from params this form does not send.
+  def judgement_merging
+    if @book.update(params.expect(book: [ :judgement_merge_rule, :judgement_merge_tier_list ]))
+      redirect_to book_path(@book), notice: 'Judgement merging saved.', status: :see_other
+    else
+      redirect_to book_path(@book), alert: @book.errors.full_messages.to_sentence, status: :see_other
+    end
   end
 
   def unarchive
@@ -631,6 +646,9 @@ class BooksController < ApplicationController
                                           :auto_populate_case_judgements,
                                           :delete_export_file, :delete_import_file,
                                           :show_rank, :scoring_guidelines, :rank_depth,
+                                          # PR: not shared with Api::V1::BooksController through a concern: the form
+                                          # sends tiers as a comma list, the API as an array.
+                                          :judgement_merge_rule, :judgement_merge_tier_list,
                                           { team_ids: [], ai_judge_ids: [], auto_run_ai_judge_ids: [] } ])
 
     # Use a top-level parameter because nested team_ids are not accepted here.

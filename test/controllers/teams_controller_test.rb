@@ -22,6 +22,14 @@ class TeamsControllerTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test 'removing a member uses the person-remove icon' do
+    get team_path(@team)
+
+    assert_response :success
+    assert_select 'button[title="Remove member"] i.bi-person-x'
+    assert_select 'button[title="Remove member"] i.bi-x-circle', count: 0
+  end
+
   test 'case list loads latest score summaries in one query and preserves displayed values' do
     previous_bullet = Bullet.enable?
     Bullet.enable = false
@@ -54,6 +62,21 @@ class TeamsControllerTest < ActionDispatch::IntegrationTest
     assert_not score_queries.first.match?(/SELECT [`"]?case_scores[`"]?\.\*/i)
   ensure
     Bullet.enable = previous_bullet
+  end
+
+  test 'case list renders the shared last-run cells (unrated frog, relative time) the case listing uses' do
+    @team.cases.clear
+    kase = Case.create!(case_name: 'Team last run cells', owner: @user)
+    kase.scores.create!(score: 0.5, user: @user, all_rated: false)
+    @team.cases << kase
+
+    get team_path(@team)
+
+    assert_response :success
+    assert_select 'tr', text: /Team last run cells/ do
+      assert_select '[title="Hop to it! There are unrated results!"]', count: 1
+      assert_select 'time[data-local="time-ago"]', count: 1
+    end
   end
 
   test 'case, book, scorer and search endpoint lists load their counts without a query per row' do

@@ -2,6 +2,11 @@ services:
   app:
     container_name: quepid_app
     init: true
+    # The dev server runs in this service container (bin/docker s / q). stdin_open lets
+    # `docker attach quepid_app` type into binding.irb / debugger breakpoints. No `tty:`,
+    # so `docker compose run` (bin/docker r / b / c) still works without a terminal.
+    command: foreman s -f Procfile.dev
+    stdin_open: true
     build:
       context: .
       dockerfile: Dockerfile.dev
@@ -20,6 +25,8 @@ services:
     volumes:
       - .:/srv/app:cached
       - ./log:/log
+      # Playwright's browsers (bin/setup_docker installs Chromium), kept across container recreation.
+      - playwright-browsers:/root/.cache/ms-playwright
     ports:
       - "${APP_PORT:-3000}:3000"
     links:
@@ -125,3 +132,6 @@ services:
       - ./.ssl/:/etc/nginx/certs
     links:
       - app
+
+volumes:
+  playwright-browsers: {}
