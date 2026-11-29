@@ -58,12 +58,6 @@ Book:
   cases:
     MissingIndexChecker:
       enabled: true
-  export_job:
-    LengthConstraintChecker:
-      enabled: false
-  import_job:
-    LengthConstraintChecker:
-      enabled: false
   name:
     LengthConstraintChecker:
       enabled: false

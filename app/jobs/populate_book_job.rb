@@ -1,6 +1,8 @@
 # frozen_string_literal: true
 
 class PopulateBookJob < ApplicationJob
+  include BookJobTracking
+
   queue_as :bulk_processing
 
   # NOTE: Duplicate prevention is handled on the client side in utils/book_sync.js, which
@@ -17,22 +19,9 @@ class PopulateBookJob < ApplicationJob
                      duration:    30.minutes,
                      on_conflict: :discard
 
-  # Finds the in-flight (not finished, not failed) SolidQueue rows for this
-  # job class that populate the given book, from any case. A sync that fails,
-  # or whose worker dies, drops out of this on its own, so it can't leave the
-  # book locked the way a hand-cleared marker column could.
-  def self.active_for_book book
-    book_gid = book.to_global_id.to_s
-    SolidQueue::Job
-      .where(class_name: name, finished_at: nil)
-      .where.missing(:failed_execution)
-      .where('arguments LIKE ?', "%#{book_gid}%")
-      .select { |job| argument_gids(job).include?(book_gid) }
-  end
-
   # Whether a sync for the book is queued, waiting on its concurrency limit or running.
   def self.populating? book
-    active_for_book(book).any?
+    in_flight_for?(book)
   end
 
   # The in-flight rows for the given book + case. Mirrors
@@ -46,12 +35,6 @@ class PopulateBookJob < ApplicationJob
   def self.actively_populating? book, kase
     active_for(book, kase).any?
   end
-
-  # LIKE narrows the rows; matching the GlobalIDs exactly keeps Book/1 from also matching Book/10.
-  def self.argument_gids job
-    (job.arguments['arguments'] || []).filter_map { |arg| arg['_aj_globalid'] if arg.is_a?(Hash) }
-  end
-  private_class_method :argument_gids
 
   def perform book, kase, blob
     # Using Rails' bulk insert methods for better performance.

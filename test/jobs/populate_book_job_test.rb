@@ -12,7 +12,7 @@ class PopulateBookJobTest < ActiveJob::TestCase
     test 'a queued sync counts, for its own book only' do
       assert_not PopulateBookJob.populating?(book)
 
-      queued_populate_book_job book, acase
+      queued_solid_queue_job PopulateBookJob, book, acase, nil
 
       assert PopulateBookJob.populating?(book)
       assert_not PopulateBookJob.populating?(books(:book_of_star_wars_judgements))
@@ -29,19 +29,19 @@ class PopulateBookJobTest < ActiveJob::TestCase
     end
 
     test 'a failed sync frees the book' do
-      queued_populate_book_job(book, acase).failed_with(RuntimeError.new('worker died'))
+      queued_solid_queue_job(PopulateBookJob, book, acase, nil).failed_with(RuntimeError.new('worker died'))
 
       assert_not PopulateBookJob.populating?(book)
     end
 
     test 'a finished sync frees the book' do
-      queued_populate_book_job(book, acase).update!(finished_at: Time.current)
+      queued_solid_queue_job(PopulateBookJob, book, acase, nil).update!(finished_at: Time.current)
 
       assert_not PopulateBookJob.populating?(book)
     end
 
     test 'active_for still narrows to the case doing the populating' do
-      queued_populate_book_job book, acase
+      queued_solid_queue_job PopulateBookJob, book, acase, nil
 
       assert PopulateBookJob.actively_populating?(book, acase)
       assert_not PopulateBookJob.actively_populating?(book, cases(:random_case))

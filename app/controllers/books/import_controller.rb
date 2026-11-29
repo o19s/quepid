@@ -124,9 +124,7 @@ module Books
 
       DeferredPayload.stash!(params_to_use, filename: "book_import_#{book.id}.bin.zip", attachment: book.import_file)
 
-      book.queue_job(:import) do
-        ImportBookJob.perform_later current_user, book
-      end
+      ImportBookJob.perform_later current_user, book
 
       true
     end

@@ -392,13 +392,26 @@ class BooksControllerTest < ActionDispatch::IntegrationTest
       get "/books/#{james_bond_movies.id}"
       assert_no_match 'Populating book from case', response.body
 
-      job = queued_populate_book_job james_bond_movies, cases(:case_with_book)
+      job = queued_solid_queue_job PopulateBookJob, james_bond_movies, cases(:case_with_book), nil
       get "/books/#{james_bond_movies.id}"
       assert_match 'Populating book from case', response.body
 
       job.failed_with(RuntimeError.new('worker died'))
       get "/books/#{james_bond_movies.id}"
       assert_no_match 'Populating book from case', response.body
+    end
+
+    test 'shows the import banner only while an import is in flight, not for a failed import' do
+      login_user_for_integration_test user
+      # A failed import keeps its file for a retry; that alone must not read as in progress.
+      james_bond_movies.import_file.attach(io: StringIO.new('{}'), filename: 'import.bin.zip')
+
+      get "/books/#{james_bond_movies.id}"
+      assert_no_match 'Import in progress', response.body
+
+      queued_solid_queue_job ImportBookJob, user, james_bond_movies
+      get "/books/#{james_bond_movies.id}"
+      assert_match 'Import in progress', response.body
     end
 
     test 'flags unjudged pairs needing attention' do

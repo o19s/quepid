@@ -6,8 +6,6 @@
 #
 #  id                          :bigint           not null, primary key
 #  archived                    :boolean          default(FALSE), not null
-#  export_job                  :string(255)
-#  import_job                  :string(255)
 #  name                        :string(255)
 #  rank_depth                  :integer
 #  scale                       :string(255)

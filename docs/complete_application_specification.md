@@ -280,8 +280,6 @@ Stores raw request/response for snapshot queries (debugging).
 | show_rank | boolean | Show rank in judging |
 | support_implicit_judgements | boolean | |
 | archived | boolean | Soft delete |
-| import_job | string | Job ID when importing |
-| export_job | string | Job ID when exporting |
 | created_at, updated_at | datetime | |
 
 **Associations:** owner, teams (HABTM), ai_judges (HABTM via books_ai_judges), query_doc_pairs, judgements (through query_doc_pairs), judges (through judgements), cases, metadata, import_file, export_file (ActiveStorage)

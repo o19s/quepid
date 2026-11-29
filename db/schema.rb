@@ -191,8 +191,6 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_29_120000) do
   create_table "books", charset: "utf8mb3", collation: "utf8mb3_unicode_ci", force: :cascade do |t|
     t.boolean "archived", default: false, null: false
     t.datetime "created_at", null: false
-    t.string "export_job"
-    t.string "import_job"
     t.string "name"
     t.integer "owner_id"
     t.integer "rank_depth"
@@ -922,7 +920,6 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_29_120000) do
     t.index ["snapshot_query_id"], name: "index_web_requests_on_snapshot_query_id", unique: true
   end
 
-  add_foreign_key "active_storage_attachments", "active_storage_blobs", column: "blob_id"
   add_foreign_key "active_storage_variant_records", "active_storage_blobs", column: "blob_id"
   add_foreign_key "annotations", "users"
   add_foreign_key "book_metadata", "books"

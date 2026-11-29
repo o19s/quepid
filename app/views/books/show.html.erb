@@ -46,7 +46,7 @@
 <% end %>
 
 <%# ── Status alerts ────────────────────────────────────────────────────────── %>
-<% if @book.import_file.attached? %>
+<% if @importing %>
   <div class="alert alert-warning" role="alert">
     <i class="bi bi-arrow-clockwise"></i> Import in progress — <%= @book.query_doc_pairs.count %> pairs loaded so far.
     <%= link_to book_path(@book), class: 'alert-link' do %><i class="bi bi-arrow-clockwise"></i> Refresh<% end %>

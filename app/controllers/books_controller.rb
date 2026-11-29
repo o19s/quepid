@@ -57,6 +57,7 @@ class BooksController < ApplicationController
     @count_of_anonymous_book_judgements = @book.judgements.where(user: nil).count
 
     @populating = PopulateBookJob.populating?(@book)
+    @importing = ImportBookJob.importing?(@book)
 
     @moar_judgements_needed = SelectionStrategy.moar_judgements_needed? @book
 
@@ -84,6 +85,7 @@ class BooksController < ApplicationController
 
   # if this becomes richer, then move to it's own controller
   def export
+    @exporting = ExportBookJob.exporting?(@book)
   end
 
   def judge_overview

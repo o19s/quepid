@@ -90,7 +90,7 @@ module Api
           end
 
           test 'rejects the request without enqueuing another job' do
-            queued_populate_book_job book, acase
+            queued_solid_queue_job PopulateBookJob, book, acase, nil
 
             assert_no_enqueued_jobs do
               put :update, params: data
@@ -101,7 +101,7 @@ module Api
 
           test 'accepts the request once the earlier sync has failed' do
             expects_any_ga_event_call
-            queued_populate_book_job(book, acase).failed_with(RuntimeError.new('worker died'))
+            queued_solid_queue_job(PopulateBookJob, book, acase, nil).failed_with(RuntimeError.new('worker died'))
 
             assert_enqueued_jobs 1, only: PopulateBookJob do
               put :update, params: data
@@ -112,7 +112,7 @@ module Api
 
           test 'accepts the request once the earlier sync has finished' do
             expects_any_ga_event_call
-            queued_populate_book_job(book, acase).update!(finished_at: Time.current)
+            queued_solid_queue_job(PopulateBookJob, book, acase, nil).update!(finished_at: Time.current)
 
             assert_enqueued_jobs 1, only: PopulateBookJob do
               put :update, params: data

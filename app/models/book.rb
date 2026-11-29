@@ -6,8 +6,6 @@
 #
 #  id                          :bigint           not null, primary key
 #  archived                    :boolean          default(FALSE), not null
-#  export_job                  :string(255)
-#  import_job                  :string(255)
 #  name                        :string(255)
 #  rank_depth                  :integer
 #  scale                       :string(255)
@@ -45,11 +43,6 @@ class Book < ApplicationRecord
     pair = find_or_initialize_query_doc_pair(query_text: query_text, doc_id: doc_id)
     pair.save if pair.new_record?
     pair
-  end
-
-  def queue_job operation
-    update!("#{operation}_job" => "queued at #{Time.zone.now}")
-    yield
   end
 
   # Default scoring guidelines templates
