@@ -269,8 +269,7 @@ module Books
       assert_equal 'cat', judgement.query_doc_pair.query_text
       assert_equal user, judgement.user
       assert_in_delta 3, judgement.rating
-      assert_nil book.reload.import_job
-      assert_not book.import_file.attached?
+      assert_not book.reload.import_file.attached?
     end
 
     test 'PATCH rejects empty and unmatched judgement uploads before queuing' do

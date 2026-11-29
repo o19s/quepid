@@ -24,7 +24,8 @@ module Api
           # would just get discarded). Respond with a conflict, rather than
           # silently succeeding, so the client's syncedPairsCache retries
           # these pairs on its next sync instead of assuming they landed.
-          if @book.populate_job.present?
+          # Asked of Solid Queue, so a failed or lost sync frees the book.
+          if PopulateBookJob.populating?(@book)
             head :conflict
             return
           end
@@ -33,9 +34,7 @@ module Api
 
           # Pass the blob directly to the job instead of creating an attachment
           Analytics::Tracker.track_query_doc_pairs_bulk_updated_event current_user, @book, @book.query_doc_pairs.empty?
-          @book.queue_job(:populate) do
-            PopulateBookJob.perform_later @book, @case, blob
-          end
+          PopulateBookJob.perform_later @book, @case, blob
 
           head :no_content
         end

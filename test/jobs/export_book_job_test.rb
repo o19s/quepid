@@ -9,13 +9,11 @@ class ExportBookJobTest < ActiveJob::TestCase
   let(:book) { books(:james_bond_movies) }
 
   test 'export the book works' do
-    book.update!(export_job: 'queued')
     assert_not book.export_file.attached?
 
     ExportBookJob.perform_now(book)
 
-    assert_nil book.reload.export_job
-    assert_predicate book.export_file, :attached?
+    assert_predicate book.reload.export_file, :attached?
 
     # Get the Active Storage attachment
     attachment = book.export_file
@@ -55,8 +53,7 @@ class ExportBookJobTest < ActiveJob::TestCase
     assert_equal "/books/#{book.id}/export", streams.last.at_css('a')['href']
   end
 
-  test 'a failed export clears the in-progress state and tells the export page' do
-    book.update!(export_job: 'queued')
+  test 'a failed export tells the export page' do
     failing_job = ExportBookJob.new(book)
     failing_job.define_singleton_method(:create_zip_from_json) { |*| raise 'boom' }
 
@@ -64,9 +61,27 @@ class ExportBookJobTest < ActiveJob::TestCase
       assert_raises(RuntimeError) { failing_job.perform_now }
     end
 
-    assert_nil book.reload.export_job
-    assert_not book.export_file.attached?
+    assert_not book.reload.export_file.attached?
     assert_includes streams.last.text, 'The last export failed'
     assert_equal 'Export', streams.last.at_css('button').text.strip
+  end
+
+  describe 'knowing whether a book is being exported' do
+    test 'a queued export counts until it fails or finishes' do
+      assert_not ExportBookJob.exporting?(book)
+
+      job = queued_solid_queue_job ExportBookJob, book
+      assert ExportBookJob.exporting?(book)
+      assert_not ExportBookJob.exporting?(books(:book_of_star_wars_judgements))
+
+      job.failed_with(RuntimeError.new('worker died'))
+      assert_not ExportBookJob.exporting?(book)
+    end
+
+    test 'a populate of the same book is not an export' do
+      queued_solid_queue_job PopulateBookJob, book, cases(:case_with_book), nil
+
+      assert_not ExportBookJob.exporting?(book)
+    end
   end
 end

@@ -6,10 +6,9 @@
 #
 #  id                          :bigint           not null, primary key
 #  archived                    :boolean          default(FALSE), not null
-#  export_job                  :string(255)
-#  import_job                  :string(255)
+#  judgement_merge_rule        :string(255)      default("quepid_classic"), not null
+#  judgement_merge_tiers       :text(65535)
 #  name                        :string(255)
-#  populate_job                :string(255)
 #  rank_depth                  :integer
 #  scale                       :string(255)
 #  scale_with_labels           :text(65535)
@@ -46,11 +45,6 @@ class Book < ApplicationRecord
     pair = find_or_initialize_query_doc_pair(query_text: query_text, doc_id: doc_id)
     pair.save if pair.new_record?
     pair
-  end
-
-  def queue_job operation
-    update!("#{operation}_job" => "queued at #{Time.zone.now}")
-    yield
   end
 
   # Default scoring guidelines templates
@@ -119,6 +113,18 @@ class Book < ApplicationRecord
   # Transform scale from array to a string
   serialize :scale, coder: ScaleSerializer
   serialize :scale_with_labels, coder: JSON
+  serialize :judgement_merge_tiers, coder: JSON
+
+  # How the judgements on a query/doc pair become the rating cases read (JudgementMerger).
+  enum :judgement_merge_rule, {
+    quepid_classic: 'quepid_classic',
+    mean:           'mean',
+    median:         'median',
+    min:            'min',
+    max:            'max',
+    majority:       'majority',
+    first:          'first',
+  }, prefix: true, validate: true
 
   after_destroy :delete_attachments
 
@@ -132,6 +138,11 @@ class Book < ApplicationRecord
 
   # Custom validation to prevent scale changes but allow label changes
   validate :scale_cannot_be_changed_if_judgements_exist
+  validate :judgement_merge_tiers_are_judge_kinds
+
+  # Cases read the merged rating, so a new rule has to reach them.
+  after_update_commit :sync_cases_with_judgements,
+                      if: -> { saved_changes.keys.intersect?(%w[judgement_merge_rule judgement_merge_tiers]) }
 
   after_initialize do |book|
     book.scale = [] if book.scale.nil? || (book.scale.respond_to?(:empty?) && book.scale.empty?)
@@ -151,8 +162,29 @@ class Book < ApplicationRecord
     scoring_guidelines.presence || default_scoring_guidelines
   end
 
+  # The scale a save leaves this book on: a new scale doesn't stick once judgements use the old one
+  # (scale_cannot_be_changed_if_judgements_exist), so anything checked before saving checks this.
+  def scale_after_save
+    persisted? && scale_changed? && judgements.exists? ? scale_was : scale
+  end
+
   def scale_list= value
     self.scale = value.split(',') if value.present?
+  end
+
+  # nil means no tiers: every judge counts.
+  def judgement_merge_tiers_valid?
+    tiers = judgement_merge_tiers
+    tiers.nil? || (tiers.is_a?(Array) && tiers == tiers.uniq && (tiers - Judgement::JUDGE_KINDS).empty?)
+  end
+
+  # The tiers as the book form edits them: judge kinds joined by commas, e.g. "human,ai".
+  def judgement_merge_tier_list= value
+    self.judgement_merge_tiers = value.to_s.split(',').compact_blank.presence
+  end
+
+  def judgement_merge_tier_list
+    judgement_merge_tiers&.join(',').to_s
   end
 
   def scale_list
@@ -263,7 +295,8 @@ class Book < ApplicationRecord
   # missing just because it didn't exist yet when a viewer's page loaded.
   def judge_activity_rows days: 30
     on_call_ids = on_call_ai_judges.map(&:id)
-    judge_ids = (judgements.where.not(user_id: nil).distinct.pluck(:user_id) + ai_judges.pluck(:id) + on_call_ids).uniq
+    assigned_ids = ai_judges.pluck(:id)
+    judge_ids = (judgements.where.not(user_id: nil).distinct.pluck(:user_id) + assigned_ids + on_call_ids).uniq
     return [] if judge_ids.empty?
 
     actively_judging_ids = RunJudgeJudyJob.actively_judging_user_ids(self).to_set
@@ -271,6 +304,7 @@ class Book < ApplicationRecord
     activity = judge_activity_for(judge_ids, days: days)
     auto_run_ids = books_ai_judges.auto_run.pluck(:user_id).to_set
     wakes = AiJudge.escalation_target_names(judge_ids)
+    labels = judge_label_counts(judge_ids)
 
     rows = judge_ids.filter_map do |uid|
       judge = judges_by_id[uid]
@@ -278,9 +312,9 @@ class Book < ApplicationRecord
 
       stats = activity.fetch(uid, { sparkline: [], count: 0, last_judged_at: nil })
       { judge: judge, sparkline: stats[:sparkline], last_judged_at: stats[:last_judged_at],
-        count: stats[:count], actively_judging: actively_judging_ids.include?(judge.id),
-        auto_run: auto_run_ids.include?(judge.id), on_call: on_call_ids.include?(judge.id),
-        wakes: wakes[judge.id] }
+        count: stats[:count], actively_judging: actively_judging_ids.include?(uid),
+        auto_run: auto_run_ids.include?(uid), on_call: on_call_ids.include?(uid),
+        assigned: assigned_ids.include?(uid), wakes: wakes[uid], labels: labels[uid] }
     end
 
     rows.sort_by { |row| row[:judge].fullname }
@@ -295,7 +329,8 @@ class Book < ApplicationRecord
   # "shouldn't normally happen" case its caller already falls back on.
   def judge_activity_row_for judge, days: 30
     on_call = judge.ai_judge? && on_call_for?(judge)
-    return nil unless on_call || ai_judges.exists?(id: judge.id) || judgements.exists?(user_id: judge.id)
+    assigned = ai_judges.exists?(id: judge.id)
+    return nil unless on_call || assigned || judgements.exists?(user_id: judge.id)
 
     activity = judge_activity_for([ judge.id ], days: days).fetch(judge.id)
     auto_run = books_ai_judges.where(user_id: judge.id).pick(:auto_run) || false
@@ -303,7 +338,28 @@ class Book < ApplicationRecord
 
     { judge: judge, sparkline: activity[:sparkline], last_judged_at: activity[:last_judged_at],
       count: activity[:count], actively_judging: actively_judging, auto_run: auto_run,
-      on_call: on_call, wakes: AiJudge.escalation_target_names([ judge.id ])[judge.id] }
+      on_call: on_call, assigned: assigned, wakes: AiJudge.escalation_target_names([ judge.id ])[judge.id],
+      labels: judge_label_counts([ judge.id ])[judge.id] }
+  end
+
+  # How each judge's judgements on this book split: a count per rating, plus :unrateable,
+  # :judge_later and :error (an unrateable judgement whose call to the model failed).
+  # Every judge maps to a hash that answers 0 for a key it has no judgements under.
+  def judge_label_counts judge_ids
+    counts = Hash.new { |hash, uid| hash[uid] = Hash.new(0) }
+    failed_call = Judgement.arel_table[:explanation].matches("#{Judgement::FAILED_CALL_PREFIX}%")
+    grouped = judgements.where(user_id: judge_ids).group(:user_id, :rating, :unrateable, :judge_later, failed_call).count
+
+    grouped.each do |(uid, rating, unrateable, judge_later, failed), n|
+      key = if judge_later then :judge_later
+            elsif unrateable && ActiveModel::Type::Boolean.new.cast(failed) then :error
+            elsif unrateable then :unrateable
+            else rating.to_i
+            end
+      counts[uid][key] += n
+    end
+
+    counts
   end
 
   # Not proud of this method, but it's the only way I can get the dependent
@@ -342,17 +398,19 @@ class Book < ApplicationRecord
   # Validates that scale values cannot be changed if judgements exist
   # but allows changing scale_with_labels for the same scale
   def scale_cannot_be_changed_if_judgements_exist
-    return unless persisted? && scale_changed?
+    return if scale_after_save == scale
 
-    # Allow scale changes if no judgements exist yet
-    return if judgements.empty?
+    errors.add(:scale, "cannot be changed when judgements exist. Current judgements use scale #{scale_was.inspect}")
+  end
 
-    # Check if the actual scale values have changed (not just the labels)
-    old_scale = scale_was
-    new_scale = scale
+  def judgement_merge_tiers_are_judge_kinds
+    return if judgement_merge_tiers_valid?
 
-    # If the scale values themselves have changed, prevent it
-    errors.add(:scale, "cannot be changed when judgements exist. Current judgements use scale #{old_scale.inspect}") if old_scale != new_scale
+    errors.add(:judgement_merge_tiers, "must list each of #{Judgement::JUDGE_KINDS.to_sentence} at most once")
+  end
+
+  def sync_cases_with_judgements
+    UpdateCaseJob.perform_later(self)
   end
 
   def delete_attachments

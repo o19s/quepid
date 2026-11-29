@@ -1,4 +1,4 @@
-# Part 16: Cross-Cutting — Bootstrap 5 Migration, Responsive & Accessibility Regressions
+# Part 16: Cross-Cutting — Bootstrap 5, Responsive & Accessibility Regressions
 
 ## Overview
 
@@ -8,7 +8,7 @@ This part is a checklist for exactly that class of regression, plus general resp
 
 ## Test scenarios
 
-### 16.1 Popover & tooltip paint check (BS3↔BS5 trap)
+### 16.1 Popover & tooltip paint check (BS5 paint trap)
 
 Every rating badge, and various icon buttons throughout the app, use BS5 popovers/tooltips (see `app/javascript/utils/bs_popover.js` / `bs_tooltip.js`).
 

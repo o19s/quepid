@@ -58,7 +58,21 @@ class Judgement < ApplicationRecord
     unrateable || judge_later
   end
 
+  # Who made the judgement, as a book's judgement merge tiers name it (ADR 0007).
+  JUDGE_KINDS = %w[human ai anonymous].freeze
+
+  def judge_kind
+    if user.nil? then 'anonymous'
+    elsif user.ai_judge? then 'ai'
+    else 'human'
+    end
+  end
+
   scope :rateable, -> { where(unrateable: false).where(judge_later: false) }
+
+  # LlmService starts an unrateable judgement's explanation with this when the call to the model
+  # failed, as opposed to the judge declining to rate.
+  FAILED_CALL_PREFIX = 'BOOM'
 
   # `from`'s unrateable judgements in `book` that nobody has escalated yet,
   # skipping pairs `to` has already judged (it can't judge a pair twice).
@@ -97,9 +111,9 @@ class Judgement < ApplicationRecord
     text = text.split("\n\n", 2).last.to_s if escalated_from_judgement_id
     if (floor = text.match(/\[confidence (\S+) is below this judge's minimum confidence of ([^,\]]+)/))
       "its confidence (#{floor[1]}) was below its minimum confidence of #{floor[2]}"
-    elsif text.include?('outside the scale')
+    elsif text.match?(JudgementFinalizer::OUT_OF_SCALE_ANNOTATION)
       "its rating wasn't one of the book's scale values"
-    elsif text.start_with?('BOOM')
+    elsif text.start_with?(FAILED_CALL_PREFIX)
       'the call to the model failed'
     else
       'it gave no rating'
@@ -153,8 +167,9 @@ class Judgement < ApplicationRecord
     JudgementSync.activity(pair.book, user) if pair && user
   end
 
+  # user_id counts because the judge's kind decides which judgements a book's merge tiers use.
   def sync_case_ratings
-    return unless destroyed? || previous_changes.keys.intersect?(%w[rating unrateable judge_later query_doc_pair_id])
+    return unless destroyed? || previous_changes.keys.intersect?(%w[rating unrateable judge_later query_doc_pair_id user_id])
     return unless QueryDocPair.exists?(query_doc_pair_id)
 
     JudgementSync.changed(query_doc_pair_id)

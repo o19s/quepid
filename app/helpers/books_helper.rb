@@ -2,9 +2,36 @@
 
 # Helper methods for book-related views
 module BooksHelper
+  NON_RATING_SEGMENTS = [
+    [ :unrateable, 'Unrateable', 'var(--bs-gray-500)' ],
+    [ :judge_later, 'Judge later', 'var(--bs-gray-300)' ],
+    [ :error, 'Error', 'var(--bs-dark)' ]
+  ].freeze
+
+  # The segments of a judge's label bar: one per scale value in the book's scale colours, then
+  # unrateable, judge later and failed calls. Empty segments are left out.
+  # @param labels [Hash] counts from Book#judge_label_counts
+  # @param book [Book]
+  # @return [Array<Hash>] name:, count:, percent:, color:
+  def judge_label_segments labels, book
+    total = labels.values.sum
+    return [] unless total.positive?
+
+    judge_scale = JudgeScale.for(book)
+    scale = judge_scale.values.presence || labels.keys.grep(Integer).sort
+    segments = scale.map { |value| [ value, "#{judge_scale.label_for(value) || value}: #{value}", calculate_hsl_color(value, scale) ] }
+    segments += NON_RATING_SEGMENTS
+
+    segments.filter_map do |key, name, color|
+      count = labels.fetch(key, 0)
+      { name: name, count: count, percent: 100.0 * count / total, color: color } if count.positive?
+    end
+  end
+
   # Generate options for scorer dropdown with unique scale combinations
   # @param user [User] The user to get scorers for
-  # @return [Array] Array of [display_text, scorer_id] pairs for select options
+  # @return [Array] [display_text, scorer_id, { data: { scale: '0,1' } }] for select options; the
+  #   scale lets the AI judge form group scales by whether a judge's limit supports them
   def scorer_options_for_select user
     # Get unique scale combinations - only need one scorer per combination
     unique_options = []
@@ -16,7 +43,7 @@ module BooksHelper
       next if seen_combinations.include?(combination_key)
 
       display_text = format_scorer_scale_display(scale, scale_with_labels)
-      unique_options << [ display_text, id ]
+      unique_options << [ display_text, id, { data: { scale: Array(scale).join(',') } } ]
       seen_combinations.add(combination_key)
     end
 

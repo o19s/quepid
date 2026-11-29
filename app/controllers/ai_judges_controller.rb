@@ -67,7 +67,7 @@ class AiJudgesController < ApplicationController
     @ai_judge.errors.add(:connection, 'is required: choose a connection first') unless @ai_judge.connection
     if @ai_judge.errors.empty? && escalation_target_visible? && @ai_judge.save
       apply_team_ids(@ai_judge, submitted_team_ids)
-      redirect_to(@team ? team_path(@team) : ai_judge_path(@ai_judge), notice: 'AI Judge was successfully updated.', status: :see_other)
+      redirect_to ai_judges_path, notice: 'AI Judge was successfully updated.', status: :see_other
     else
       render 'edit', status: :unprocessable_content
     end
@@ -142,21 +142,6 @@ class AiJudgesController < ApplicationController
   end
 
   def ai_judge_params
-    params_to_return = params.expect(user: [ :name, :connection_id, :system_prompt, :options, :escalates_to_id,
-                                             { judge_options: {} } ])
-    if params_to_return[:options]
-      @submitted_options = params_to_return[:options]
-      parsed_options = JSON.parse(@submitted_options)
-      unless parsed_options.is_a?(Hash) && (parsed_options['judge_options'].nil? || parsed_options['judge_options'].is_a?(Hash))
-        @ai_judge.errors.add(:options, 'must contain a judge_options object')
-        return params_to_return.except(:options)
-      end
-      params_to_return[:options] = parsed_options
-    end
-
-    params_to_return
-  rescue JSON::ParserError
-    @ai_judge.errors.add(:options, 'must be valid JSON')
-    params_to_return.except(:options)
+    params.expect(user: [ :name, :connection_id, :system_prompt, :escalates_to_id, { judge_options: {} } ])
   end
 end

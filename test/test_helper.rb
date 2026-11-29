@@ -79,6 +79,14 @@ module ActiveSupport
       Rails.application.config.proxy_allowlist_admin_managed = original
     end
 
+    # A job row as Solid Queue keeps it while queued (the test adapter writes none), for checks that
+    # ask Solid Queue whether a book job is in flight. Records become GlobalID arguments.
+    def queued_solid_queue_job job_class, *args
+      arguments = args.map { |arg| arg.respond_to?(:to_global_id) ? { '_aj_globalid' => arg.to_global_id.to_s } : arg }
+      SolidQueue::Job.create!(class_name: job_class.name, queue_name: job_class.queue_name,
+                              arguments: { 'arguments' => arguments })
+    end
+
     def with_cookies_url value
       original = Rails.application.config.cookies_url
       Rails.application.config.cookies_url = value

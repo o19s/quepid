@@ -1,21 +1,25 @@
-# After AngularJS removal
+# Backlog
 
-Restructuring, consolidation and deliberate departures from Legacy that were held
-back while the AngularJS-removal branch was under a parity-only scope freeze. The
-branch landed on `main` in `8d4fc1cd` (#1842), so these are now ordinary PRs.
-`[PREEXISTING]` bugs, security and backend fixes are here too, from the
-[pre-existing section](#preexisting-found-during-parity-testing) onwards. Open
-parity decisions stay in [todo.md](todo.md).
+Outstanding work: product decisions to revisit, frontend consolidation, bugs,
+security and backend hardening. When something is done, remove its entry; don't
+add a completed section or keep resolved items for history. Items that need a
+team decision carry a **Decision needed** note. Deliberate decisions not to
+change something are in [NOT-DOING.md](NOT-DOING.md).
 
-Entries use the same provenance markers and `P I C` ratings as
-[todo.md](todo.md). When something is done, remove its entry.
+Ratings appear as `P2 I3 C1` beside each item.
 
-## Legacy behaviour kept only for parity
+| Rating | 0 | 1 | 2 | 3 |
+| --- | --- | --- | --- | --- |
+| **P — Priority** (lower is more urgent) | Critical | High | Normal | Opportunistic |
+| **I — Simplification impact** (higher is more benefit) | Little or no code reduction | Local simplification | Removes duplication or complexity across several paths | Substantial reduction in wrappers, code, or maintenance burden |
+| **C — Complexity / risk** (lower is easier and safer) | Trivial, isolated edit | Small change with limited regression risk | Several interacting paths or meaningful behavioral risk | Broad change, sensitive data/security contracts, or unresolved design decisions |
 
-The user chose to restore these to Legacy (`8ceb99e9`) while parity gated the
-branch. Revisit them as product decisions.
+## Behaviour to revisit
 
-### [MIGRATION-FOLLOWUP] P3 I1 C1 — Case wizard Search API query pattern
+Restored in October 2026 to match the old AngularJS app (`8ceb99e9`) while the
+port was gated on parity. Revisit them as product decisions.
+
+### P3 I1 C1 — Case wizard Search API query pattern
 
 Restored to Legacy on 2026-10-17: the pattern is set on the Query step and starts
 as the endpoint's saved test query (`wizard_controller.js#selectEndpoint`,
@@ -29,7 +33,7 @@ as the endpoint's saved test query (`wizard_controller.js#selectEndpoint`,
    otherwise, both bound to `queryParams`, need the `api-get`/`api-body`
    conditions and a plural `queryPattern` target. One textarea would do.
 
-### [MIGRATION-FOLLOWUP] P3 I0 C1 — Maybe: annotations reuse a stale recorded score
+### P3 I0 C1 — Maybe: annotations reuse a stale recorded score
 
 Kept as Legacy on 2026-10-19. When no query scores in the current run (for
 example every search fails because the endpoint is down), Create falls back to
@@ -40,7 +44,7 @@ match what the user is looking at. Refusing Create until a query scores in the
 current run would be more accurate. A case that has never scored a query is
 refused either way.
 
-### [MIGRATION-FOLLOWUP] P3 I0 C2 — Compare-snapshots columns are too narrow for result text
+### P3 I0 C2 — Compare-snapshots columns are too narrow for result text
 
 Kept as Legacy on 2026-10-20. With three or more comparison columns at a 1200px
 window, each column is about 285px wide and the Matches text wraps one letter per
@@ -52,7 +56,7 @@ five snapshots where Legacy allowed three, so the squeeze reaches six columns
 Options: give the Matches chart a minimum width, hide it in comparison columns, or
 let the comparison scroll sideways past a minimum column width.
 
-### [MIGRATION-FOLLOWUP] P3 I0 C1 — Make the no-cases message archive-aware
+### P3 I0 C1 — Make the no-cases message archive-aware
 
 `CoreController#set_case_or_bootstrap` redirects to `/cases` with "You don't have
 any Cases created in Quepid…" whenever the user has no non-archived case. A user
@@ -63,10 +67,15 @@ this is parity. A better message would point at the Archived filter when
 
 ## Frontend consolidation
 
-Moved from [todo.md](todo.md) on 2026-10-19. These change or restructure the
-Stimulus frontend.
+Changes that restructure the Stimulus frontend.
 
-### [MIGRATION-FOLLOWUP] P3 I2 C3 — Server-rendered modal lists
+### P2 I0 C1 — `SearchResultsController` view-state predicates disagree
+
+`isResultsView` treats any falsy value as the default view while `renderState`
+defaults only `undefined`. Define the valid state values, fix with a test, and
+only then collapse to one predicate.
+
+### P3 I2 C3 — Server-rendered modal lists
 
 See [Persisted case UI](../app_structure.md#persisted-case-ui) for the accepted
 HTML-endpoint boundary.
@@ -80,7 +89,7 @@ Case Frames/Streams already work with Drive disabled. Keep the workspace's
 full-document navigation boundary and prove annotation list and edit-modal parity
 before expanding the conversion.
 
-### [PREEXISTING] P3 I1 C2 — Rating-color consistency
+### P3 I1 C2 — Rating-color consistency
 
 - `scorer_runtime.js#scaleToColors`: an hsl gradient across the scorer's scale.
 - `scoring.js`: a fixed 1–10 palette (`DEFAULT_RATING_SCALE`), used when a
@@ -96,7 +105,7 @@ Visual consistency only: Rails currently rounds hues, and changing `btn-*`
 classes changes appearance. Cross-language sharing is worthwhile only if it
 reduces complexity; preserve scale semantics.
 
-### [MIGRATION-FOLLOWUP] P3 I2 C3 — Search-engine rule boundaries
+### P3 I2 C3 — Search-engine rule boundaries
 
 `utils/search_engines.js` is meant to be the one place for engine checks, but
 most of the rules are written out somewhere else:
@@ -123,7 +132,7 @@ labels and removing redundant pass-throughs while preserving the exact
 predicate. Do not merge engine sets with different meanings or alter lookup,
 escaping, query DSL, or snapshot-field rules.
 
-### [MIGRATION-FOLLOWUP] P3 I1 C3 — Refresh-ratings orchestration
+### P3 I1 C3 — Refresh-ratings orchestration
 
 Current thresholds, reloads, redirects and errors are documented in
 [Refresh-ratings orchestration](../core_ui_implementation_reference.md#refresh-ratings-orchestration).
@@ -132,7 +141,7 @@ Current thresholds, reloads, redirects and errors are documented in
 handling, reload completion, errors, and redirects. Extracting only the threshold
 and PUT offers little reduction. Keep the existing reload event contracts.
 
-### [MIGRATION-FOLLOWUP] P3 I1 C3 — Snapshot CSV import contracts
+### P3 I1 C3 — Snapshot CSV import contracts
 
 Caller-specific failure policies are documented in
 [Snapshot CSV import contracts](../core_ui_implementation_reference.md#snapshot-csv-import-contracts).
@@ -146,7 +155,7 @@ times with different messages (the third is `wizard_contracts.js#validateStaticH
 policy, payloads, order, and error messages. Choosing one failure or validation
 policy is a behavior change.
 
-### [MIGRATION-FOLLOWUP] P3 I1 C2 — Server-owned URLs and template replacement
+### P3 I1 C2 — Server-owned URLs and template replacement
 
 Eleven controllers fill server-passed URL templates with
 `.replaceAll("__CASE_ID__", …)` and similar placeholders. Some wrap the value in `String()`, none
@@ -156,9 +165,9 @@ DEVELOPER_GUIDE discourages.
 
 **Defer as proposed.** Encoding values and throwing for unresolved placeholders
 add behavior. A replacement-only helper could preserve the contract but offers
-limited LOC savings. [MIGRATION-FOLLOWUP] P3 I1 C3 — Moving client URLs to Rails ownership is a separate task.
+limited LOC savings. P3 I1 C3 — Moving client URLs to Rails ownership is a separate task.
 
-### [MIGRATION-FOLLOWUP] P3 I0 C3 — Request-generation abstractions
+### P3 I0 C3 — Request-generation abstractions
 
 There are seven versions: `qscore_case_controller` (`diffRefreshGeneration`),
 `judgements_core_controller` (`openGeneration`), `query_collection_store`
@@ -171,7 +180,7 @@ also cancels work. A shared token helper saves few lines and must not replace
 caller-specific cancellation or stale-response rules.
 
 
-### [MIGRATION-FOLLOWUP] P3 I0 C2 — Success-and-redirect helpers
+### P3 I0 C2 — Success-and-redirect helpers
 
 Current delays are documented in
 [Success-and-redirect timing](../core_ui_implementation_reference.md#success-and-redirect-timing).
@@ -179,7 +188,7 @@ Current delays are documented in
 **Defer.** One delay changes the current contract. A helper preserving each
 caller's delay, URL, notice, and navigation method saves very little.
 
-### [MIGRATION-FOLLOWUP] P3 I1 C2 — Busy-state helpers
+### P3 I1 C2 — Busy-state helpers
 
 Existing implementations are documented in
 [Busy-state contracts](../core_ui_implementation_reference.md#busy-state-contracts).
@@ -189,7 +198,7 @@ and HTML replacement have different contracts. Consolidate only demonstrably
 identical operations; leave modal-level progress bars and distinct state
 transitions alone.
 
-### [MIGRATION-FOLLOWUP] P2 I1 C2 — Choose explicit error-message policies
+### P2 I1 C2 — Choose explicit error-message policies
 
 `utils/error_message.js:8` provides `errorMessage`; `:27` provides
 `serverMessage`. `query_lifecycle_controller.js:60` uses the former, whereas
@@ -209,7 +218,7 @@ the [Import-ratings error precedence](../core_ui_implementation_reference.md#imp
 See [Scope and change control](../../AGENTS.md#scope-and-change-control)
 and [Direct Bootstrap modal calls](../core_ui_implementation_reference.md#direct-bootstrap-modal-calls).
 
-### [MIGRATION-FOLLOWUP] P3 I2 C3 — Rated-document lookup duplication
+### P3 I2 C3 — Rated-document lookup duplication
 
 **Decision needed:** Decide whether the two rated-document surfaces should share ranking and rating-persistence semantics. Equivalent-branch cleanup can proceed separately.
 
@@ -219,25 +228,23 @@ Current search and write strategies are documented in
 **Decide first:** should "Show only rated" and the Document Finder's rated list
 rank the same way? Then use one rated-search builder for all three paths.
 
-[MIGRATION-FOLLOWUP] P3 I1 C2 — Sharing the equivalent `resetToRated`/default-list pagination branches can
+P3 I1 C2 — Sharing the equivalent `resetToRated`/default-list pagination branches can
 preserve behavior. Merging all builders or rating-write paths needs the ranking
 and persistence decisions first.
 
 ## Developer experience
 
-Moved from todo.md's Developer Experience Review on 2026-10-19.
-
-### [MIGRATION-FOLLOWUP] P3 I2 C3 — 5. Clarify frontend ownership and delivery boundaries
+### P3 I2 C3 — 5. Clarify frontend ownership and delivery boundaries
 
 Retain the explicit state owners described in [Application structure](../app_structure.md#core-frontend-app).
 
-- [MIGRATION-FOLLOWUP] P3 I1 C2 — Group coherent subsystems in `utils/` when their boundaries are understood. Search, scoring, snapshots, case state, Bootstrap and DOM helpers currently share that directory; imposing `domain/`, `ui/` and `net/` everywhere is not a prerequisite.
+- P3 I1 C2 — Group coherent subsystems in `utils/` when their boundaries are understood. Search, scoring, snapshots, case state, Bootstrap and DOM helpers currently share that directory; imposing `domain/`, `ui/` and `net/` everywhere is not a prerequisite.
 - Moving `utils/` DOM lifecycles into controllers is done (`f4226b05`), and global event names have shared constants (`utils/core_events.js`; see the [core event bus](../../DEVELOPER_GUIDE.md#core-event-bus)). Preserve each surface's own lifecycle. See [Persisted case UI](../app_structure.md#persisted-case-ui) for rendering and background-update ownership.
 - Follow [JavaScript delivery](../js_pipeline.md) and [JavaScript tooling](../js_tooling.md) when adding modules; retain the core/application CSS outputs and compatibility layers.
 
 Follow [Scope and change control](../../AGENTS.md#scope-and-change-control) for module moves. Moving root-level `build_css.js` alone has modest payoff and affects build/lint paths; prioritize command drift and CI coverage.
 
-### [MIGRATION-FOLLOWUP] P3 I0 C2 — Patch upstream Stimulus LSP controller detection
+### P3 I0 C2 — Patch upstream Stimulus LSP controller detection
 
 Submit an upstream [stimulus-parser](https://github.com/marcoroth/stimulus-parser)
 patch to resolve Rails importmap paths (`controllers/...`) and mixin inheritance
@@ -256,12 +263,9 @@ Stimulus diagnostics while real Stimulus target validation still works, then
 remove the temporary `data-bs-target` entry from `ignoredAttributes` in the
 same config.
 
-## [PREEXISTING] Found during parity testing
+## Found during parity testing
 
-Moved from [todo.md](todo.md) on 2026-10-19, with every other `[PREEXISTING]`
-entry below. These predate the AngularJS removal.
-
-### [PREEXISTING] P2 I1 C2 — splainer-search 3.x copies every result doc's text several times
+### P2 I1 C2 — splainer-search 3.x copies every result doc's text several times
 
 splainer-search 3.x deep-clones response docs with `structuredClone`
 (`utilsSvc.deepClone`), which copies strings; 2.x's `angular.copy` shared them.
@@ -273,7 +277,7 @@ in splainer-search (share strings, or don't clone read-only response data), then
 tighten `PER_QUERY_BUDGET_KB` in `test/playwright/large_case.perf.spec.ts` and
 measure with `yarn test:perf`.
 
-### [PREEXISTING] P2 I0 C1 — "Show only rated" fires every rated-docs request at once
+### P2 I0 C1 — "Show only rated" fires every rated-docs request at once
 
 `toggleShowOnlyRated` (`live_query_runtime_owner.js`) calls `refreshRatedDocs`
 for every query that isn't ready, outside `pAll`, ignoring both the concurrency
@@ -281,14 +285,14 @@ of 10 and the try's `requestsPerMinute`. On a 5000-query case that is 5000
 simultaneous requests to the user's engine. Legacy's `queriesSvc` did the same.
 Route the refreshes through `pAll`.
 
-### [PREEXISTING] P2 I0 C2 — One failed search skips scoring the whole case
+### P2 I0 C2 — One failed search skips scoring the whole case
 
 `pAll` (`utils/query_service.js`) runs the rest of the queue after a failure, then
 rejects, so `runSearchAll` skips `scoreAll` and book sync: a single 429 near the
 end of a large run loses the case score. Legacy's `queriesSvc.pAll` did the
 same. Score the queries that succeeded and report the failures.
 
-### [MIGRATION-FOLLOWUP] P3 I1 C2 — Further large-case load cost
+### P3 I1 C2 — Further large-case load cost
 
 From profiling `yarn test:perf` (`PERF_PROFILE=1`) after the large-case fix:
 each query is scored as it finishes and again by `scoreAll`; `scorer_runtime.js`
@@ -330,7 +334,7 @@ render, scheduled every frame while results arrive, makes them:
   `add_query_controller` calls it too. Iterate the store's map directly, or keep
   the counts as queries settle.
 
-### [PREEXISTING] P1 I0 C2 — Align RRE export and import formats
+### P1 I0 C2 — Align RRE export and import formats
 
 Scenario 6.2 accepts the exported `doc_id: {gain: rating}` format but the importer
 interprets it as `rating: [doc_ids]`, creating malformed document IDs and ratings.
@@ -338,7 +342,7 @@ Both implementations already exist at Angular baseline `8ceb99e9`; this is sourc
 evidence, not a historical live replay. Define supported RRE variants and verify
 export/import round trips before changing the parser.
 
-### [PREEXISTING] P1 I0 C2 — Preserve proxy transport during Solr result paging
+### P1 I0 C2 — Preserve proxy transport during Solr result paging
 
 Scenario 4.22: the first proxied search succeeds, but paging drops `proxyUrl`
 and requests the engine directly, failing CORS. Current splainer-search3.3.0
@@ -346,10 +350,9 @@ and requests the engine directly, failing CORS. Current splainer-search3.3.0
 configuration; provenance is dependency-source comparison, not a new historical
 live replay. Fix in the shared search dependency/integration and verify real
 proxied paging, unique appended results, retained ratings and failed-page retry.
-Browser CORS overrides are evidence fixtures, not a fix. Deferred from the
-migration-only parity patch.
+Browser CORS overrides are evidence fixtures, not a fix.
 
-### [PREEXISTING] P1 I0 C2 — Resolve stored mapper input compatibility - EP review needed
+### P1 I0 C2 — Resolve stored mapper input compatibility - EP review needed
 
 Manual scenario 7.9: stored `JSON.parse(data)` mappers work on historical
 `8ceb99e9` but fail on current because `lib/v8_mapper_executor.rb` pre-parses JSON
@@ -358,7 +361,7 @@ mapper migration. Define a compatible input contract and verify both stored
 string-based and object-based mappers; an adaptive mapper workaround does not
 resolve existing saved mapper failures.
 
-### [PREEXISTING] P1 I0 C3 — Scorer sandboxing - LATER
+### P1 I0 C3 — Scorer sandboxing - LATER
 
 **Decision needed:** Agree on the trust model for shared scorer code and the isolation guarantees required while preserving supported scorer behavior.
 
@@ -367,7 +370,7 @@ Worker or equivalent browser isolation. The batch path already uses the shared
 scorer runtime through V8/MiniRacer; keep browser and batch scorer behavior
 aligned when adding isolation.
 
-### [PREEXISTING] P3 I0 C1 — Wizard Finish reuses archived search endpoints
+### P3 I0 C1 — Wizard Finish reuses archived search endpoints
 
 Scenario 7.13: new-engine Finish attached an archived endpoint with dummy
 credentials, so searches failed. `SearchEndpoint.find_or_initialize_for_user`
@@ -376,9 +379,9 @@ required-proxy flag on or off. Fix: add `.not_archived` to the lookup and cover
 it with a controller test. Keep reusing credentialed endpoints when Finish sends
 a blank credential: hidden-credential deployments rely on it.
 
-## [PREEXISTING] Security
+## Security
 
-### [PREEXISTING] P0 I0 C3 — User API IDOR and cross-account write path
+### P0 I0 C3 — User API IDOR and cross-account write path
 
 **Decision needed:** Confirm whether cross-user lookup is an intended directory contract, who may use it, and which fields it may expose; the existing test explicitly permits it.
 
@@ -390,7 +393,7 @@ a blank credential: hidden-credential deployments rely on it.
 
 ---
 
-### [PREEXISTING] P1 I0 C2 — Outbound HTTPS certificate verification is disabled globally
+### P1 I0 C2 — Outbound HTTPS certificate verification is disabled globally
 
 **Location:** `app/services/http_client_service.rb:91-101`
 
@@ -400,7 +403,7 @@ a blank credential: hidden-credential deployments rely on it.
 
 ---
 
-### [PREEXISTING] P1 I0 C3 — Proxy SSRF controls are incomplete
+### P1 I0 C3 — Proxy SSRF controls are incomplete
 
 **Location:** `app/controllers/proxy_controller.rb` (`validate_proxy_url!`), `app/services/http_client_service.rb`
 
@@ -410,7 +413,7 @@ The proxy validates the initial DNS resolution and blocks private ranges, but Fa
 
 ---
 
-### [PREEXISTING] P1 I0 C1 — `SEARCH_ENDPOINT_VIEWS_ADMIN_ONLY` is ignored
+### P1 I0 C1 — `SEARCH_ENDPOINT_VIEWS_ADMIN_ONLY` is ignored
 
 **Location:** `app/controllers/search_endpoints_controller.rb`, `config/initializers/customize_quepid.rb:130`
 
@@ -420,7 +423,7 @@ The proxy validates the initial DNS resolution and blocks private ranges, but Fa
 
 ---
 
-### [PREEXISTING] P1 I0 C2 — Team member suggestions expose other accounts
+### P1 I0 C2 — Team member suggestions expose other accounts
 
 **Location:** `app/controllers/teams_controller.rb:268-366` (`suggest_members`)
 
@@ -432,7 +435,7 @@ From `e52cec3a` (#1642, on `main`). A full email address matches any registered 
 
 ---
 
-### [PREEXISTING] P1 I0 C3 — Static Active Record encryption keys committed as production fallbacks
+### P1 I0 C3 — Static Active Record encryption keys committed as production fallbacks
 
 **Location:** `config/application.rb:58-60`
 
@@ -442,7 +445,7 @@ Deployments that omit the env vars use publicly known keys, so encrypted fields 
 
 ---
 
-### [PREEXISTING] P1 I0 C3 — Proxy CSRF bypass and permissive CORS / Action Cable origins
+### P1 I0 C3 — Proxy CSRF bypass and permissive CORS / Action Cable origins
 
 **Decision needed:** Agree on supported cross-origin clients, trusted deployment origins, proxy authentication and rate limits before restricting the existing interfaces.
 
@@ -452,7 +455,7 @@ Deployments that omit the env vars use publicly known keys, so encrypted fields 
 
 **Fix direction:** Restrict CORS to configured origins with credentials off unless needed; derive Action Cable allowed origins from the deployment host list; give the proxy a CSRF token or a deliberately token-authenticated route.
 
-**Also open:** [PREEXISTING] P2 I0 C2 — no rate limiting on proxy fetch (production concern when `proxy_requests: true`).
+**Also open:** P2 I0 C2 — no rate limiting on proxy fetch (production concern when `proxy_requests: true`).
 
 ---
 
@@ -468,7 +471,7 @@ eliminate warnings, remove their fingerprints and rerun the CI Brakeman gate.
 authentication and sampling tests pass (14 tests, 44 assertions); the added
 authentication coverage passes RuboCop. These checks do not resolve the findings below.
 
-#### [PREEXISTING] P1 I0 C3 — Restrict nested case-import attributes
+#### P1 I0 C3 — Restrict nested case-import attributes
 
 **Location:** `app/services/case_importer.rb` (`build_queries_and_ratings`, `update_first_try`), `app/controllers/api/v1/import/cases_controller.rb`
 
@@ -478,7 +481,7 @@ Queries, ratings, tries and curator variables receive broadly accepted nested at
 
 **Compatibility gate:** Compare actual case exports and supported import payloads before excluding fields. Preserve content, supported metadata and rating attribution; prevent imported internal IDs or relationships from redirecting writes. Verify valid export/import round trips and malicious nested attributes. Do not infer that every historically accepted field is disposable.
 
-#### [PREEXISTING] P1 I0 C3 — Bound server-side JavaScript execution
+#### P1 I0 C3 — Bound server-side JavaScript execution
 
 **Location:** `lib/v8_mapper_executor.rb`, `lib/javascript_scorer.rb`
 
@@ -488,7 +491,7 @@ MiniRacer contexts have no execution timeout or memory limit. User-authored and 
 
 **Compatibility gate:** Existing scorer and mapper fixtures must produce identical successful outputs. Exercise legitimate large cases before choosing limits: previously successful slow evaluations may now fail. Termination must report an explicit error without persisting partial results or substituting zero scores. Limits reduce resource-exhaustion risk; they do not establish complete isolation.
 
-#### [PREEXISTING] P2 I0 C2 — Allowlist ratings-export templates
+#### P2 I0 C2 — Allowlist ratings-export templates
 
 **Location:** `app/controllers/api/v1/export/ratings_controller.rb`
 
@@ -500,9 +503,9 @@ One warning (the JSON template) still covers template names derived from `file_f
 
 ---
 
-## [PREEXISTING] P2 — Security
+## P2 — Security
 
-### [PREEXISTING] P2 I0 C1 — Password reset enumerates accounts
+### P2 I0 C1 — Password reset enumerates accounts
 
 **Observed:** Unknown email → "email was not found"; known email → neutral "you will receive…" message.
 
@@ -510,7 +513,7 @@ One warning (the JSON template) still covers template names derived from `file_f
 
 **Fix direction:** Enable `config.paranoid = true` (or normalize both responses).
 
-### [PREEXISTING] P2 I0 C1 — `QUEPID_CONSIDER_ALL_REQUESTS_LOCAL=false` enables detailed errors
+### P2 I0 C1 — `QUEPID_CONSIDER_ALL_REQUESTS_LOCAL=false` enables detailed errors
 
 **Location:** `config/environments/production.rb:18`, `.env.example`
 
@@ -523,7 +526,7 @@ disables them.
 `ActiveModel::Type::Boolean.new.cast(ENV[...])`) and add a test. Deployments
 that rely on any non-empty value enabling detailed errors will change behavior.
 
-### [PREEXISTING] P1 I0 C2 — No minimum password length
+### P1 I0 C2 — No minimum password length
 
 **Observed:** Resetting a password through the reset link with `abc` succeeds and the user can then log in with it. Manual test 1.4's short-password edge case expects a validation error.
 
@@ -533,9 +536,9 @@ that rely on any non-empty value enabling detailed errors will change behavior.
 
 ---
 
-## [PREEXISTING] P2 — Product bugs
+## P2 — Product bugs
 
-### [PREEXISTING] P3 I0 C1 — Book settings 422 page loses the scorer and the settings tab
+### P3 I0 C1 — Book settings 422 page loses the scorer and the settings tab
 
 **Location:** `app/controllers/books_controller.rb` (`update`), `app/helpers/books_helper.rb` (`book_settings_active?`)
 
@@ -545,7 +548,7 @@ that rely on any non-empty value enabling detailed errors will change behavior.
 
 ---
 
-### [PREEXISTING] P2 I0 C1 — A newly added query jumps from the bottom to the top on reload
+### P2 I0 C1 — A newly added query jumps from the bottom to the top on reload
 
 **Location:** `app/controllers/api/v1/queries_controller.rb` (`create`)
 
@@ -555,7 +558,7 @@ that rely on any non-empty value enabling detailed errors will change behavior.
 
 ---
 
-### [PREEXISTING] P3 I0 C1 — Case wizard's Use Mapper Wizard fails silently when the draft case can't be deleted
+### P3 I0 C1 — Case wizard's Use Mapper Wizard fails silently when the draft case can't be deleted
 
 **Location:** `app/javascript/controllers/wizard_controller.js` (`goToMapperWizard`)
 
@@ -565,37 +568,37 @@ that rely on any non-empty value enabling detailed errors will change behavior.
 
 ---
 
-### [PREEXISTING] P2 I0 C2 — Bulk judging reshuffles documents between pages
+### P2 I0 C2 — Bulk judging reshuffles documents between pages
 
 `BulkJudgeController#new` shuffles each query group before pagination on every request, so consecutive pages can repeat documents and omit others. Current browser replay confirms overlap; Angular `8ceb99e9` has the same ordering code (source comparison only; live historical replay pending). Preserve a stable ordering across a judging session before paginating.
 
 ---
 
-### [PREEXISTING] P2 I1 C3 — Judgement rating not validated against book's scale (outside AI judging)
+### P2 I1 C3 — Judgement rating not validated against book's scale (outside AI judging)
 
 **Observed:** `Judgement#rating` only validates presence, never that the value is actually one of the book's configured scale values. `Api::V1::JudgementsController#update`, `JudgementsController`, and `BulkJudgeController#save` (`judgement.rating = params[:rating]`, no scale check) all write a client-supplied rating with no scale check — they're only "safe" today because the judging UI happens to render buttons limited to the book's actual scale values; nothing stops a raw form/API POST from bypassing that. The AI-judging path (`app/jobs/run_judge_judy_job.rb`, hardened in `37840b47`) is the only one with a guard, and it's job-local.
 
 **Cause:** No model-level validation ties `Judgement#rating` to `query_doc_pair.book.scale`.
 
 **Audit result (done):** Two call sites *legitimately* write ratings outside the discrete scale, both gated on `book.support_implicit_judgements?`:
-- `[PREEXISTING]` `BookCombiner#merge_judgement` (`app/services/book_combiner.rb:41`, called by `BooksController#combine`) averages two existing ratings — `(judgement.rating + j.rating) / 2` — and explicitly skips rounding when `support_implicit_judgements` is true (e.g. `(0+3)/2 = 1.5` on a `[0,1,2,3]` scale).
-- `[PREEXISTING]` `JudgementFromRatingJob#perform` (`app/jobs/judgement_from_rating_job.rb:24`) copies a case-level `Rating#rating` straight into `judgement.rating` via `judgement.save!` (raises on failure) — that value comes from the case's scorer scale, which has no guaranteed relationship to the book's judgement scale.
+- `BookCombiner#merge_judgement` (`app/services/book_combiner.rb:41`, called by `BooksController#combine`) averages two existing ratings — `(judgement.rating + j.rating) / 2` — and explicitly skips rounding when `support_implicit_judgements` is true (e.g. `(0+3)/2 = 1.5` on a `[0,1,2,3]` scale).
+- `JudgementFromRatingJob#perform` (`app/jobs/judgement_from_rating_job.rb:24`) copies a case-level `Rating#rating` straight into `judgement.rating` via `judgement.save!` (raises on failure) — that value comes from the case's scorer scale, which has no guaranteed relationship to the book's judgement scale.
 
 `BookImporter`/`RatingsImporter` are fine: `RatingsImporter` writes the unrelated `Rating` model, and `BookImporter#import_judgement` already silently no-ops on failed saves.
 
 **Fix direction:** Add an `inclusion` validation on `Judgement` for required ratings (preserve `rating_not_required?` for unrateable/judge-later rows), scoped to `query_doc_pair.book.scale`, conditioned `unless: -> { query_doc_pair&.book&.support_implicit_judgements? }` (safe-navigate — `query_doc_pair` is a required `belongs_to` but its own presence validation runs independently, so a blank `query_doc_pair` must not blow up this lambda with a `NoMethodError`) so the two legitimate continuous-rating paths above stay unaffected. Change `JudgementFromRatingJob` to `save` + handle a validation failure instead of `save!` (a case rating can legitimately be off-scale for an explicit-only book). Retire the job-local check in `run_judge_judy_job.rb` in favor of the model validation (catch the failure, call `mark_unrateable`).
 
-The separate coercion/aggregation decision is in [Judgement coercion and aggregation semantics](#preexisting-p2-i2-c3--judgement-coercion-and-aggregation-semantics).
+The separate coercion/aggregation decision is in [Judgement coercion and aggregation semantics](#p2-i2-c3--judgement-coercion-and-aggregation-semantics).
 
 ---
 
-### [PREEXISTING] P2 I0 C2 — Cloning a case doesn't keep manual query order
+### P2 I0 C2 — Cloning a case doesn't keep manual query order
 
 Cloning case 6 swapped its first two queries. `Case#clone_case` dups each query and appends it, and `Arrangement::Item#prepend_node_to_list` overwrites the copied arrangement on create and prepends each clone, so iterating the original order can reverse it. The deterministic ordering on `Case#queries` does not fix that callback. Re-sequence the clones in the original order after creation (or explicitly avoid prepending during cloning) and cover it with a model test.
 
 ---
 
-### [PREEXISTING] P2 I0 C1 — Snapshot CSV import hides per-snapshot failure reasons
+### P2 I0 C1 — Snapshot CSV import hides per-snapshot failure reasons
 
 `import_snapshot_controller.js#importSnapshots` logs individual API errors to
 the console, then throws only "1 snapshot(s) failed to import. Some may have
@@ -605,7 +608,7 @@ snapshot name and API reason in the alert, and distinguish partial success.
 
 ---
 
-### [PREEXISTING] P2 I0 C3 — Anonymous judgements have no identity: `combine` collapses them, re-import duplicates them
+### P2 I0 C3 — Anonymous judgements have no identity: `combine` collapses them, re-import duplicates them
 
 **Decision needed:** Define what identifies an anonymous judgement across book operations. For `combine`, choose separate anonymous rows versus a combined rating, and define aggregation when combining multiple books. For import, choose whether anonymous imports accumulate rows or replace an authoritative set, and define an identity/retry contract. Decide both together; they share a root cause.
 
@@ -619,7 +622,7 @@ The merge loop upserts each source judgement with `pair.judgements.find_or_initi
 
 **Cause:** Same root cause as the import bug fixed in `BookImporter#import_judgement` on 2026-09-10 — `find_or_initialize_by(user: nil)` treats "no judge" as an identity.
 
-**Fix direction:** Needs a product call first: should anonymous judgements copy across as separate rows (mirroring the importer, no averaging), or keep collapsing into one averaged row? If separate, skip the find when `source.user.nil?` and `build` unconditionally. Note the averaging is order-dependent even for identified users once you merge 3+ books; the same `combine` line is already documented under the [judgement-scale validation item](#preexisting-p2-i1-c3--judgement-rating-not-validated-against-books-scale-outside-ai-judging) for a different reason.
+**Fix direction:** Needs a product call first: should anonymous judgements copy across as separate rows (mirroring the importer, no averaging), or keep collapsing into one averaged row? If separate, skip the find when `source.user.nil?` and `build` unconditionally. Note the averaging is order-dependent even for identified users once you merge 3+ books; the same `combine` line is already documented under the [judgement-scale validation item](#p2-i1-c3--judgement-rating-not-validated-against-books-scale-outside-ai-judging) for a different reason.
 
 #### Re-importing anonymous judgements is not idempotent, and it moves computed case ratings
 
@@ -633,9 +636,9 @@ An anonymous judgement has no identity to upsert on, so as of the 2026-09-10 fix
 
 ---
 
-### [PREEXISTING] P2 I2 C3 — Judgement coercion and aggregation semantics
+### P2 I2 C3 — Judgement coercion and aggregation semantics
 
-**Decision needed:** Choose the rounding and aggregation rules across rating writers before centralizing them. Scale validation remains in the [separate validation item](#preexisting-p2-i1-c3--judgement-rating-not-validated-against-books-scale-outside-ai-judging).
+**Decision needed:** Choose the rounding and aggregation rules across rating writers before centralizing them. Scale validation remains in the [separate validation item](#p2-i1-c3--judgement-rating-not-validated-against-books-scale-outside-ai-judging).
 
 Also audit coercion and aggregation across rating writers (former DRY #15).
 `BookCombiner` (behind `BooksController#combine`) and `RatingsManager` round unless the book supports
@@ -649,9 +652,9 @@ and scores, so keep it separate from behavior-preserving cleanup.
 
 ---
 
-## [PREEXISTING] P1 — Backend correctness and authorization
+## P1 — Backend correctness and authorization
 
-### [PREEXISTING] P1 I0 C1 — Book update saves memberships even when the update fails
+### P1 I0 C1 — Book update saves memberships even when the update fails
 
 **Location:** `app/controllers/books_controller.rb` (`update`)
 
@@ -661,7 +664,7 @@ and scores, so keep it separate from behavior-preserving cleanup.
 
 ---
 
-### [PREEXISTING] P2 I0 C2 — Core search-endpoint lookup matches archived and other users' endpoints
+### P2 I0 C2 — Core search-endpoint lookup matches archived and other users' endpoints
 
 **Location:** `app/controllers/core_controller.rb` (`populate_from_params`)
 
@@ -673,7 +676,7 @@ and scores, so keep it separate from behavior-preserving cleanup.
 
 ---
 
-### [PREEXISTING] P1 I0 C1 — `FetchService` query substitution treats `\0`/`\1` as backreferences - EP review needed
+### P1 I0 C1 — `FetchService` query substitution treats `\0`/`\1` as backreferences - EP review needed
 
 **Location:** `app/services/fetch_service.rb` — `build_get_params`
 
@@ -694,7 +697,7 @@ corruption may produce different future background results/scores after the fix;
 stored queries and historical scores remain unchanged. No full suite or live
 search verification performed.
 
-### [PREEXISTING] P1 I0 C2 — `FetchService` drops repeated GET params such as Solr `fq` - EP review needed
+### P1 I0 C2 — `FetchService` drops repeated GET params such as Solr `fq` - EP review needed
 
 **Location:** `app/services/fetch_service.rb` — `build_get_params`
 
@@ -716,7 +719,7 @@ need separate scope. Future multi-filter runs may change results/scores; no data
 migration or historical recalculation is needed, though normal recent-score updates
 and snapshot retention still apply. No live search or full suite verification.
 
-### [PREEXISTING] P2 I0 C3 — Mapper wizard function extraction is not lexical-aware
+### P2 I0 C3 — Mapper wizard function extraction is not lexical-aware
 
 **Location:** `app/services/mapper_wizard_service.rb:302` (`extract_single_function`)
 
@@ -728,7 +731,7 @@ those can be truncated before it is saved.
 V8/parser path, and add regression cases for braces in strings, comments, and
 regular expressions.
 
-### [PREEXISTING] P1 I0 C2 — Safe LLM judgement handling misses malformed success bodies - EP review needed
+### P1 I0 C2 — Safe LLM judgement handling misses malformed success bodies - EP review needed
 
 **Location:** `app/services/llm_service.rb` — `perform_safe_judgement`;
 `app/services/llm_judge_adapters/base.rb` — `extract_judgement`
@@ -753,7 +756,7 @@ over rescuing programming errors broadly. Persistence effects were source-traced
 no full suite or live provider verification performed. Manual pass 2026-10-28
 (12.5) hit the same `JSON::ParserError` escape.
 
-### [PREEXISTING] P2 I0 C1 — Whitespace-prefixed JSON takes the bare-query path
+### P2 I0 C1 — Whitespace-prefixed JSON takes the bare-query path
 
 **Location:** `app/models/try.rb:188` (`json_query_params?`)
 
@@ -764,7 +767,7 @@ text, so `resolved_api_method` can select the wrong request method.
 **Fix direction:** Strip surrounding whitespace for dispatch (while preserving
 the original payload), and add tests for leading/trailing whitespace.
 
-### [PREEXISTING] P2 I0 C1 — Core search-endpoint lookup can never match a stored credential
+### P2 I0 C1 — Core search-endpoint lookup can never match a stored credential
 
 **Location:** `app/controllers/core_controller.rb:54-85` (`populate_from_params`)
 
@@ -772,7 +775,7 @@ the original payload), and add tests for leading/trailing whitespace.
 
 **Fix direction:** Look up without the credential (reuse `find_or_initialize_for_user`), set or compare the credential afterwards, and set the owner on create. Add a controller test that reloading the same URL twice creates at most one endpoint.
 
-### [PREEXISTING] P3 I0 C1 — Rating remap returns 500 for out-of-range values
+### P3 I0 C1 — Rating remap returns 500 for out-of-range values
 
 **Location:** `app/controllers/books_controller.rb:440` (`remap_judgement_ratings`)
 
@@ -780,7 +783,7 @@ From `e77dcfb8` (#1751, on `main`). Submitted values pass through `to_f` and are
 
 **Fix direction:** Parse with `Float(value, exception: false)`, reject non-finite or non-numeric values with a flash alert, and add a controller test for both.
 
-### [PREEXISTING] P1 I0 C1 — Book collaborators can run an AI judge they cannot access
+### P1 I0 C1 — Book collaborators can run an AI judge they cannot access
 
 **Decision needed:** Should a book collaborator be able to run (or cancel) an AI judge that the book owner assigned to the book but that the collaborator does not own and that is not shared with them via a team? Running spends the judge owner's LLM key.
 
@@ -790,7 +793,7 @@ From `e77dcfb8` (#1751, on `main`). Submitted values pass through `to_f` and are
 
 **Fix direction:** Settle the contract first, including automatic runs and escalation, and document it in scenario 12.8. `AiJudge.for_user(current_user)` also grants prompt/configuration editing, so sharing a judge with a team is not a run-only permission.
 
-### [PREEXISTING] P2 I0 C2 — Admin user delete leaves ownerless cases and books
+### P2 I0 C2 — Admin user delete leaves ownerless cases and books
 
 **Decision needed:** Is leaving ownerless cases and books after a user is deleted the intended contract, or should they be removed or reassigned? Scenario 14.8 currently documents "nullified (not deleted) if shared with a team, and survive".
 
@@ -800,7 +803,7 @@ From `e77dcfb8` (#1751, on `main`). Submitted values pass through `to_f` and are
 
 **Options:** keep `nullify` for team-shared records only and destroy private ones; reassign to the deleting admin or a team member; or keep as is and document it.
 
-### [PREEXISTING] P2 I0 C1 — Home page and recent-cases menu order by other users' views
+### P2 I0 C1 — Home page and recent-cases menu order by other users' views
 
 **Location:** `app/controllers/home_controller.rb` (`show`), `app/controllers/concerns/authentication/current_case_manager.rb` (`recent_cases`)
 
@@ -808,7 +811,7 @@ From `e77dcfb8` (#1751, on `main`). Submitted values pass through `to_f` and are
 
 **Fix direction:** Add a test where another user has a newer view, then apply the same per-user join, ideally as one shared "recently viewed" scope used by all three callers.
 
-### [PREEXISTING] P3 I0 C1 — Bulk query create stores blank queries
+### P3 I0 C1 — Bulk query create stores blank queries
 
 **Location:** `app/controllers/api/v1/bulk/queries_controller.rb` (`create`)
 
@@ -818,9 +821,9 @@ From `e77dcfb8` (#1751, on `main`). Submitted values pass through `to_f` and are
 
 ---
 
-## [PREEXISTING] P3 — Code quality
+## P3 — Code quality
 
-### [PREEXISTING] P3 I0 C1 — Unsafe integer coercion in snapshot search
+### P3 I0 C1 — Unsafe integer coercion in snapshot search
 
 **Location:** `app/controllers/api/v1/snapshots/search_controller.rb:59-60`
 
@@ -828,7 +831,7 @@ From `e77dcfb8` (#1751, on `main`). Submitted values pass through `to_f` and are
 
 ---
 
-### [PREEXISTING] P2 I1 C2 — BookImporter: judge identifiers `validate` doesn't check import silently as anonymous
+### P2 I1 C2 — BookImporter: judge identifiers `validate` doesn't check import silently as anonymous
 
 **Location:** `app/services/book_importer.rb` — `find_judgement_user`, `validate`, `emails_of_judges`
 
@@ -843,17 +846,17 @@ Not a regression — before the 2026-09-10 fix these were silently attributed to
 
 ---
 
-### [PREEXISTING] P2 I0 C3 — BookImporter: unsaved records aren't reported back to the user
+### P2 I0 C3 — BookImporter: unsaved records aren't reported back to the user
 
 **Decision needed:** Choose how partial imports are reported and whether valid rows remain imported when other rows fail.
 
 **Location:** `app/services/book_importer.rb` — `import_query_doc_pairs`, `import_all_judgements`, `import_judgement`, `upsert_nested_query_doc_pair`
 
-None of these check the return value of `qdp.save` / `judgement.save`. If a row fails validation during an "add more data" import (`Books::ImportController#update`), it's silently dropped — `ImportBookJob` still clears `book.import_job` and reports success, with no indication some rows didn't make it in. Pre-existing gap (the original code didn't check `.create`'s success either), just calling it out now that this path is being hardened for repeated/production re-imports. Fixing it well means deciding how partial failures should surface to the user (job status field? notification?) — a small design call, not a drive-by fix.
+None of these check the return value of `qdp.save` / `judgement.save`. If a row fails validation during an "add more data" import (`Books::ImportController#update`), it's silently dropped — `ImportBookJob` still finishes and reports success, with no indication some rows didn't make it in. Pre-existing gap (the original code didn't check `.create`'s success either), just calling it out now that this path is being hardened for repeated/production re-imports. Fixing it well means deciding how partial failures should surface to the user (job status field? notification?) — a small design call, not a drive-by fix.
 
 ---
 
-### [PREEXISTING] P3 I0 C1 — Dead or redundant code found by Ruby mutation testing
+### P3 I0 C1 — Dead or redundant code found by Ruby mutation testing
 
 **Location:** `app/services/case_score_manager.rb`, `app/lib/analytics/tracker/`
 
@@ -866,9 +869,9 @@ Mutant (`config/mutant.yml`) found code no test can reach through the public ent
 
 ---
 
-## [PREEXISTING] P2 — Background jobs
+## P2 — Background jobs
 
-### [PREEXISTING] P1 I2 C3 — Import/populate jobs leave state and idempotency to best effort
+### P1 I2 C3 — Import/populate jobs leave state and idempotency to best effort
 
 **Decision needed:** Define failure/retry states, uploaded-blob retention and repeated-submission semantics; automatic cleanup must not erase retryable work.
 
@@ -889,7 +892,7 @@ Status cleanup alone does not change scoring inputs.
 deleted (`DeserializationError`), but `retry_on` remains commented out.
 Decide on a default retry policy for the jobs that take Active Record arguments.
 
-### [PREEXISTING] P2 I1 C1 — Linked Cases card queries the job queue per case
+### P2 I1 C1 — Linked Cases card queries the job queue per case
 
 **Location:** `app/views/books/_linked_cases_list.html.erb:17-18`, `app/jobs/update_case_ratings_job.rb` (`active_for`)
 
@@ -897,7 +900,7 @@ From `dafb7f52` (#1792, on `main`). Each render checks four job classes for ever
 
 **Fix direction:** Drop the `UpdateCaseRatingsJob` check: a pair sync takes a fraction of a second, so its pulse is almost never visible. If the pulse is kept, look up each job class once per book rather than once per case, and pass the book as a job argument so the filter can be done in SQL. Recording sync start/finish on the book is the fuller fix if the page is still slow during AI judging.
 
-### [PREEXISTING] P2 I0 C1 — Overlapping AI-judge runs fail on duplicate judgements
+### P2 I0 C1 — Overlapping AI-judge runs fail on duplicate judgements
 
 **Location:** `app/jobs/run_judge_judy_job.rb` (`limits_concurrency`, `judge_pairs`)
 
@@ -907,21 +910,21 @@ The one-run-per-book-and-judge lock expires after its `duration`: Solid Queue's 
 
 ---
 
-## [PREEXISTING] RuboCop deferrals
+## RuboCop deferrals
 
 These candidates still carry inline Metrics suppressions. Search the codebase
 for `rubocop:disable` and check `.rubocop.yml` for the full current lint scope.
 
-### [PREEXISTING] P3 I1 C2 — Metrics/ParameterLists
+### P3 I1 C2 — Metrics/ParameterLists
 
-- `[PREEXISTING]` P3 I1 C2 — `Case#clone_case` — `app/models/case.rb:144`
-- `[PREEXISTING]` P3 I1 C2 — `HttpClientService#initialize` — `app/services/http_client_service.rb:32`
+- P3 I1 C2 — `Case#clone_case` — `app/models/case.rb:144`
+- P3 I1 C2 — `HttpClientService#initialize` — `app/services/http_client_service.rb:32`
 
-### [PREEXISTING] P3 I2 C3 — Complex methods (Metrics/*)
+### P3 I2 C3 — Complex methods (Metrics/*)
 
 Candidates for extraction into smaller methods or services:
 
-- `[PREEXISTING]` P3 I2 C3 — `FetchService` — `app/services/fetch_service.rb`
+- P3 I2 C3 — `FetchService` — `app/services/fetch_service.rb`
 
 `FetchService` is 522 lines and `BooksController` is 607. Inspect the 73
 `rubocop:disable` occurrences across `app/` individually; they include non-Metrics
@@ -944,16 +947,16 @@ reason.
 
 ---
 
-## [PREEXISTING] Consolidated DRY review
+## Consolidated DRY review
 
-### [PREEXISTING] P2 I0 C1 — Blank-to-`nil` conversion turns `false` into `nil`
+### P2 I0 C1 — Blank-to-`nil` conversion turns `false` into `nil`
 
 `Api::V1::TriesController` and `lib/tasks/case.thor` carry the same
 `convert_blank_values_to_nil`; `false.blank?` is true, so `false` becomes `nil`,
 which looks unintended. Decide the correct behavior and fix it with a test in
 both places. Do not share the function (request handling vs. Thor task).
 
-### [PREEXISTING] P3 I1 C3 — Controller index filtering — deferred
+### P3 I1 C3 — Controller index filtering — deferred
 
 Review ownership and filtering semantics independently before extracting a
 concern. The team filter currently uses `joins` (Cases), `includes` plus a hash
@@ -964,11 +967,11 @@ A shared concern is appropriate only where accessible/owned scopes, archive
 behavior, duplicate handling, and responses have the same contract. Preserve
 those scopes and boolean semantics during extraction.
 
-### [PREEXISTING] P2 I2 C3 — Server search request building duplicates and drifts
+### P2 I2 C3 — Server search request building duplicates and drifts
 
 Inside `FetchService`:
 
-- [PREEXISTING] P2 I0 C3 — `escape_query` is never applied on the server, while the client honors it.
+- P2 I0 C3 — `escape_query` is never applied on the server, while the client honors it.
 
 This backlog accepts keeping response parsing in both Ruby and JS. Request
 building is different: it drifts from the client and is buggy.
@@ -986,7 +989,7 @@ No live search verification performed.
 Substitution, multi-valued filters and server escaping fixes change fetched
 results and background scores; verify them separately.
 
-### [PREEXISTING] P1 I2 C3 — Align client and server scoring inputs and aggregation
+### P1 I2 C3 — Align client and server scoring inputs and aggregation
 
 **Decision needed:** Choose the canonical fractional-rating, empty-score, NaN and rounding behavior before making client and batch scores match.
 
@@ -1007,7 +1010,7 @@ So a case can score differently in the UI and in a background evaluation.
 **Fix:** move input assembly (`bestDocs`) and case aggregation into the shared
 scorer module so both sides run the same code.
 
-### [PREEXISTING] P2 I0 C3 — The CSP is effectively off
+### P2 I0 C3 — The CSP is effectively off
 
 `config/initializers/content_security_policy.rb` sets only `font_src` and a
 `report_uri` of `/csp-violation-report-endpoint`. No route serves that path.
@@ -1020,37 +1023,35 @@ plus nonces in report-only mode first, then enforce it. The core page's Solr JSO
 hosts in `script-src`, or a per-request allow-list. Either remove
 `report_uri` or add the endpoint.
 
-### [PREEXISTING] P3 I1 C2 — Small Rails idiom issues
+### P3 I1 C2 — Small Rails idiom issues
 
-- [PREEXISTING] P3 I1 C2 — **`Case` initialization.** `Case` uses `after_initialize` to default
+- P3 I1 C2 — **`Case` initialization.** `Case` uses `after_initialize` to default
   `archived` and to call `set_scorer`
   (`app/models/case.rb:95,99`). `set_scorer` can query the database for
   every instantiated record whose `scorer_id` is nil. Move the `archived`
   default into the migration (as a column default) or into an `attribute`
   default, and set the scorer `before_validation on: :create` instead.
-- [PREEXISTING] P3 I0 C1 — **`where(...).first`.** Review remaining scalar-primary-key
+- P3 I0 C1 — **`where(...).first`.** Review remaining scalar-primary-key
   lookups for scoped `find_by`, retaining authorization and existing nil/redirect/404
   handling. Leave non-unique try-number/document-ID, ordered/history and ambiguous
   email-or-ID selection unchanged. Optional/request-parameter IDs remain deferred
   because arrays can match multiple rows and `find_by` drops implicit ID ordering.
 
-## [PREEXISTING] Developer Experience Review
+## Developer Experience Review
 
-### [PREEXISTING] P2 I2 C1 — 2. Reconcile onboarding, Docker and frontend documentation
+### P2 I2 C1 — 2. Reconcile onboarding, Docker and frontend documentation
 
 Use the established destinations in the [Documentation index](../README.md).
 
-- [PREEXISTING] P2 I2 C1 — Replace conflicting operational advice with safe, complete procedures for identifying and reusing the running server. The guide currently recommends throwaway commands during development, killing port owners, resetting the environment and pruning Docker resources, while agent guidance requires preserving the server. Once the shared procedures are correct, link to them from `AGENTS.md` and remove duplicated human-facing policy. Retain agent-specific safeguards.
+- P2 I2 C1 — Replace conflicting operational advice with safe, complete procedures for identifying and reusing the running server. The guide currently recommends throwaway commands during development, killing port owners, resetting the environment and pruning Docker resources, while agent guidance requires preserving the server. Once the shared procedures are correct, link to them from `AGENTS.md` and remove duplicated human-facing policy. Retain agent-specific safeguards.
 
-### [PREEXISTING] P2 I2 C2 — 3. Add safe execution support for existing server containers
+### P3 I1 C1 — 3. Add a `bin/docker` command that runs inside the server
 
-`bin/docker s` / `q` start servers through `docker compose run`; `r`, `b` and `c` create separate containers. Add an explicit exec command that recognizes actual `quepid-app-run-*` servers and refuses ambiguous choices, preserving startup semantics.
-
-Until that exists, use `docker exec <actual-server-container>` or `docker compose exec app` for an existing service container. Do not infer that the server is stopped from an empty Compose service listing.
+`bin/docker s` / `q` now run the server in the `app` service container (`quepid_app`), so `docker compose exec app` reaches it. `r`, `b` and `c` still create throwaway `docker compose run` containers. Add an exec subcommand (e.g. `bin/docker x`) for running a command in the live server.
 
 ## Someday
 
-### [PREEXISTING] P3 I1 C2 — Log skipped rows in TREC and similar exports for review
+### P3 I1 C2 — Log skipped rows in TREC and similar exports for review
 
 `TrecExport` skips snapshot docs that have no rating, and the other text and CSV exports leave out or blank rows they can't render. Nothing tells the user or an admin that rows were dropped.
 
@@ -1058,7 +1059,7 @@ Until that exists, use `docker exec <actual-server-container>` or `docker compos
 
 Revisit if users report exports that look incomplete.
 
-### [PREEXISTING] P2 I1 C1 — Try API clone loses tuning variables
+### P2 I1 C1 — Try API clone loses tuning variables
 
 Scenario 18.2 reproduced a clone with empty `curator_vars` from a source containing
 `boost=2`. `Api::V1::Clone::TriesController#create` calls
@@ -1066,7 +1067,7 @@ Scenario 18.2 reproduced a clone with empty `curator_vars` from a source contain
 at Legacy `8ceb99e9` (source comparison only; no historical live replay).
 Copy variables onto the clone and verify source immutability and cloned args.
 
-### [PREEXISTING] P2 I1 C2 — Judging shortcut can submit while the explanation modal opens
+### P2 I1 C2 — Judging shortcut can submit while the explanation modal opens
 
 Scenario 15.8 reproduced one rating POST when A was pressed immediately after
 **I Can't Tell**, before the modal acquired `show`; the audit retained rating 0.
@@ -1078,7 +1079,7 @@ modal opens; verify that cancelling the modal creates no judgement. The 2026-10-
 pass reproduced it again and also recorded edit loss in the same scenario; capture
 the steps for that before fixing.
 
-### [MIGRATION-FOLLOWUP] P2 I1 C2 — Classify concurrent case-evaluation deadlock
+### P2 I1 C2 — Classify concurrent case-evaluation deadlock
 
 Scenario 18.6 queued two evaluations of the same disposable case: one finished,
 one failed with a MySQL deadlock. HTTP 200 acknowledged both jobs. Legacy

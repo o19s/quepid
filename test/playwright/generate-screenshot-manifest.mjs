@@ -456,16 +456,7 @@ for (const screen of Object.values(history.screens)) {
       linked?.current.status ||
       (imageExists(now.image) ? (stale ? "stale" : "current") : "missing"),
     versions,
-    now,
-    legacy: screen.legacy || null,
-    legacyComparison:
-      imageExists(screen.legacy?.image) && imageExists(now.image)
-        ? {
-            before: screen.legacy.image,
-            after: now.image,
-            ...compareFiles(screen.legacy.image, now.image)
-          }
-        : null
+    now
   }
   const before = versions.at(-2)
   if (before && imageExists(before.image) && imageExists(now.image)) {

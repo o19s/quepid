@@ -6,13 +6,14 @@
     <small class="text-muted">Last 30 days</small>
   </div>
   <div class="card-body p-0">
-    <table class="table table-hover mb-0 align-middle" style="table-layout:fixed">
+    <table class="table table-hover mb-0 align-middle judge-activity-table">
       <thead class="table-light">
         <tr>
-          <th style="width:35%">Judge</th>
-          <th class="text-end" style="width:10%">Judged</th>
-          <th class="text-end w-25">Last Active</th>
-          <th style="width:30%">Activity (30d)</th>
+          <th class="judge-activity-col-judge">Judge</th>
+          <th class="text-end judge-activity-col-judged">Judged</th>
+          <th class="text-end judge-activity-col-last">Last Active</th>
+          <%# The card header already says "Last 30 days"; phones drop the repeat. %>
+          <th class="judge-activity-col-activity">Activity<span class="d-none d-md-inline"> (30d)</span></th>
         </tr>
       </thead>
       <tbody id="judge-activity-table"

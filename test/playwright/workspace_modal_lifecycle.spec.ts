@@ -1,5 +1,5 @@
 import { test, expect } from "@playwright/test"
-import { gotoCase, expandFirstQuery } from "./case_helpers"
+import { caseIdByName, expandFirstQuery, gotoCase, LIVE_SOLR_CASE } from "./case_helpers"
 
 // All forced state is confined to the current document or routed responses.
 // These flows do not create persistent rows or change book settings.
@@ -184,7 +184,7 @@ test.describe("Workspace modal lifecycle", () => {
   }) => {
     test.setTimeout(60_000)
     // This flow needs the rated-document lookup and explain payload from Solr.
-    await gotoCase(page, "", 6)
+    await gotoCase(page, "", await caseIdByName(page, LIVE_SOLR_CASE))
     await expandFirstQuery(page)
     await page.getByRole("button", { name: "Missing Documents", exact: true }).first().click()
     const outer = page.locator(".modal.show").filter({ hasText: "Find and Rate Missing Documents" })
