@@ -2,6 +2,11 @@ services:
   app:
     container_name: quepid_app
     init: true
+    # The dev server runs in this service container (bin/docker s / q). stdin_open lets
+    # `docker attach quepid_app` type into binding.irb / debugger breakpoints. No `tty:`,
+    # so `docker compose run` (bin/docker r / b / c) still works without a terminal.
+    command: foreman s -f Procfile.dev
+    stdin_open: true
     build:
       context: .
       dockerfile: Dockerfile.dev
@@ -17,9 +22,12 @@ services:
       - BROWSER=/dev/null
       - PUPPETEER_SKIP_DOWNLOAD=true
       - PUPPETEER_EXECUTABLE_PATH=/usr/bin/chromium
+      - PROXY_ALLOWLIST_ADMIN_MANAGED=${PROXY_ALLOWLIST_ADMIN_MANAGED:-true} # on in dev so the e2e test covers the admin proxy allowlist page (set false in .env to turn off); off by default elsewhere
     volumes:
       - .:/srv/app:cached
       - ./log:/log
+      # Playwright's browsers (bin/setup_docker installs Chromium), kept across container recreation.
+      - playwright-browsers:/root/.cache/ms-playwright
     ports:
       - "${APP_PORT:-3000}:3000"
     links:
@@ -115,7 +123,7 @@ services:
       OLLAMA_HOST: "0.0.0.0:31434"
 
   nginx:
-    image: nginx:1.31.6-alpine-slim
+    image: nginx:1.31.8-alpine-slim
     container_name: quepid_nginx
     ports:
       - "443:8443"
@@ -125,3 +133,6 @@ services:
       - ./.ssl/:/etc/nginx/certs
     links:
       - app
+
+volumes:
+  playwright-browsers: {}

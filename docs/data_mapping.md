@@ -7,7 +7,7 @@ The `User` model is a typical model used for authenticating and authorizing a us
 Everything starts with a user. The user owns entities they create, so if a user is removed all associated objects are removed as well.
 
 In order to share stuff (eg. cases, scorers, etc) with other users, a user can create a `Team` and add any existing user to the team. Anything shared with a team is then shared with any members of the team.
-The user that creates a `Team` is both the owner of the team and a member in the team.
+The user that creates a `Team` is added as a member. Teams have no separate owner or member roles. A member is a `User` linked through `teams_members`; AI judges are also User records and use this relationship when shared with a team.
 
 ## Live interactions with Search Engine
 
@@ -39,6 +39,16 @@ To support collecting search feedback from multiple Users, we introduced a simil
 Unlike a `Case` datamodel that is meant for live interaction with a SearchEndpoint, the Book is meant to support a offline interaction model for gathering Judgements.
 
 The data modeled by a Book can be imported back into a Case.  We take the rateable Judgements for a QueryDocPair (skipping ones marked unrateable or judge-later), combine them into one value, and use that to populate the Rating for the corresponding Query in the Case. `RatingsManager#calculate_rating_from_judgements` combines them like this: one or two judgements are averaged; with three or more it takes the three highest, and uses their shared value if they agree or the lowest of the three if they do not (so 3, 3, 1, 0 gives 1, not 1.75). Books that do not support implicit judgements round the result to an integer.
+
+## Embedders
+
+An `Embedder` turns text into a vector embedding (OpenAI, Voyage AI, Ollama, or any OpenAI-compatible server). Like a `SearchEndpoint`, it has an owner and is shared with teams through the `teams_embedders` join table. Reaching the provider and authenticating to it is a `Connection`'s job, not the embedder's own: an `Embedder` holds `connection_id`, the `provider` key (kept in sync with the connection's `provider`), `model`, and how to size the vectors (`dimensions` with `truncation`: `none`, `native` to ask the provider, or `client` to cut and re-normalize). Models that take an `instruction` get their input built from `input_template`. What each provider supports lives in code (`EmbedderProvider`), not in the database. `Embedder#fingerprint` changes whenever a setting that affects the vectors changes (including the connection's URL or provider), so vectors produced earlier can be recognised as stale. See ADR 0005 for why the URL and key moved to `Connection`.
+
+A `Connection` always retains a responsible user owner. Private connections can be selected only by that owner. An administrator can create an explicitly `instance_wide` connection that everyone can select and administrators manage; its creator remains the responsible owner. Connections are not shared with teams. Instead, an owner shares a configured embedder: teammates can use, test and edit that embedder with its existing connection without gaining permission to attach the private connection to another embedder. A clone needs a connection its new owner can select. Existing cases keep their assigned embedder when it is unshared. AI judges have not yet moved their credentials into Connections.
+
+A `Case` can point at one embedder through `embedder_id`, the same way it points at its `Scorer`. Books have no embedder.
+
+Vectorising a case's queries stores, in each `Query`'s `options`, `query_vec` (the vector, readable by search templates as `#$qOption.query_vec##`) and `query_vec_meta` (which embedder, provider, model, size and settings fingerprint produced it, a digest of the exact text sent, and when), or `query_vec_error` after a failed attempt. `QueryVectorStatus` compares these with the case's embedder to say whether each query's vector is current, pending, stale or failed. These keys are not copied into a book's query/doc pairs.
 
 ## Other
 

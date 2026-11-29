@@ -13,7 +13,8 @@ export default class extends Controller {
   connect() {
     this.store = getCoreStores().documents
     this.onStoreChange = () => this.render()
-    this.unsubscribeStore = this.store && subscribeToStore(this.store, { change: this.onStoreChange })
+    this.unsubscribeStore =
+      this.store && subscribeToStore(this.store, { change: this.onStoreChange })
     this.render()
   }
 
@@ -27,6 +28,6 @@ export default class extends Controller {
     const maxScore = searcher?.score?.maxScore || 1
     this.element.style.backgroundColor = scoreToColor(score, maxScore)
     if (this.hasValueTarget) this.valueTarget.textContent = formatScore(score)
-    renderScoreState(this.element, score, maxScore)
+    renderScoreState(this.element, score)
   }
 }

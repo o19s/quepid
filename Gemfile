@@ -2,7 +2,7 @@
 
 source 'https://rubygems.org'
 
-ruby '4.0.7'
+ruby '4.0.10'
 
 gem 'active_storage_db'
 gem 'acts_as_list'
@@ -42,7 +42,7 @@ gem 'rails_pulse'
 gem 'rack-cors'
 gem 'redcarpet'
 gem 'responders'
-gem 'ror-mcp-server', github: 'frutik/ror-mcp-server', tag: 'v0.1.3'
+gem 'ror-mcp-server', github: 'frutik/ror-mcp-server', tag: 'v0.2.1'
 gem 'ruby_llm'
 gem 'rubyzip'
 gem 'propshaft' # Modern asset pipeline for Rails 8
@@ -85,6 +85,7 @@ group :development do
   gem 'letter_opener'
   gem 'rubocop', require: false
   gem 'rubocop-rails', require: false
+  gem 'rubocop-minitest', require: false
   gem 'brakeman', require: false
   gem 'bundler-audit', require: false
   gem 'rails-erd'
@@ -98,5 +99,3 @@ group :test do
   gem 'webmock'
   gem 'rails-controller-testing' # bring back compatibility with rails 4 assigns in controller tests.
 end
-
-gem 'rubocop-minitest'

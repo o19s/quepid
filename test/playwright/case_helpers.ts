@@ -1,4 +1,4 @@
-import { expect, Page } from '@playwright/test';
+import { expect, Page } from "@playwright/test"
 
 /**
  * Shared navigation and screenshot helpers for the core case UI (`core` layout).
@@ -10,10 +10,10 @@ import { expect, Page } from '@playwright/test';
 // QUERIES_CASE_ID in dom_migration_screenshots.spec.ts, which both import this instead of
 // hardcoding their own copy of the same number).
 //
-// "E2E Static Fixture (10s of Queries)" (case 219) is a clone of case 6 ("10s of Queries") —
+// "E2E Static Fixture (10s of Queries)" (case 219) is a clone of "10s of Queries" (LIVE_SOLR_CASE) —
 // same 20 queries and ratings, but its try's search endpoint is Quepid's own `static` engine,
-// pointing at a snapshot of case 6's results (`/api/cases/219/snapshots/2/search`) instead of
-// the real external `quepid-solr.dev.o19s.com` host case 6 (and case 1, case 5 before it) used.
+// pointing at a snapshot of its results (`/api/cases/219/snapshots/2/search`) instead of
+// the real external `quepid-solr.dev.o19s.com` host "10s of Queries" uses.
 // That external dependency was the root cause of most Playwright screenshot flakiness in this
 // suite: JSONP round-trips to a shared, uncontrolled third-party-ish host, contended further
 // whenever several specs (or several manual full-suite runs) hit it back-to-back, occasionally
@@ -25,28 +25,60 @@ import { expect, Page } from '@playwright/test';
 //
 // Case IDs here are just whatever the shared dev DB currently has at that row, not a fixed
 // fixture in the Rails-test-suite sense — if this case or its snapshot/search-endpoint ever
-// gets deleted, recreate it the same way (clone a real case → take a snapshot with "Record
-// Document Fields?" checked → create a `static` SearchEndpoint pointing at
-// `/api/cases/:id/snapshots/:snapshot_id/search` → point the clone's try at it) rather than
-// reverting to a live external engine. See DEVELOPER_GUIDE.md's Playwright E2E section.
-export const DEFAULT_RICH_CASE_ID = 219;
+// gets deleted, recreate it with `thor sample_data:e2e_fixture` (lib/tasks/sample_data.thor's
+// RICH_CASE_FIXTURE_ID, the same 219 as below — rename one and rename the other to match) or by
+// hand (clone a real case → take a snapshot with "Record Document Fields?" checked → create a
+// `static` SearchEndpoint pointing at `/api/cases/:id/snapshots/:snapshot_id/search` → point the
+// clone's try at it) rather than reverting to a live external engine. See DEVELOPER_GUIDE.md's
+// Playwright E2E section.
+export const RICH_CASE_FIXTURE_ID = 219
 
 function readCaseId(): number {
-  const raw = process.env.QUEPID_E2E_CASE_ID;
-  if (raw === undefined || raw === '') return DEFAULT_RICH_CASE_ID;
-  const n = Number(raw);
+  const raw = process.env.QUEPID_E2E_CASE_ID
+  if (raw === undefined || raw === "") return RICH_CASE_FIXTURE_ID
+  const n = Number(raw)
   if (!Number.isInteger(n) || n < 1) {
-    throw new Error(`QUEPID_E2E_CASE_ID must be a positive integer; got ${JSON.stringify(raw)}`);
+    throw new Error(`QUEPID_E2E_CASE_ID must be a positive integer; got ${JSON.stringify(raw)}`)
   }
-  return n;
+  return n
 }
 
-export const CASE_ID = readCaseId();
+export const CASE_ID = readCaseId()
 
-export async function gotoCase(page: Page, query: string = '', caseId: number = CASE_ID): Promise<void> {
-  const suffix = query ? `?${query}` : '';
-  await page.goto(`case/${caseId}${suffix}`);
-  await page.waitForSelector('.results-list-element li, .modal.show', { timeout: 20_000 });
+// Seeded cases (lib/tasks/sample_data.thor) that specs open by name. Their ids shift whenever the
+// seed adds a case (QDRANT CASE pushed 10s of Queries from 6 to 7), so look them up instead.
+/** Live statedecoded Solr case with 20 queries and ratings, shared with OSC; can add queries. */
+export const LIVE_SOLR_CASE = "10s of Queries"
+/** The Qdrant case, which has an embedder. */
+export const EMBEDDER_CASE = "QDRANT CASE"
+
+const caseIdsByName = new Map<string, number>()
+
+/** The id of the signed-in user's one case with this name (cached per worker). */
+export async function caseIdByName(page: Page, name: string): Promise<number> {
+  const cached = caseIdsByName.get(name)
+  if (cached !== undefined) return cached
+  const response = await page.request.get("api/cases", { headers: { Accept: "application/json" } })
+  expect(response.ok(), `GET api/cases: ${response.status()}`).toBeTruthy()
+  const { all_cases: cases } = (await response.json()) as {
+    all_cases: { case_id: number; case_name: string }[]
+  }
+  const matches = cases.filter((kase) => kase.case_name === name)
+  if (matches.length !== 1) {
+    throw new Error(`Expected one case named ${JSON.stringify(name)}; found ${matches.length}`)
+  }
+  caseIdsByName.set(name, matches[0].case_id)
+  return matches[0].case_id
+}
+
+export async function gotoCase(
+  page: Page,
+  query: string = "",
+  caseId: number = CASE_ID
+): Promise<void> {
+  const suffix = query ? `?${query}` : ""
+  await page.goto(`case/${caseId}${suffix}`)
+  await page.waitForSelector(".results-list-element li, .modal.show", { timeout: 20_000 })
   // `.search-feedback` matches *two* elements (a "Bootstrapping Queries" div
   // and a separate "Updating Queries: X / Y" div, both toggled with `d-none`
   // by queries_list_controller.js) -- while
@@ -57,11 +89,11 @@ export async function gotoCase(page: Page, query: string = '', caseId: number = 
   // *first* matched element, so it resolved as soon as the (fast)
   // bootstrapping div hid even while the searching div was still up --
   // asserting the visible-locator count reaches 0 covers both. A live-Solr
-  // case (e.g. case 6, still used deliberately by core_smoke.spec.ts's
+  // case (e.g. "10s of Queries", still used deliberately by core_smoke.spec.ts's
   // explain-modal test) needs real headroom for 20 queries against a real
   // external host; the default static fixture settles almost immediately,
   // but the wait is harmless there too.
-  await waitForSearchSettled(page);
+  await waitForSearchSettled(page)
 }
 
 /**
@@ -71,23 +103,25 @@ export async function gotoCase(page: Page, query: string = '', caseId: number = 
  */
 export async function waitForSearchSettled(page: Page, timeout = 40_000): Promise<void> {
   await expect(
-    page.locator('.search-feedback:visible'),
-    'precondition: query searches should finish (.search-feedback hidden) before the test continues'
-  ).toHaveCount(0, { timeout });
+    page.locator(".search-feedback:visible"),
+    "precondition: query searches should finish (.search-feedback hidden) before the test continues"
+  ).toHaveCount(0, { timeout })
 }
 
 /** Expand the first query row unless results are already visible. */
 export async function expandFirstQuery(page: Page): Promise<void> {
-  if (await page.locator('search-result').count() > 0) return;
-  const toggle = page.locator('.results-list-element li .toggleSign[data-action="click->query-row#toggle"]').first();
-  await toggle.click();
-  await page.waitForSelector('search-result', { timeout: 15_000 });
+  if ((await page.locator("search-result").count()) > 0) return
+  const toggle = page
+    .locator('.results-list-element li .toggleSign[data-action="click->query-row#toggle"]')
+    .first()
+  await toggle.click()
+  await page.waitForSelector("search-result", { timeout: 15_000 })
 }
 
 /**
  * Mask content that legitimately varies run to run so screenshots stay
  * stable. Beyond async flash copy, this includes anything derived from a
- * live search against a real external engine (case 6's try, for one, points
+ * live search against a real external engine ("10s of Queries"' try, for one, points
  * at `quepid-solr.dev.o19s.com` directly) -- score badges, per-query result
  * counts, and the unrated-count bubble all reflect that live search's
  * current result set, which is not deterministic between runs (network
@@ -98,9 +132,11 @@ export async function expandFirstQuery(page: Page): Promise<void> {
  */
 export function dynamicRegions(page: Page) {
   return [
-    page.locator('#flash-messages'),
-    page.locator('.case-score, .results-score, .total-results, .notification-bubble, .scorable-score')
-  ];
+    page.locator("#flash-messages"),
+    page.locator(
+      ".case-score, .results-score, .total-results, .notification-bubble, .scorable-score"
+    )
+  ]
 }
 
 /**
@@ -113,7 +149,10 @@ export function dynamicRegions(page: Page) {
  * to each dropdown's `<li>`, including its menu contents) is stable instead.
  */
 export function headerDropdownMenu(page: Page, toggleLabel: string) {
-  return page.locator('#header li.dropdown').filter({ hasText: toggleLabel }).locator('.dropdown-menu');
+  return page
+    .locator("#header li.dropdown")
+    .filter({ hasText: toggleLabel })
+    .locator(".dropdown-menu")
 }
 
 export function expandedCaseScreenshotOpts(page: Page) {
@@ -122,34 +161,37 @@ export function expandedCaseScreenshotOpts(page: Page) {
   // bare `{ mask: dynamicRegions(page) }` alone keeps 0.01 and is often too strict.
   return {
     mask: dynamicRegions(page),
-    maxDiffPixelRatio: 0.025,
-  };
+    maxDiffPixelRatio: 0.025
+  }
 }
 
-export async function apiHeaders(page: Page, extraHeaders: Record<string, string> = {}): Promise<Record<string, string>> {
-  const csrf = await page.evaluate(() =>
-    document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') ?? ''
-  );
-  return { Accept: 'application/json', 'X-CSRF-Token': csrf, ...extraHeaders };
+export async function apiHeaders(
+  page: Page,
+  extraHeaders: Record<string, string> = {}
+): Promise<Record<string, string>> {
+  const csrf = await page.evaluate(
+    () => document.querySelector('meta[name="csrf-token"]')?.getAttribute("content") ?? ""
+  )
+  return { Accept: "application/json", "X-CSRF-Token": csrf, ...extraHeaders }
 }
 
 /** Create a case on the caller's authenticated, CSRF-bearing document. */
 export async function createCaseViaApi(page: Page, caseName: string): Promise<number> {
-  const response = await page.request.post('api/cases', {
+  const response = await page.request.post("api/cases", {
     data: { case_name: caseName },
-    headers: await apiHeaders(page, { 'Content-Type': 'application/json' })
-  });
-  expect(response.ok()).toBeTruthy();
-  const caseId = Number((await response.json()).case_id);
-  expect(caseId).toBeGreaterThan(0);
-  return caseId;
+    headers: await apiHeaders(page, { "Content-Type": "application/json" })
+  })
+  expect(response.ok()).toBeTruthy()
+  const caseId = Number((await response.json()).case_id)
+  expect(caseId).toBeGreaterThan(0)
+  return caseId
 }
 
 /** Navigate before reading CSRF; no case-workbench readiness is required. */
 export async function createDisposableCase(page: Page, label: string): Promise<number> {
-  await page.goto('cases');
-  await page.waitForSelector('body', { timeout: 15_000 });
-  return createCaseViaApi(page, `Playwright ${label} Scratch ${Date.now()}`);
+  await page.goto("cases")
+  await page.waitForSelector("body", { timeout: 15_000 })
+  return createCaseViaApi(page, `Playwright ${label} Scratch ${Date.now()}`)
 }
 
 /**
@@ -157,19 +199,25 @@ export async function createDisposableCase(page: Page, label: string): Promise<n
  * The caller deletes the returned case in an afterAll.
  */
 export async function cloneRichCase(page: Page, label: string): Promise<number> {
-  await page.goto(`case/${CASE_ID}`);
-  const headers = await apiHeaders(page, { 'Content-Type': 'application/json' });
-  const source = await page.request.get(`api/cases/${CASE_ID}`, { headers });
-  expect(source.ok()).toBeTruthy();
-  const response = await page.request.post('api/clone/cases', {
+  await page.goto(`case/${CASE_ID}`)
+  const headers = await apiHeaders(page, { "Content-Type": "application/json" })
+  const source = await page.request.get(`api/cases/${CASE_ID}`, { headers })
+  expect(source.ok()).toBeTruthy()
+  const response = await page.request.post("api/clone/cases", {
     headers,
-    data: { case_id: CASE_ID, case_name: `Playwright ${label} Scratch ${Date.now()}`, clone_queries: true,
-      clone_ratings: true, preserve_history: false, try_number: Number((await source.json()).last_try_number) }
-  });
-  expect(response.ok()).toBeTruthy();
-  const caseId = Number((await response.json()).case_id);
-  expect(caseId).toBeGreaterThan(0);
-  return caseId;
+    data: {
+      case_id: CASE_ID,
+      case_name: `Playwright ${label} Scratch ${Date.now()}`,
+      clone_queries: true,
+      clone_ratings: true,
+      preserve_history: false,
+      try_number: Number((await source.json()).last_try_number)
+    }
+  })
+  expect(response.ok()).toBeTruthy()
+  const caseId = Number((await response.json()).case_id)
+  expect(caseId).toBeGreaterThan(0)
+  return caseId
 }
 
 /**
@@ -178,11 +226,13 @@ export async function cloneRichCase(page: Page, label: string): Promise<number> 
  * (only the leading "None" row) rather than depend on how many books exist.
  */
 export async function stubEmptyBookCatalog(page: Page, caseId: number) {
-  await page.route(`**/cases/${caseId}/modal_catalogs/books`, route => route.fulfill({
-    status: 200,
-    contentType: 'text/html',
-    body: '<ul data-book-catalog><li data-judgements-core-target=item data-judgements-core-book-id-param="" data-action="click->judgements-core#selectBook"><em>None (disconnect from any book)</em></li></ul>',
-  }));
+  await page.route(`**/cases/${caseId}/modal_catalogs/books`, (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: "text/html",
+      body: '<ul data-book-catalog><li data-judgements-core-target=item data-judgements-core-book-id-param="" data-action="click->judgements-core#selectBook"><em>None (disconnect from any book)</em></li></ul>'
+    })
+  )
 }
 
 /**
@@ -192,25 +242,32 @@ export async function stubEmptyBookCatalog(page: Page, caseId: number) {
  * CSRF-producing navigation.
  */
 export async function createTeamViaApi(page: Page, name: string): Promise<number> {
-  const response = await page.request.post('api/teams', {
+  const response = await page.request.post("api/teams", {
     headers: await apiHeaders(page),
-    data: { team: { name } },
-  });
-  expect(response.ok(), `Team "${name}" creation failed: ${response.status()}`).toBeTruthy();
-  const teamId = Number((await response.json()).id);
-  expect(teamId).toBeGreaterThan(0);
-  return teamId;
+    data: { team: { name } }
+  })
+  expect(response.ok(), `Team "${name}" creation failed: ${response.status()}`).toBeTruthy()
+  const teamId = Number((await response.json()).id)
+  expect(teamId).toBeGreaterThan(0)
+  return teamId
 }
 
 export async function deleteTeamViaApi(page: Page, teamId: number): Promise<void> {
-  const response = await page.request.delete(`api/teams/${teamId}`, { headers: await apiHeaders(page) });
-  expect(response.ok(), `Team ${teamId} cleanup failed: ${response.status()}`).toBeTruthy();
+  const response = await page.request.delete(`api/teams/${teamId}`, {
+    headers: await apiHeaders(page)
+  })
+  expect(response.ok(), `Team ${teamId} cleanup failed: ${response.status()}`).toBeTruthy()
 }
 
 /** The caller supplies an authenticated page with a CSRF-producing navigation. */
 export async function deleteCaseViaApi(page: Page, caseId: number): Promise<void> {
-  const response = await page.request.delete(`api/cases/${caseId}`, { headers: await apiHeaders(page) });
-  expect(response.ok(), `Case ${caseId} cleanup failed: ${response.status()} ${response.url()}`).toBeTruthy();
+  const response = await page.request.delete(`api/cases/${caseId}`, {
+    headers: await apiHeaders(page)
+  })
+  expect(
+    response.ok(),
+    `Case ${caseId} cleanup failed: ${response.status()} ${response.url()}`
+  ).toBeTruthy()
 }
 
 /**
@@ -220,14 +277,14 @@ export async function deleteCaseViaApi(page: Page, caseId: number): Promise<void
  * Wizard specs call this first so they always start from the first-time Welcome step.
  */
 export async function resetCompletedCaseWizard(page: Page) {
-  const headers = { ...(await apiHeaders(page)), 'Content-Type': 'application/json' };
-  const me = await page.request.get('api/users/current', { headers });
-  expect(me.ok()).toBeTruthy();
-  const { id } = await me.json();
+  const headers = { ...(await apiHeaders(page)), "Content-Type": "application/json" }
+  const me = await page.request.get("api/users/current", { headers })
+  expect(me.ok()).toBeTruthy()
+  const { id } = await me.json()
 
   const response = await page.request.put(`api/users/${id}`, {
     data: { user: { completed_case_wizard: false } },
     headers
-  });
-  expect(response.ok()).toBeTruthy();
+  })
+  expect(response.ok()).toBeTruthy()
 }

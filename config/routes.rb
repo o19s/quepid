@@ -109,6 +109,31 @@ Rails.application.routes.draw do
 
   resources :ai_judges
 
+  resources :embedders do
+    member do
+      get 'clone'
+    end
+    # A check runs the form's current values in memory: a collection route serves the
+    # unsaved form, a member route one that is saved (and can fall back on its saved key).
+    collection do
+      post 'connection_check', to: 'embedders/connection_checks#create', as: :connection_check
+    end
+    resource :connection_check, only: :create, module: :embedders
+  end
+
+  get 'relationship_items/:record_type/:id/:kind', to: 'relationship_items#show', as: :relationship_items
+
+  resources :connections do
+    # A check runs the form's current values in memory: a collection route serves the unsaved
+    # form, a member route one that is saved (and can fall back on its saved secret).
+    collection do
+      post 'check', to: 'connections/checks#create', as: :check
+    end
+    resource :check, only: :create, module: :connections
+    # Whether the saved connection answers right now, for the list's status column.
+    resource :status, only: :show, module: :connections
+  end
+
   resources :teams, only: [] do
     resources :ai_judges, controller: :ai_judges, except: [ :index ] do
       get :clone, on: :member
@@ -148,6 +173,7 @@ Rails.application.routes.draw do
       patch 'assign_anonymous'
       patch 'run_judge_judy/:ai_judge_id', action: :run_judge_judy, as: :run_judge_judy
       patch 'cancel_judge_judy/:ai_judge_id', action: :cancel_judge_judy, as: :cancel_judge_judy
+      delete 'remove_ai_judge/:ai_judge_id', action: :remove_ai_judge, as: :remove_ai_judge
       get :judge_overview
       get :judge_activity
       delete 'delete_ratings_by_assignee', action: :delete_ratings_by_assignee, as: :delete_ratings_by_assignee
@@ -167,9 +193,8 @@ Rails.application.routes.draw do
     resources :export, only: [ :update ], param: :book_id
   end
 
-  resources :teams, only: [ :index, :new, :create, :show ] do
+  resources :teams, only: [ :index, :new, :create, :show, :edit, :update, :destroy ] do
     member do
-      post :rename
       get 'suggest_members' => 'teams#suggest_members', as: :suggest_members
       post 'members' => 'teams#add_member', as: :members
       delete 'members/:member_id' => 'teams#remove_member', as: :member
@@ -187,6 +212,7 @@ Rails.application.routes.draw do
       post 'books/unshare' => 'teams#unshare_book', as: :unshare_book
       post 'search_endpoints/share' => 'teams#share_search_endpoint', as: :share_search_endpoint
       post 'search_endpoints/unshare' => 'teams#unshare_search_endpoint', as: :unshare_search_endpoint
+      post 'embedders/unshare' => 'teams#unshare_embedder', as: :unshare_embedder
     end
   end
 
@@ -219,6 +245,7 @@ Rails.application.routes.draw do
     end
 
     resources :announcements, except: [ :show ]
+    resources :proxy_allowlist_entries, except: [ :show ]
     resources :websocket_tester, only: [ :index ] do
       post 'test_background_job', on: :collection
     end
@@ -268,6 +295,8 @@ Rails.application.routes.draw do
 
         # Case Scorers
         resources :scorers, only: [ :index, :update ], controller: :case_scorers
+        post 'embedders/vectorize' => 'case_embedders#vectorize', as: :embedders_vectorize
+        resources :embedders, only: [ :index, :update ], controller: :case_embedders
 
         # Case Queries
         resources :queries, except: [ :new, :edit, :show ] do
@@ -322,6 +351,7 @@ Rails.application.routes.draw do
       end
 
       resources :search_endpoints, except: [ :new, :edit ]
+      resources :embedders, except: [ :new, :edit ]
       resources :mapper_based_search_engines, only: [ :index ]
       resources :scorers, except: [ :new, :edit ]
 
@@ -333,6 +363,7 @@ Rails.application.routes.draw do
         resources :cases,   only: [ :index, :create, :destroy ], controller: :team_cases
         resources :books,   only: [ :index ], controller: :team_books
         resources :search_endpoints, only: [ :index ]
+        resources :embedders, only: [ :index ]
       end
 
       # Imports

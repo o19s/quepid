@@ -1,0 +1,44 @@
+# == Schema Information
+#
+# Table name: embedders
+#
+#  id             :bigint           not null, primary key
+#  archived       :boolean          default(FALSE), not null
+#  dimensions     :integer
+#  input_template :text(65535)
+#  instruction    :text(65535)
+#  model          :string(255)      not null
+#  name           :string(255)      not null
+#  options        :json
+#  provider       :string(50)       not null
+#  truncation     :string(20)       default("none"), not null
+#  created_at     :datetime         not null
+#  updated_at     :datetime         not null
+#  connection_id  :bigint
+#  owner_id       :integer
+#
+# Indexes
+#
+#  index_embedders_on_connection_id    (connection_id)
+#  index_embedders_on_owner_id_and_id  (owner_id,id)
+#
+
+# Owned by doug and shared with `shared`, so random (a member) sees it too.
+openai_small:
+  name:        OpenAI small
+  provider:    openai
+  connection:  openai
+  model:       text-embedding-3-small
+  dimensions:  512
+  truncation:  native
+  owner:       doug
+  teams:       shared
+
+# Owned by joey, shared with nobody: invisible to doug and random.
+private_ollama:
+  name:        Private Ollama
+  provider:    ollama
+  connection:  private_ollama
+  model:       qwen3-embedding:0.6b
+  instruction: Given a web search query, retrieve relevant passages
+  owner:       joey

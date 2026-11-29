@@ -1,6 +1,6 @@
 # Core UI Implementation Reference
 
-> **Role:** Deep internals for the `/case/...` workspace — quirks, edge cases, and field maps removed from [`QUEPID_COREUI_FEATURES.md`](./todo/QUEPID_COREUI_FEATURES.md) during condensation. **Behavior/UX** stays in COREUI §1–22. **Frontend cleanup** is tracked in [`after-angular-removal.md`](./todo/after-angular-removal.md).
+> **Role:** Deep internals for the `/case/...` workspace — quirks, edge cases, and field maps removed from [`QUEPID_COREUI_FEATURES.md`](./todo/QUEPID_COREUI_FEATURES.md) during condensation. **Behavior/UX** stays in COREUI §1–22. **Frontend cleanup** is tracked in [`backlog.md`](./todo/backlog.md).
 
 Source of truth is always the code; update this doc when you change the listed files.
 
@@ -202,6 +202,18 @@ Status rendering goes through the controller-owned `showStatusMessage` behavior 
 
 ## 6. Per-surface contracts
 
+### Share case
+
+The case workspace and the Rails pages ship different share-case UIs on purpose.
+Keep them separate unless a product decision unifies them.
+
+| | Case workspace toolbar | Cases index, teams |
+| --- | --- | --- |
+| Controller | `share_case_core_controller.js` | `share_case_controller.js` |
+| Markup | `shared/_share_case_core_modal.html.erb` | `shared/_share_entity_modal.html.erb`, forms from `share_modals/show.html.erb` |
+| Interaction | `list-group`, conditional sections, one footer action | `<select>`, always-visible "Already shared with", two disabled footer buttons |
+| Transport | API, stays on the page | form POST, redirect |
+
 ### Refresh-ratings orchestration
 
 `frog_report_controller.js#refresh` (line 143) and
@@ -297,6 +309,6 @@ through `ratingsStore`, while `adapter.rate`/`rateAll` call the doc's
 | Doc | Purpose |
 |-----|---------|
 | [QUEPID_COREUI_FEATURES.md](./todo/QUEPID_COREUI_FEATURES.md) | Case UI behavior (§1–22) — search flow, scoring, wizard, state, API |
-| [after-angular-removal.md](./todo/after-angular-removal.md) | Frontend cleanup after Angular removal |
+| [backlog.md](./todo/backlog.md) | Outstanding work, including frontend cleanup |
 | [DEVELOPER_GUIDE](../DEVELOPER_GUIDE.md#stimulus-http-conventions) | Stimulus fetch / URL conventions |
 | OpenAPI at `/api/docs` | Full REST surface (broader than §5 Rails snippets) |

@@ -8,7 +8,14 @@
     &nbsp;&nbsp;
     <small class="text-muted">Search Endpoints: <strong><%= @search_endpoints_count %></strong></small>
     &nbsp;&nbsp;
+    <small class="text-muted">Embedders: <strong><%= @embedders.size %></strong></small>
+    &nbsp;&nbsp;
     <small class="text-muted">Scorers: <strong><%= @scorers_count %></strong></small>
+  </div>
+  <div class="btn-toolbar mb-2 mb-md-0">
+    <%= link_to edit_team_path(@team), class: "btn btn-sm btn-outline-primary" do %>
+      <i class="bi bi-gear-wide-connected" aria-hidden="true"></i> Settings
+    <% end %>
   </div>
 <% end %>
 
@@ -49,21 +56,6 @@
         <%= link_to new_ai_judge_path(team_id: @team.id), class: 'btn btn-primary btn-sm w-100' do %>
           <i class="bi bi-robot"></i> Create AI Judge
         <% end %>
-      </div>
-    </div>
-
-    <div class="card mt-3">
-      <div class="card-body">
-        <h5 class="card-title">Rename Team</h5>
-        <%= form_with model: @team, url: rename_team_path(@team), method: :post, local: true do |f| %>
-          <div class="mb-2">
-            <%= f.text_field :name, class: 'form-control form-control-sm', placeholder: 'New team name' %>
-          </div>
-          <div>
-            <%= f.submit 'Rename', class: 'btn btn-primary btn-sm' %>
-          </div>
-        <% end %>
-        <p class="text-muted mt-2 small">Change the display name for this team.</p>
       </div>
     </div>
   </div>
@@ -107,7 +99,7 @@
                               title: "Remove member",
                               aria: { label: "Remove member" },
                               form: { class: "d-inline", data: { turbo_confirm: "Remove #{member.fullname} from this team?" } } do %>
-                  <i class="bi bi-x-circle" aria-hidden="true"></i>
+                  <i class="bi bi-person-x" aria-hidden="true"></i>
                   <span class="visually-hidden">Remove member</span>
                 <% end %>
 
@@ -120,7 +112,7 @@
   </div>
 </div>
 
-<%# The four lists share one frame: a filter or pager reloads them together, so
+<%# The lists share one frame: a filter or pager reloads them together, so
     every section's hidden filters and pager links stay in step with the URL. %>
 <%= turbo_frame_tag 'team_lists', target: '_top', class: 'row', data: { turbo_action: 'advance' } do %>
   <div class="col-12 mb-3">
@@ -137,6 +129,10 @@
     <%= render 'teams/search_endpoints', filters: team_filters, pagy_search_endpoints: @pagy_search_endpoints,
                                          search_endpoint_cases_counts: @search_endpoint_cases_counts,
                                          search_endpoints: @search_endpoints, team: @team %>
+  </div>
+
+  <div class="col-12 mb-3">
+    <%= render 'teams/embedders', embedder_case_counts: @embedder_case_counts, embedders: @embedders, team: @team %>
   </div>
 
   <div class="col-12 mb-3">

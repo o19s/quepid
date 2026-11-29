@@ -5,6 +5,8 @@
 # This file checks for various customization options passed in as environment
 # variables.
 
+require 'ipaddr'
+
 bool = ActiveRecord::Type::Boolean.new
 
 # == Quepid Version
@@ -138,6 +140,15 @@ Rails.application.config.require_proxy_with_basic_auth_credentials = bool.deseri
 
 # Require proxying independently of desktop mode; existing endpoints are only warned about.
 Rails.application.config.require_proxy_for_all_search_endpoints = bool.deserialize(ENV.fetch('REQUIRE_PROXY_FOR_ALL_SEARCH_ENDPOINTS', false))
+
+# == Proxy Allowlist Admin Managed
+# The proxy refuses loopback, link-local and private addresses to prevent SSRF, unless
+# PROXY_ALLOWLIST_ADMIN_MANAGED is on, in which case Quepid administrators can add proxy
+# allowlist entries (networks and hostnames) from the admin area, without a restart. Admin
+# entries can never reach loopback (including 0.0.0.0) or link-local addresses, and networks
+# broader than /16 (IPv4) or /48 (IPv6) are refused.
+#
+Rails.application.config.proxy_allowlist_admin_managed = bool.deserialize(ENV.fetch('PROXY_ALLOWLIST_ADMIN_MANAGED', false))
 
 # NOTE: ActiveRecord encryption keys are configured in config/application.rb so
 # they take effect before the active_record.encryption Railtie initializer runs.

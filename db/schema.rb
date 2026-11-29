@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_10_05_192545) do
+ActiveRecord::Schema[8.1].define(version: 2026_11_14_120100) do
   create_table "active_storage_attachments", charset: "utf8mb4", collation: "utf8mb4_bin", force: :cascade do |t|
     t.bigint "blob_id", null: false
     t.datetime "created_at", null: false
@@ -251,6 +251,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_10_05_192545) do
     t.integer "book_id"
     t.string "case_name", limit: 191
     t.datetime "created_at", precision: nil, null: false
+    t.bigint "embedder_id"
     t.integer "last_try_number"
     t.boolean "nightly"
     t.json "options"
@@ -259,8 +260,28 @@ ActiveRecord::Schema[8.1].define(version: 2026_10_05_192545) do
     t.integer "scorer_id"
     t.datetime "updated_at", precision: nil, null: false
     t.index ["book_id"], name: "index_cases_book_id"
+    t.index ["embedder_id"], name: "index_cases_on_embedder_id"
     t.index ["owner_id", "archived"], name: "idx_owner_archived"
     t.index ["owner_id"], name: "index_cases_on_owner_id"
+  end
+
+  create_table "connections", charset: "utf8mb4", collation: "utf8mb4_bin", force: :cascade do |t|
+    t.string "name", null: false
+    t.string "provider", limit: 50, null: false
+    t.string "base_url", limit: 500
+    t.string "auth_scheme", limit: 20, default: "bearer", null: false
+    t.string "auth_header", limit: 100
+    t.string "secret", limit: 4000
+    t.json "extra_headers"
+    t.integer "timeout", default: 30, null: false
+    t.integer "requests_per_minute", default: 0, null: false
+    t.json "options"
+    t.boolean "archived", default: false, null: false
+    t.integer "owner_id", null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.boolean "instance_wide", default: false, null: false
+    t.index ["owner_id", "id"], name: "index_connections_on_owner_id_and_id"
   end
 
   create_table "curator_variables", id: :integer, charset: "latin1", force: :cascade do |t|
@@ -270,6 +291,24 @@ ActiveRecord::Schema[8.1].define(version: 2026_10_05_192545) do
     t.datetime "updated_at", precision: nil, null: false
     t.float "value"
     t.index ["try_id"], name: "try_id"
+  end
+
+  create_table "embedders", charset: "utf8mb4", collation: "utf8mb4_bin", force: :cascade do |t|
+    t.boolean "archived", default: false, null: false
+    t.datetime "created_at", null: false
+    t.integer "dimensions"
+    t.text "input_template"
+    t.text "instruction"
+    t.string "model", null: false
+    t.string "name", null: false
+    t.json "options"
+    t.integer "owner_id"
+    t.string "provider", limit: 50, null: false
+    t.string "truncation", limit: 20, default: "none", null: false
+    t.datetime "updated_at", null: false
+    t.bigint "connection_id"
+    t.index ["connection_id"], name: "index_embedders_on_connection_id"
+    t.index ["owner_id", "id"], name: "index_embedders_on_owner_id_and_id"
   end
 
   create_table "judgements", charset: "utf8mb3", collation: "utf8mb3_unicode_ci", force: :cascade do |t|
@@ -282,6 +321,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_10_05_192545) do
     t.datetime "updated_at", null: false
     t.integer "user_id"
     t.bigint "escalated_from_judgement_id"
+    t.float "confidence"
     t.index ["escalated_from_judgement_id"], name: "index_judgements_on_escalated_from_judgement_id", unique: true
     t.index ["query_doc_pair_id"], name: "index_judgements_on_query_doc_pair_id"
     t.index ["user_id", "query_doc_pair_id"], name: "index_judgements_on_user_id_and_query_doc_pair_id", unique: true
@@ -301,6 +341,19 @@ ActiveRecord::Schema[8.1].define(version: 2026_10_05_192545) do
     t.integer "user_id", null: false
     t.index ["created_at"], name: "index_mapper_wizard_states_on_created_at"
     t.index ["user_id"], name: "index_mapper_wizard_states_on_user_id"
+  end
+
+  create_table "proxy_allowlist_entries", charset: "utf8mb4", collation: "utf8mb4_bin", force: :cascade do |t|
+    t.string "kind", null: false
+    t.string "value", null: false
+    t.string "note"
+    t.integer "created_by_id"
+    t.integer "updated_by_id"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["created_by_id"], name: "index_proxy_allowlist_entries_on_created_by_id"
+    t.index ["kind", "value"], name: "index_proxy_allowlist_entries_on_kind_and_value", unique: true
+    t.index ["updated_by_id"], name: "index_proxy_allowlist_entries_on_updated_by_id"
   end
 
   create_table "queries", id: :integer, charset: "utf8mb3", force: :cascade do |t|
@@ -339,6 +392,20 @@ ActiveRecord::Schema[8.1].define(version: 2026_10_05_192545) do
     t.datetime "updated_at", null: false
     t.index ["revision"], name: "index_rails_pulse_deployments_on_revision"
     t.index ["started_at"], name: "index_rails_pulse_deployments_on_started_at"
+  end
+
+  create_table "rails_pulse_events", charset: "utf8mb4", collation: "utf8mb4_bin", force: :cascade do |t|
+    t.string "kind", null: false, comment: "What noticed it, e.g. writer_heartbeat"
+    t.string "subject", comment: "Who it is about: host:pid, rule name, job name, exception class"
+    t.string "outcome", null: false, comment: "sampled, triggered, clean, insufficient_data, ran"
+    t.decimal "value", precision: 15, scale: 6, comment: "The number behind it: requests dropped since the last sample, or the triggered metric value"
+    t.datetime "occurred_at", null: false
+    t.text "message"
+    t.text "metadata", comment: "JSON with the kind-specific detail"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["kind", "occurred_at"], name: "index_rp_events_on_kind_and_occurred_at"
+    t.index ["kind", "subject", "occurred_at"], name: "index_rp_events_on_kind_subject_and_occurred_at"
   end
 
   create_table "rails_pulse_exception_groups", charset: "utf8mb4", collation: "utf8mb4_bin", force: :cascade do |t|
@@ -754,6 +821,13 @@ ActiveRecord::Schema[8.1].define(version: 2026_10_05_192545) do
     t.index ["team_id"], name: "index_teams_cases_on_team_id"
   end
 
+  create_table "teams_embedders", id: false, charset: "utf8mb4", collation: "utf8mb4_bin", force: :cascade do |t|
+    t.bigint "embedder_id", null: false
+    t.bigint "team_id", null: false
+    t.index ["embedder_id", "team_id"], name: "index_teams_embedders_on_embedder_id_and_team_id", unique: true
+    t.index ["team_id"], name: "index_teams_embedders_on_team_id"
+  end
+
   create_table "teams_members", primary_key: ["member_id", "team_id"], charset: "latin1", force: :cascade do |t|
     t.integer "member_id", null: false
     t.integer "team_id", null: false
@@ -825,6 +899,8 @@ ActiveRecord::Schema[8.1].define(version: 2026_10_05_192545) do
     t.string "type"
     t.datetime "updated_at", precision: nil, null: false
     t.integer "escalates_to_id"
+    t.bigint "connection_id"
+    t.index ["connection_id"], name: "index_users_on_connection_id"
     t.index ["default_scorer_id"], name: "index_users_on_default_scorer_id"
     t.index ["email"], name: "ix_user_username", unique: true
     t.index ["escalates_to_id"], name: "index_users_on_escalates_to_id"

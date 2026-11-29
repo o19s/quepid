@@ -11,7 +11,7 @@ class TeamsController < ApplicationController
 
   helper_method :team_filters
 
-  before_action :set_team, only: [ :show, :add_member, :remove_member, :rename, :remove_case, :archive_case, :unarchive_case, :archive_search_endpoint, :unarchive_search_endpoint, :suggest_members ]
+  before_action :set_team, only: [ :show, :edit, :update, :destroy, :add_member, :remove_member, :remove_case, :archive_case, :unarchive_case, :archive_search_endpoint, :unarchive_search_endpoint, :suggest_members ]
 
   # Remove a case from the team
   def remove_case
@@ -62,6 +62,13 @@ class TeamsController < ApplicationController
     team = current_user.teams.find(params.expect(:team_id))
     record = SearchEndpoint.find(params.expect(:search_endpoint_id))
     unshare_with_team(record, record.fullname, team)
+  end
+
+  # Unsharing leaves the embedder with its owner, and cases that already use it keep using it.
+  def unshare_embedder
+    team = current_user.teams.find(params.expect(:team_id))
+    record = Embedder.find(params.expect(:embedder_id))
+    unshare_with_team(record, record.name, team)
   end
 
   # Archive a search endpoint
@@ -190,6 +197,8 @@ class TeamsController < ApplicationController
     @team = Team.new
   end
 
+  def edit; end
+
   def create
     @team = Team.new(team_params)
     if @team.save
@@ -239,15 +248,22 @@ class TeamsController < ApplicationController
     end
   end
 
-  # Rename the team (server-side form).
-  def rename
+  def update
     if @team.update(team_params)
       flash[:notice] = 'Team renamed.'
+      redirect_to team_path(@team), status: :see_other
     else
-      flash[:alert] = @team.errors.full_messages.to_sentence
+      flash.now[:alert] = @team.errors.full_messages.to_sentence
+      render :edit, status: :unprocessable_content
     end
+  end
 
-    redirect_to team_path(@team), status: :see_other
+  def destroy
+    name = @team.name
+    @team.destroy
+    Analytics::Tracker.track_team_deleted_event current_user, @team
+
+    redirect_to teams_path, notice: "Team #{name} deleted.", status: :see_other
   end
 
   def remove_member
@@ -408,6 +424,9 @@ class TeamsController < ApplicationController
     @book_cases_counts = Book.cases_count_by_book_id(book_ids)
     @scorer_cases_counts = Scorer.cases_count_by_scorer_id(@scorers.map(&:id))
     @search_endpoint_cases_counts = SearchEndpoint.cases_count_by_search_endpoint_id(@search_endpoints.map(&:id))
+    # Embedders are neither filtered nor paged: a team shares only a few.
+    @embedders = @team.embedders.includes(:owner).order(:name)
+    @embedder_case_counts = Embedder.cases_count_by_embedder_id(@embedders.map(&:id))
   end
 
   # The team page's list filters, as params. Each section's filter form carries

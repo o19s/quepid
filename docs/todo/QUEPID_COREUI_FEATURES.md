@@ -1,6 +1,6 @@
 # Quepid Core UI: Query Evaluation Page
 
-> **Role:** Deep dive on `/case/...` only (~50% of rewrite difficulty). App-wide inventory: [`QUEPID_FEATURES.md`](./QUEPID_FEATURES.md). Schema / HTML routes / business rules: [`complete_application_specification.md`](../complete_application_specification.md). Frontend cleanup: [`after-angular-removal.md`](./after-angular-removal.md).
+> **Role:** Deep dive on `/case/...` only (~50% of rewrite difficulty). App-wide inventory: [`QUEPID_FEATURES.md`](./QUEPID_FEATURES.md). Schema / HTML routes / business rules: [`complete_application_specification.md`](../complete_application_specification.md). Frontend cleanup: [`backlog.md`](./backlog.md).
 >
 > The query evaluation page is the heart of Quepid and is where search engineers spend most of their time. This document enumerates its functionality, interaction model, and technical complexity.
 >
@@ -32,7 +32,7 @@
 20. [Error Handling](#20-error-handling)
 21. [Book Sync Integration](#21-book-sync-integration)
 22. [Doc ID Validation & Edge Cases](#22-doc-id-validation--edge-cases)
-23. [Implementation reference (Angular & file inventory)](#23-implementation-reference-angular--file-inventory)
+23. [Implementation reference (file inventory)](#23-implementation-reference-file-inventory)
 
 ---
 
@@ -1095,7 +1095,7 @@ queryCommands.searchAll() → execute all queries against search engine
 flash "All queries finished successfully!" or "Some queries failed to resolve!"
 ```
 
-If there is no case (`caseNo === 0`) the page shows "You don't have any Cases created in Quepid..." and dispatches `core-bootstrap:failed`. Other failures show flash errors for blocked requests, an unreachable case, or a missing try number.
+The layout attaches `core-bootstrap` only when a case exists; a user with no cases is redirected to `/cases` by `CoreController` before the page renders. Bootstrap failures show flash errors for blocked requests, an unreachable case, or a missing try number, and dispatch `core-bootstrap:failed`.
 
 ### Document Cache (`doc_cache.js`)
 - Caches document details fetched from search engines (for snapshot viewing and rated doc display)
@@ -1428,7 +1428,7 @@ There is no `awaitRatedDocs()`. Rated documents are loaded by `refreshRatedDocs(
 
 File-level inventories and internals change quickly, so they are not duplicated in this behavior-focused doc.
 
-**Canonical source for remaining work:** [`after-angular-removal.md`](./after-angular-removal.md)
+**Canonical source for remaining work:** [`backlog.md`](./backlog.md)
 
 **Read source for deep internals:** [`core_stimulus.js`](../../app/javascript/core_stimulus.js) (registered controllers), `core_bootstrap_controller.js`, `live_query_runtime_owner.js`, `query_service.js`, `query_scoring.js`, `scorer_runtime.js`, `diff_results.js`, `core_controller.rb`, `tour.js`.
 

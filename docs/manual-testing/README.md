@@ -20,10 +20,6 @@ Each part below is a self-contained document covering one feature area. Work thr
 
 Use the checkboxes (`- [ ]`) to track your pass through each test case; check them off as you confirm expected behavior.
 
-[angular-parity-checklist.md](angular-parity-checklist.md) has one row per AngularJS template at the historical baseline, plus the directives that have no template. Use it to confirm each was ported, or deliberately removed, before the Angular code is deleted. `bin/angular_parity_checklist` generated it; edit rows in place.
-
-[Regression prevention execution plan](regression-prevention-plan.md) lists the feature areas to close parity on, convert to real-Stimulus tests and browser-check before the landing gate.
-
 For timestamp comparisons and their limitations, see
 [DEVELOPER_GUIDE.md — Manual testing tracker](../../DEVELOPER_GUIDE.md#manual-testing-tracker).
 Keep `last_run` as the actual test time.
@@ -47,15 +43,16 @@ Keep `last_run` as the actual test time.
 | 13 | [Analytics](13-analytics.md) | Tries visualization, case public/private sharing, duplicate-score diagnostics |
 | 14 | [Admin Area](14-admin-area.md) | User management (incl. admin create), announcements, websocket tester, job/SQL admin tools |
 | 15 | [Global Navigation & Notebooks](15-global-navigation-and-notebooks.md) | Sidebar, navbar quick-access dropdowns, avatar menu, API Docs, cookies page, the JupyterLite Notebooks integration |
-| 16 | [Cross-Cutting: BS5, Responsive & Accessibility](16-cross-cutting-bs5-responsive-and-accessibility.md) | Bootstrap 3→5 migration regression checks, narrow-viewport reflow, modal accessibility |
+| 16 | [Cross-Cutting: BS5, Responsive & Accessibility](16-cross-cutting-bs5-responsive-and-accessibility.md) | Bootstrap 5 paint-regression checks, narrow-viewport reflow, modal accessibility |
 | 17 | [Documentation coverage audit](17-documentation-coverage.md) | Ordered coverage review of the published User Manual and GitHub wiki, plus manual checks for the integration seams that were previously missing |
 | 18 | [API Workflows](18-api-workflows.md) | Direct API clients: resource filters, metadata, tries, queries/ratings, book pairs/judgements, team deletion, background work and scorer replacement |
+| 19 | [Embedders](19-embedders.md) | Connecting text-embedding APIs (OpenAI, Voyage, Ollama, OpenAI-compatible), testing them, sharing with teams |
 
 ## General testing notes
 
 - **Test across browsers** where feasible (Chrome, Firefox, Safari) — the core workbench uses a fair amount of custom JavaScript/CSS and Bootstrap 5, with known cross-browser layout traps.
 - **Test at multiple viewport widths.** Several modals (case wizard, export/import, diff) are tall and scroll internally; narrow/mobile widths are a known regression area. See Part 16 for the dedicated checklist.
-- **This app is mid-migration from Bootstrap 3 to Bootstrap 5.** A whole class of bug exists where an element is present and technically working but not actually visible (wrong `display`/`opacity`/`transform`/`font-size`). Functional click-through testing won't catch this — you have to actually look. Part 16 covers this in depth; keep it in mind throughout every other part too, especially around popovers, tooltips, modals, dropdowns, and accordions.
+- **Look, don't just click.** The core UI layers Quepid's CSS over Bootstrap 5, so a whole class of bug exists where an element is present and technically working but not actually visible (wrong `display`/`opacity`/`transform`/`font-size`). Functional click-through testing won't catch this — you have to actually look. Part 16 covers this in depth; keep it in mind throughout every other part too, especially around popovers, tooltips, modals, dropdowns, and accordions.
 - **Watch for flash messages.** Quepid surfaces most success/failure feedback as flash banners at the top of the page or inline alerts in modals — always confirm the message text matches the action taken, not just that "something happened."
 - **Confirm destructive actions carefully.** Several deletes (case, scorer, search endpoint, query doc pairs, judgements) are irreversible and some have only a single confirmation click. These are flagged explicitly in each part.
 - **Multi-user scenarios matter.** Many features (sharing, teams, judgements, admin) only show interesting behavior with 2+ accounts — use the seed accounts described in Part 1, or create additional test users.
