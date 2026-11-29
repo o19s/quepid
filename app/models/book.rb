@@ -6,12 +6,9 @@
 #
 #  id                          :bigint           not null, primary key
 #  archived                    :boolean          default(FALSE), not null
-#  export_job                  :string(255)
-#  import_job                  :string(255)
 #  judgement_merge_rule        :string(255)      default("quepid_classic"), not null
 #  judgement_merge_tiers       :text(65535)
 #  name                        :string(255)
-#  populate_job                :string(255)
 #  rank_depth                  :integer
 #  scale                       :string(255)
 #  scale_with_labels           :text(65535)
@@ -48,11 +45,6 @@ class Book < ApplicationRecord
     pair = find_or_initialize_query_doc_pair(query_text: query_text, doc_id: doc_id)
     pair.save if pair.new_record?
     pair
-  end
-
-  def queue_job operation
-    update!("#{operation}_job" => "queued at #{Time.zone.now}")
-    yield
   end
 
   # Default scoring guidelines templates

@@ -23,13 +23,13 @@ module Api
         #     }
         #   ]
         #
-        # @response_example Currently running (202) [{"message": "Currently exporting book as file.  Status is running" }]
+        # @response_example Currently running (202) [{"message": "Currently exporting book as file." }]
         # @response_example Export completed (200) [{"download_file_url": "/rails/active_storage/blobs/proxy/eyJfcmFpbHMiOnsiZGF0YSI6MywicHVyIjoiYmxvYl9pZCJ9fQ/book_export_1.json.zip" }]
         #
         # > Note: PUT/PATCH starts an export. Poll the same URL with GET for status and the completed download_file_url.
         def show
-          if @book.export_job
-            render json: { message: "Currently exporting book as file.  Status is #{@book.export_job}." }, status: :ok
+          if ExportBookJob.exporting?(@book)
+            render json: { message: 'Currently exporting book as file.' }, status: :ok
           elsif @book.export_file.attached?
             blob = @book.export_file.blob
             url = Rails.application.routes.url_helpers.rails_blob_url(blob, only_path: true)
@@ -43,11 +43,11 @@ module Api
         def update
           started = false
           @book.with_lock do
-            unless @book.export_job
+            unless ExportBookJob.exporting?(@book)
               started = true
               old_blob = @book.export_file.blob if @book.export_file.attached?
               @book.export_file.detach
-              @book.queue_job(:export) { ExportBookJob.perform_later(@book) }
+              ExportBookJob.perform_later(@book)
               ActiveRecord.after_all_transactions_commit { old_blob.purge_later } if old_blob
             end
           end
