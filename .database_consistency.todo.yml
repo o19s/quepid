@@ -70,9 +70,6 @@ Book:
   owner:
     ForeignKeyChecker:
       enabled: false
-  populate_job:
-    LengthConstraintChecker:
-      enabled: false
   scorer:
     ColumnPresenceChecker:
       enabled: false

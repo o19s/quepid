@@ -106,7 +106,12 @@ export function createBookSyncRuntime({ logger = console } = {}) {
           delete cache[`${query.queryText}:${doc.id}`]
         })
       )
-      logger.error("Failed to sync book query_doc_pairs:", error)
+      // 409 means an earlier sync for this book is still queued or running: expected, not a failure.
+      if (error?.status === 409) {
+        logger.info("Book is busy with an earlier sync; these results will be retried:", error)
+      } else {
+        logger.error("Failed to sync book query_doc_pairs:", error)
+      }
       throw new Error(
         "Book auto-sync could not submit all new results. Retry the search after the book's current job finishes.",
         { cause: error }

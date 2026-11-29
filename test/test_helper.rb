@@ -79,6 +79,14 @@ module ActiveSupport
       Rails.application.config.proxy_allowlist_admin_managed = original
     end
 
+    # A PopulateBookJob row as Solid Queue keeps it while queued (the test adapter writes none),
+    # for checks that ask Solid Queue whether a book is being populated.
+    def queued_populate_book_job book, kase
+      SolidQueue::Job.create!(class_name: 'PopulateBookJob', queue_name: 'bulk_processing',
+                              arguments: { 'arguments' => [ { '_aj_globalid' => book.to_global_id.to_s },
+                                                            { '_aj_globalid' => kase.to_global_id.to_s }, nil ] })
+    end
+
     def with_cookies_url value
       original = Rails.application.config.cookies_url
       Rails.application.config.cookies_url = value

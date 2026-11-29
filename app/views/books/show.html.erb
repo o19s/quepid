@@ -52,7 +52,7 @@
     <%= link_to book_path(@book), class: 'alert-link' do %><i class="bi bi-arrow-clockwise"></i> Refresh<% end %>
   </div>
 <% end %>
-<% if @book.populate_job.present? %>
+<% if @populating %>
   <div class="alert alert-info" role="alert">
     <i class="bi bi-gear-wide-connected"></i> Populating book from case — <%= @book.query_doc_pairs.count %> pairs so far.
     <%= link_to book_path(@book), class: 'alert-link' do %><i class="bi bi-arrow-clockwise"></i> Refresh<% end %>

@@ -386,6 +386,21 @@ class BooksControllerTest < ActionDispatch::IntegrationTest
       james_bond_movies.query_doc_pairs.each { |query_doc_pair| query_doc_pair.judgements.delete_all }
     end
 
+    test 'shows the populating banner only while a sync for the book is in flight' do
+      login_user_for_integration_test user
+
+      get "/books/#{james_bond_movies.id}"
+      assert_no_match 'Populating book from case', response.body
+
+      job = queued_populate_book_job james_bond_movies, cases(:case_with_book)
+      get "/books/#{james_bond_movies.id}"
+      assert_match 'Populating book from case', response.body
+
+      job.failed_with(RuntimeError.new('worker died'))
+      get "/books/#{james_bond_movies.id}"
+      assert_no_match 'Populating book from case', response.body
+    end
+
     test 'flags unjudged pairs needing attention' do
       login_user_for_integration_test user
 

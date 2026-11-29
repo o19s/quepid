@@ -56,6 +56,8 @@ class BooksController < ApplicationController
 
     @count_of_anonymous_book_judgements = @book.judgements.where(user: nil).count
 
+    @populating = PopulateBookJob.populating?(@book)
+
     @moar_judgements_needed = SelectionStrategy.moar_judgements_needed? @book
 
     @cases = @book.cases.includes(:owner)

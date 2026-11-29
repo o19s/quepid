@@ -8,6 +8,46 @@ class PopulateBookJobTest < ActiveJob::TestCase
   let(:judge_judy) { users(:judge_judy) }
   let(:acase) { cases(:case_with_book) }
 
+  describe 'knowing whether a book is being populated' do
+    test 'a queued sync counts, for its own book only' do
+      assert_not PopulateBookJob.populating?(book)
+
+      queued_populate_book_job book, acase
+
+      assert PopulateBookJob.populating?(book)
+      assert_not PopulateBookJob.populating?(books(:book_of_star_wars_judgements))
+    end
+
+    test 'a book id that only prefixes another does not match' do
+      # Book/1 must not match a sync for Book/10, which the LIKE pre-filter alone would allow.
+      longer_gid = "#{book.to_global_id}0"
+      SolidQueue::Job.create!(class_name: 'PopulateBookJob', queue_name: 'bulk_processing',
+                              arguments: { 'arguments' => [ { '_aj_globalid' => longer_gid },
+                                                            { '_aj_globalid' => acase.to_global_id.to_s }, nil ] })
+
+      assert_not PopulateBookJob.populating?(book)
+    end
+
+    test 'a failed sync frees the book' do
+      queued_populate_book_job(book, acase).failed_with(RuntimeError.new('worker died'))
+
+      assert_not PopulateBookJob.populating?(book)
+    end
+
+    test 'a finished sync frees the book' do
+      queued_populate_book_job(book, acase).update!(finished_at: Time.current)
+
+      assert_not PopulateBookJob.populating?(book)
+    end
+
+    test 'active_for still narrows to the case doing the populating' do
+      queued_populate_book_job book, acase
+
+      assert PopulateBookJob.actively_populating?(book, acase)
+      assert_not PopulateBookJob.actively_populating?(book, cases(:random_case))
+    end
+  end
+
   describe 'populating an existing book' do
     test 'copies query options into the book without the vectors' do
       acase.queries.create!(query_text: 'vector query', options: {

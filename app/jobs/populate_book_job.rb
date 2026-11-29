@@ -17,33 +17,46 @@ class PopulateBookJob < ApplicationJob
                      duration:    30.minutes,
                      on_conflict: :discard
 
-  # Finds the in-flight (not finished) SolidQueue rows for this job class
-  # matching the given book + case. Mirrors RunJudgeJudyJob.active_for -
-  # the Linked Cases card uses this to pulse a case's "sends pairs" arrow
-  # while its Case -> Book sync is actively running.
-  def self.active_for book, kase
+  # Finds the in-flight (not finished, not failed) SolidQueue rows for this
+  # job class that populate the given book, from any case. A sync that fails,
+  # or whose worker dies, drops out of this on its own, so it can't leave the
+  # book locked the way a hand-cleared marker column could.
+  def self.active_for_book book
     book_gid = book.to_global_id.to_s
-    kase_gid = kase.to_global_id.to_s
     SolidQueue::Job
       .where(class_name: name, finished_at: nil)
       .where.missing(:failed_execution)
-      .where('arguments LIKE ? AND arguments LIKE ?', "%#{book_gid}%", "%#{kase_gid}%")
-      .select do |job|
-        args = job.arguments['arguments'] || []
-        args.any? { |a| a.is_a?(Hash) && a['_aj_globalid'] == book_gid } &&
-          args.any? { |a| a.is_a?(Hash) && a['_aj_globalid'] == kase_gid }
-      end
+      .where('arguments LIKE ?', "%#{book_gid}%")
+      .select { |job| argument_gids(job).include?(book_gid) }
+  end
+
+  # Whether a sync for the book is queued, waiting on its concurrency limit or running.
+  def self.populating? book
+    active_for_book(book).any?
+  end
+
+  # The in-flight rows for the given book + case. Mirrors
+  # RunJudgeJudyJob.active_for - the Linked Cases card uses this to pulse a
+  # case's "sends pairs" arrow while its Case -> Book sync is actively running.
+  def self.active_for book, kase
+    kase_gid = kase.to_global_id.to_s
+    active_for_book(book).select { |job| argument_gids(job).include?(kase_gid) }
   end
 
   def self.actively_populating? book, kase
     active_for(book, kase).any?
   end
 
+  # LIKE narrows the rows; matching the GlobalIDs exactly keeps Book/1 from also matching Book/10.
+  def self.argument_gids job
+    (job.arguments['arguments'] || []).filter_map { |arg| arg['_aj_globalid'] if arg.is_a?(Hash) }
+  end
+  private_class_method :argument_gids
+
   def perform book, kase, blob
     # Using Rails' bulk insert methods for better performance.
 
     BroadcastLinkedCasesJob.perform_later(book)
-    book.update(populate_job: "populate started at #{Time.zone.now}")
     DeferredPayload.consume(blob) do |params|
       book.query_doc_pairs.empty?
 
@@ -85,21 +98,23 @@ class PopulateBookJob < ApplicationJob
           #     judgement.save!
           #   end
           # end
+        end
 
-          # don't overload the database with updates when nothing changed
-          if query_doc_pair.changed?
-            # Rails.logger.info "Changes detected for QueryDocPair #{query_doc_pair.id} (#{query_doc_pair.query_text}/#{query_doc_pair.doc_id}):"
-            # Rails.logger.info "  Changed attributes: #{query_doc_pair.changed.join(', ')}"
+        # Saved whether or not the query is still in the case, so a pair for a deleted query keeps its
+        # new position and fields too; a book save at the end used to persist those through
+        # autosave, by accident. Skipped when nothing changed, so the database isn't overloaded.
+        if query_doc_pair.changed?
+          # Rails.logger.info "Changes detected for QueryDocPair #{query_doc_pair.id} (#{query_doc_pair.query_text}/#{query_doc_pair.doc_id}):"
+          # Rails.logger.info "  Changed attributes: #{query_doc_pair.changed.join(', ')}"
 
-            # # Show detailed changes with before/after values
-            # Rails.logger.info "  Changes details:"
-            # query_doc_pair.changes.each do |attribute, changes|
-            #   old_value, new_value = changes
-            #   Rails.logger.info "    #{attribute}: #{old_value.inspect} → #{new_value.inspect}"
-            # end
+          # # Show detailed changes with before/after values
+          # Rails.logger.info "  Changes details:"
+          # query_doc_pair.changes.each do |attribute, changes|
+          #   old_value, new_value = changes
+          #   Rails.logger.info "    #{attribute}: #{old_value.inspect} → #{new_value.inspect}"
+          # end
 
-            query_doc_pair.save!
-          end
+          query_doc_pair.save!
         end
 
         progress.advance(counter, query_doc_pair)
@@ -108,7 +123,6 @@ class PopulateBookJob < ApplicationJob
 
       fix_duplicate_positions book
 
-      book.update!(populate_job: nil)
       BroadcastLinkedCasesJob.perform_later(book)
     end
   end

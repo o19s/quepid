@@ -280,7 +280,6 @@ Stores raw request/response for snapshot queries (debugging).
 | show_rank | boolean | Show rank in judging |
 | support_implicit_judgements | boolean | |
 | archived | boolean | Soft delete |
-| populate_job | string | Job ID when populating |
 | import_job | string | Job ID when importing |
 | export_job | string | Job ID when exporting |
 | created_at, updated_at | datetime | |

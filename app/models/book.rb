@@ -9,7 +9,6 @@
 #  export_job                  :string(255)
 #  import_job                  :string(255)
 #  name                        :string(255)
-#  populate_job                :string(255)
 #  rank_depth                  :integer
 #  scale                       :string(255)
 #  scale_with_labels           :text(65535)
