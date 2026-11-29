@@ -442,8 +442,44 @@ class BooksControllerTest < ActionDispatch::IntegrationTest
 
       assert_response :success
       assert_match 'Not Started', response.body
+      assert_match 'Pairs with no judgements — highest priority', response.body
+      assert_select '.card.border-danger .bi-exclamation-circle.text-danger'
+      assert_select '.card.border-danger .bi-trophy.text-danger'
+      # Nothing is in progress, but nothing is judged either, so In Progress stays yellow.
+      assert_select '.card.border-warning .bi-hourglass-split.text-warning'
+      assert_match 'Pairs with 1–2 judgements, need more', response.body
       assert_equal james_bond_movies.query_doc_pairs.count, assigns(:zero_judgement_count)
       assert_equal 0, assigns(:coverage_pct)
+    end
+
+    test 'praises rather than flags Not Started once every pair has a judgement' do
+      login_user_for_integration_test user
+      james_bond_movies.query_doc_pairs.each { |qdp| qdp.judgements.create! rating: 1, user: matt }
+
+      get "/books/#{james_bond_movies.id}"
+
+      assert_response :success
+      assert_equal 0, assigns(:zero_judgement_count)
+      assert_match 'Pairs with no judgements — good job!', response.body
+      assert_no_match 'highest priority', response.body
+      assert_select '.card.border-success .bi-check-circle.text-success'
+      assert_select '.bi-exclamation-circle', count: 0
+      # No pair has three judgements yet, so Fully Judged is still red and every pair is in progress.
+      assert_select '.card.border-danger .bi-trophy.text-danger'
+      assert_select '.card.border-warning .bi-hourglass-split.text-warning'
+      assert_match 'Pairs with 1–2 judgements, need more', response.body
+    end
+
+    test 'shows Fully Judged in yellow while only some pairs have three judgements' do
+      login_user_for_integration_test user
+      first_pair = james_bond_movies.query_doc_pairs.first
+      [ matt, joe, jane ].each { |judge| first_pair.judgements.create! rating: 1, user: judge }
+
+      get "/books/#{james_bond_movies.id}"
+
+      assert_response :success
+      assert_select '.card.border-warning .bi-trophy.text-warning'
+      assert_select '.progress-bar.bg-warning'
     end
 
     test 'shows the book as complete once every pair has three judgements' do
@@ -460,6 +496,13 @@ class BooksControllerTest < ActionDispatch::IntegrationTest
       assert_response :success
       assert_match 'Fully Judged', response.body
       assert_equal 100, assigns(:coverage_pct)
+      assert_select '.card.border-success .bi-trophy.text-success'
+      assert_select '.progress-bar.bg-success'
+      # Nothing is left not started or in progress, so both of those cards are green too.
+      assert_select '.card.border-success .bi-check-circle.text-success', count: 2
+      assert_select '.bi-hourglass-split', count: 0
+      assert_match 'Pairs with 1–2 judgements, all done', response.body
+      assert_no_match 'need more', response.body
     end
 
     test 'prompts to populate the book when it has no query/doc pairs' do
