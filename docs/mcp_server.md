@@ -53,6 +53,7 @@ more than `max_limit` (1000) groups is refused; narrow it with `$match`.
 | `judgement` | `Judgement` | book-side judgements |
 | `try` | `Try` | |
 | `snapshot`, `snapshot_query` | `Snapshot`, `SnapshotQuery` | |
+| `snapshot_doc` | `SnapshotDoc` | rank and current `rating` only; no `fields` or `explain` |
 | `search_endpoint` | `SearchEndpoint` | no credentials, custom headers or mapper code |
 | `scorer` | `Scorer` | |
 | `team`, `teams_case` | `Team`, `TeamsCase` | `TeamsCase` is a read-only model of the join table |
@@ -68,11 +69,24 @@ sorted or returned. There is no user collection, so `owner_id`/`user_id` are pla
 - queries and ratings: `create_query`, `update_query`, `delete_query`, `rate_document`,
   `delete_rating`
 - books: `create_book`, `update_book`, `share_book_with_team`
+- tries and runs: `create_try` (copies a parent try; only an existing search endpoint the user
+  can see), `run_case_evaluation` (queues `RunCaseEvaluationJob`; runs need `bin/jobs`)
 
 Tools look records up through the same scopes as the collections, so they can only change what
 the key's owner can reach. They record the same Ahoy analytics events as the matching REST
 endpoints (`QuepidToolset#track`). MCP clients are programmatic, so their events are exempt from
 Ahoy's bot filtering (`config/initializers/ahoy.rb`).
+
+**Skills**, playbooks in `app/mcp/skills/quepid/` that the client loads when a task needs them:
+
+- `diagnose-case` (read-only): worst, failed and empty queries, unrated documents in the top k,
+  change since the previous run, and what to fix first.
+- `run-experiment`: baseline, one change per try, server run, per-query comparison, best try.
+
+Neither skill rates documents: they report unrated documents for a person to rate in Quepid.
+Skills load only in Claude Code v2.1.331 or later, logged in with `/login` on a Pro, Max or Ultra
+plan (Team and Enterprise once an admin turns MCP skills on). They show up as
+`/quepid:diagnose-case` and `/quepid:run-experiment`. The server must be stateless (it is).
 
 ## Examples
 
@@ -248,7 +262,7 @@ update_book          {"book_id": 2, "scoring_guidelines": "3 = exactly the film 
   and query limits
 - `config/routes.rb`: the conditional `mount RorMcp::Engine, at: '/mcp'`
 - `app/mcp/`: collections (`*_collection.rb`, based on `QuepidCollection`) and tools
-  (`*_tools.rb`, based on `QuepidToolset`)
+  (`*_tools.rb`, based on `QuepidToolset`); skills in `app/mcp/skills/quepid/<name>/SKILL.md`
 - `test/integration/mcp_server_test.rb`
 
 Inspect and validate the server with:
