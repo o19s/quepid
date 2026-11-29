@@ -5,6 +5,32 @@ require 'zip'
 
 # rubocop:disable-next Style/StringConcatenation
 class SampleData < Thor
+  # The Playwright specs key off this case id as RICH_CASE_FIXTURE_ID (test/playwright/case_helpers.ts) -
+  # rename one and rename the other to match.
+  RICH_CASE_FIXTURE_ID = 219
+
+  # Typeahead cases against TMDB: each completes what someone has typed so far into one kind of
+  # field, so every query is a partial name.
+  TYPEAHEAD_CASES = [
+    { case_name: 'Typeahead: Title',    field: 'title',     queries: [ 'star wa', 'harry pot', 'the godf' ] },
+    { case_name: 'Typeahead: Actor',    field: 'cast',      queries: [ 'tom han', 'meryl str', 'denzel wash' ] },
+    # Director alone sends Solr's JSON Query DSL (a JSON POST body) where the others send
+    # classic URL params, so the sample data exercises both request shapes. A cross-origin JSON
+    # POST needs a CORS preflight, which quepid-solr.dev.o19s.com doesn't answer, so this case
+    # goes through Quepid's proxy (tmdb_solr_proxied_endpoint) instead of the JSONP endpoint.
+    { case_name: 'Typeahead: Director', field: 'directors', queries: [ 'steven spiel', 'stanley kub', 'martin scor' ],
+      json_query_dsl: true }
+  ].freeze
+
+  # The tuning story each typeahead case's tries tell, oldest first: match the phrase typed so far
+  # (the last word as a prefix, so "tom han" finds Tom Hanks but not Tom Berenger beside a Han),
+  # then rank those matches by how many people voted for the movie, then by votes and rating.
+  TYPEAHEAD_BOOSTS = [
+    nil,
+    'log(sum(vote_count,1))',
+    'product(vote_average,log(sum(vote_count,1)))'
+  ].freeze
+
   # rubocop:disable Metrics/AbcSize
   # rubocop:disable Metrics/MethodLength
   # rubocop:disable Metrics/BlockLength
@@ -29,6 +55,9 @@ class SampleData < Thor
                                                                     endpoint_url: 'http://quepid-solr.dev.o19s.com:8985/solr/statedecoded/select', api_method: 'JSONP'
     tmdb_solr_endpoint = ::SearchEndpoint.find_or_create_by name: 'TMDB Solr', search_engine: :solr,
                                                             endpoint_url: 'http://quepid-solr.dev.o19s.com:8985/solr/tmdb/select', api_method: 'JSONP'
+    tmdb_solr_proxied_endpoint = ::SearchEndpoint.find_or_create_by name: 'TMDB Solr (proxied, JSON Query DSL)', search_engine: :solr,
+                                                                    endpoint_url: 'http://quepid-solr.dev.o19s.com:8985/solr/tmdb/select', api_method: 'POST',
+                                                                    proxy_requests: true
 
     tmdb_es_endpoint = ::SearchEndpoint.find_or_create_by   search_engine: :es,
                                                             endpoint_url: 'http://quepid-elasticsearch.dev.o19s.com:9206/tmdb/_search', api_method: 'POST',
@@ -116,11 +145,11 @@ class SampleData < Thor
     print_user_info user_params
 
     ######################################
-    # User with Realistic Activity in Quepid
+    # User with Realistic Activity
     ######################################
 
     user_specifics = {
-      name:          'User with Realistic Activity in Quepid',
+      name:          'User with Realistic Activity',
       email:         'quepid+realisticActivity@o19s.com',
       administrator: true,
     }
@@ -130,6 +159,7 @@ class SampleData < Thor
 
     # go ahead and assign the end point to this person.
     tmdb_solr_endpoint.owner = realistic_activity_user
+    tmdb_solr_proxied_endpoint.owner = realistic_activity_user
     tmdb_es_endpoint.owner = realistic_activity_user
     search_api_endpoint.owner = realistic_activity_user
     static_endpoint.owner = realistic_activity_user
@@ -138,6 +168,7 @@ class SampleData < Thor
 
     statedecoded_solr_endpoint.save
     tmdb_solr_endpoint.save
+    tmdb_solr_proxied_endpoint.save
     tmdb_es_endpoint.save
     search_api_endpoint.save
     static_endpoint.save
@@ -151,11 +182,16 @@ class SampleData < Thor
     # model (sentence-transformers/all-minilm-l6-v2, 384 dims) the Qdrant demo collection's
     # 'dense' vector was built with, so the QDRANT CASE below gets real nearest-neighbour
     # results instead of a vector no document was indexed against.
+    ollama_connection = ::Connection.find_or_create_by provider: 'ollama', base_url: 'http://ollama:31434' do |connection|
+      connection.name        = 'Ollama'
+      connection.auth_scheme = 'none'
+      connection.owner       = realistic_activity_user
+    end
     minilm_embedder = ::Embedder.find_or_create_by name: 'MiniLM Embedder (Ollama)' do |embedder|
-      embedder.provider    = 'ollama'
-      embedder.service_url = 'http://ollama:31434'
-      embedder.model       = 'all-minilm'
-      embedder.owner       = realistic_activity_user
+      embedder.provider   = 'ollama'
+      embedder.connection = ollama_connection
+      embedder.model      = 'all-minilm'
+      embedder.owner      = realistic_activity_user
     end
     print_step "Seeded embedder: name: #{minilm_embedder.name}, provider: #{minilm_embedder.provider}"
 
@@ -195,57 +231,16 @@ class SampleData < Thor
     }
     user_params = user_specifics # user_defaults.merge(user_specifics)
     osc_ai_judge = seed_judge user_params
+    # The judges run on connections of the user who owns them; the OSC team shares the judges.
+    osc_ai_judge.owner ||= realistic_activity_user
+    osc_ai_judge.connection = ollama_connection
     osc_ai_judge.judge_options = {
       llm_provider:    'ollama',
-      llm_service_url: 'http://ollama:31434',
       llm_model:       'qwen3:0.6b',
-      llm_timeout:     60,
       llm_api_version: '',
     }
     osc_ai_judge.save!
     print_user_info user_params
-
-    ######################################
-    # Azure OpenAI AI Judge
-    ######################################
-
-    user_specifics = {
-      name:          'Azure OpenAI Judge',
-      llm_key:       'your-azure-openai-key',
-      system_prompt: LlmProvider::CHAT_SYSTEM_PROMPT,
-    }
-    user_params = user_specifics
-    azure_openai_judge = seed_judge user_params
-    azure_openai_judge.judge_options = {
-      llm_provider:    'azure_openai',
-      llm_service_url: 'https://YOUR-RESOURCE.openai.azure.com',
-      llm_model:       'gpt-4.1',
-      llm_timeout:     30,
-      llm_api_version: '2024-12-01-preview',
-    }
-    azure_openai_judge.save!
-    print_step "Seeded AI judge: name: #{user_specifics[:name]}"
-
-    ######################################
-    # Azure AI Foundry Anthropic Judge
-    ######################################
-
-    user_specifics = {
-      name:          'Azure Anthropic Judge',
-      llm_key:       'your-azure-ai-services-key',
-      system_prompt: LlmProvider::CHAT_SYSTEM_PROMPT,
-    }
-    user_params = user_specifics
-    azure_anthropic_judge = seed_judge user_params
-    azure_anthropic_judge.judge_options = {
-      llm_provider:    'azure_ai_foundry_anthropic',
-      llm_service_url: 'https://YOUR-RESOURCE.services.ai.azure.com/anthropic',
-      llm_model:       'claude-haiku-5-5',
-      llm_timeout:     30,
-      llm_api_version: '',
-    }
-    azure_anthropic_judge.save!
-    print_step "Seeded AI judge: name: #{user_specifics[:name]}"
 
     print_step 'End of seeding users................'
 
@@ -256,7 +251,10 @@ class SampleData < Thor
     # Solr Case
     ######################################
 
+    # Graded 0-3 relevance, scored with the communal 4-point nDCG@10 (its book shares the scale).
+    ndcg_scorer = ::Scorer.communal.find_by!(name: 'nDCG@10')
     solr_case = realistic_activity_user.cases.find_or_create_by case_name: 'SOLR CASE'
+    solr_case.update scorer: ndcg_scorer
     solr_try = solr_case.tries.latest
     solr_params = {
       field_spec:   'id:id, title:title, overview, cast, thumb:poster_path',
@@ -264,7 +262,9 @@ class SampleData < Thor
     }
     solr_try.search_endpoint = tmdb_solr_endpoint
     solr_try.update solr_params
-    solr_case.queries.find_or_create_by(query_text: 'star wars')
+    [ 'star wars', 'Star Trek', 'starman' ].each do |query_text|
+      solr_case.queries.find_or_create_by(query_text: query_text)
+    end
     print_case_info solr_case
 
     ######################################
@@ -392,28 +392,11 @@ class SampleData < Thor
 
     tens_of_queries_case = realistic_activity_user.cases.find_or_create_by case_name: '10s of Queries', nightly: true
 
-    docs_lookup = {}
     generator = ::RatingsGenerator.new search_url, { number: 20 }
 
-    if tens_of_queries_case.queries.count >= 20
-      # Ratings already exist from a prior run of this task - re-fetch each
-      # existing query's own results directly instead of generating a fresh
-      # random set (which wouldn't line up with the already-persisted
-      # queries), so document_fields still get populated on every
-      # idempotent re-run, not just the first.
-      tens_of_queries_case.queries.find_each do |query|
-        generator.fetch_docs_for_query(query.query_text).each do |item|
-          docs_lookup["#{item[:query_text]}|#{item[:doc_id]}"] = item[:doc]
-        end
-      end
-    else
+    # A re-run keeps the queries and ratings from the first run.
+    if tens_of_queries_case.queries.count < 20
       ratings = generator.generate_ratings
-
-      # Create lookup hash for document fields by query_text and doc_id
-      generator.docs.each do |item|
-        key = "#{item[:query_text]}|#{item[:doc_id]}"
-        docs_lookup[key] = item[:doc]
-      end
 
       options = { format: :hash }
       service = ::RatingsImporter.new tens_of_queries_case, ratings, options
@@ -468,6 +451,8 @@ class SampleData < Thor
 
     print_step 'End of seeding tries................'
 
+    seed_e2e_fixture tens_of_queries_case, realistic_activity_user
+
     # Teams
     print_step 'Seeding teams................'
 
@@ -480,8 +465,6 @@ class SampleData < Thor
     osc.members << osc_member_user unless osc.members.include?(osc_member_user)
     osc.members << realistic_activity_user unless osc.members.include?(realistic_activity_user)
     osc.members << osc_ai_judge unless osc.members.include?(osc_ai_judge)
-    osc.members << azure_openai_judge unless osc.members.include?(azure_openai_judge)
-    osc.members << azure_anthropic_judge unless osc.members.include?(azure_anthropic_judge)
     osc.cases << tens_of_queries_case unless osc.cases.include?(tens_of_queries_case)
     osc.search_endpoints << statedecoded_solr_endpoint unless osc.search_endpoints.include?(statedecoded_solr_endpoint)
     print_step 'End of seeding teams................'
@@ -489,112 +472,29 @@ class SampleData < Thor
     # Books
     print_step 'Seeding books................'
 
-    book = ::Book.where(name: 'Book of Ratings').first_or_create
+    # A book for SOLR CASE, on nDCG@10's 0-3 scale so its judgements and the case's ratings line up.
+    star_movies_book = ::Book.where(name: 'Book of Star Movies').first_or_create
+    star_movies_book.owner = realistic_activity_user
+    star_movies_book.scale = ndcg_scorer.scale
+    star_movies_book.scale_with_labels = ndcg_scorer.scale_with_labels
+    star_movies_book.teams << osc unless star_movies_book.teams.include?(osc)
+    # Attached, not auto-run: it judges when someone starts it from the book.
+    star_movies_book.ai_judges << osc_ai_judge unless star_movies_book.ai_judges.include?(osc_ai_judge)
+    star_movies_book.save
+    solr_case.update book: star_movies_book
+    populate_book_from_case_run star_movies_book, solr_case, realistic_activity_user if star_movies_book.query_doc_pairs.none?
 
-    book.owner = realistic_activity_user
-    book.scale = Scorer.system_default_scorer.scale
-    book.scale_with_labels = Scorer.system_default_scorer.scale_with_labels
-
-    book.teams << osc unless book.teams.include?(osc)
-    book.ai_judges << osc_ai_judge unless book.ai_judges.include?(osc_ai_judge)
-    book.ai_judges << azure_openai_judge unless book.ai_judges.include?(azure_openai_judge)
-    book.ai_judges << azure_anthropic_judge unless book.ai_judges.include?(azure_anthropic_judge)
-    book.save
-
-    # this code copied from populate_controller.rb and should be in a service...
-    # has a hacked in judgement creator...
-    tens_of_queries_case.queries.each do |query|
-      query.ratings.each_with_index do |rating, index|
-        query_doc_pair = book.query_doc_pairs.find_or_create_by query_text: query.query_text,
-                                                                doc_id:     rating.doc_id,
-                                                                position:   index
-
-        # Populate document_fields from the docs lookup
-        lookup_key = "#{query.query_text}|#{rating.doc_id}"
-        query_doc_pair.document_fields = docs_lookup[lookup_key].except('id') if docs_lookup[lookup_key]
-
-        # A re-run would otherwise re-append a judgement for a user who
-        # already has one on this pair, failing its uniqueness validation
-        # and - since it's the same unsaved record - losing the
-        # document_fields assignment above along with it.
-        query_doc_pair.judgements << Judgement.new(rating: rating.rating, user: osc_member_user) unless query_doc_pair.judgements.exists?(user: osc_member_user)
-        query_doc_pair.save
-      end
-
-      book.reload
-      book.query_doc_pairs.sample(3).each do |query_doc_pair|
-        unless query_doc_pair.judgements.exists?(user: realistic_activity_user)
-          query_doc_pair.judgements << Judgement.new(rating: query_doc_pair.judgements.first.rating,
-                                                     user:   realistic_activity_user)
-        end
-        query_doc_pair.save
-      end
-    end
+    seed_star_movies_judgements star_movies_book, osc_member_user, realistic_activity_user
 
     # Multiple Cases
-    print_step 'Seeding multiple cases................'
-    case_names = [ 'Typeahead: Dairy', 'Typeahead: Meats', 'Typeahead: Dessert' ]
+    print_step 'Seeding typeahead cases................'
 
-    case_names.each do |case_name|
-      # check if we've already created the case
-      break if realistic_activity_user.cases.exists?(case_name: case_name)
-
-      kase = realistic_activity_user.cases.create case_name: case_name
-
-      kase.queries.create(query_text: case_name.split(':').last.strip.downcase)
-
-      days_of_experimentation = rand(3..20) # somewhere between
-
-      # Dessert alone demonstrates Solr's JSON Query DSL (a JSON POST body) against the same
-      # endpoint the other Typeahead cases hit with classic q=...&magicBoost=... params.
-      dessert_case = ('Typeahead: Dessert' == case_name)
-
-      days_of_experimentation.times do |counter|
-        query_params = if dessert_case
-                         { query: '#$query##', limit: 10 + counter }.to_json
-                       else
-                         'q=#$query##' + "&magicBoost=#{counter + 2}"
-                       end
-
-        try_specifics = {
-          try_number:   counter,
-          query_params: query_params,
-        }
-
-        try_params = try_defaults.merge(try_specifics)
-
-        new_try = kase.tries.build try_params
-
-        try_number = kase.last_try_number + 1
-
-        new_try.try_number   = try_number
-        kase.last_try_number = try_number
-
-        new_try.save
-
-        score_specifics = {
-          user:       realistic_activity_user,
-          try:        new_try,
-          score:      (0.01 * counter),
-          scorer:     kase.scorer,
-          created_at: DateTime.now - (days_of_experimentation - counter).days,
-          updated_at: DateTime.now - (days_of_experimentation - counter).days,
-        }
-        new_case_score = kase.scores.build(score_specifics)
-        new_case_score.save
-
-        kase.save
-
-        # seventy percent of the time lets grab a new origin for the try in the tree
-        # 30 percent of the time we just add a new one
-        parent_try = kase.tries.sample if rand(0..100) <= 70
-        new_try.parent = parent_try
-
-        new_try.save
-      end
+    TYPEAHEAD_CASES.each do |typeahead|
+      endpoint = typeahead[:json_query_dsl] ? tmdb_solr_proxied_endpoint : tmdb_solr_endpoint
+      seed_typeahead_case typeahead, realistic_activity_user, endpoint
     end
 
-    print_step 'End of multiple cases................'
+    print_step 'End of typeahead cases................'
     print_step ''
     print_step 'Run `bin/docker s` and browse to http://localhost:3000. Log in with quepid+realisticactivity@o19s.com / password.'
   end
@@ -789,7 +689,162 @@ class SampleData < Thor
   # rubocop:enable Metrics/CyclomaticComplexity
   # rubocop:enable Metrics/PerceivedComplexity
 
+  desc 'e2e_fixture', 'create the static case the Playwright e2e specs expect (case 219)'
+  long_desc <<-LONGDESC
+  `e2e_fixture`
+
+  Clones the "10s of Queries" case (created by `sample_data`) into case #{RICH_CASE_FIXTURE_ID}, records a
+  snapshot of its rated documents, and points the clone at a `static` search endpoint serving that
+  snapshot, so test/playwright/case_helpers.ts works without a live search engine.
+
+  EXAMPLES:
+
+  $ thor sample_data:e2e_fixture
+  LONGDESC
+  def e2e_fixture
+    load_environment
+
+    source_case = ::Case.find_by case_name: '10s of Queries'
+    if source_case.nil?
+      print_step 'No "10s of Queries" case found; run `thor sample_data:sample_data` first.'
+      return
+    end
+
+    seed_e2e_fixture source_case, source_case.owner
+  end
+
   private
+
+  # Hand-built fixture the Playwright specs assume exists: a clone of the "10s of Queries" case
+  # (same queries and ratings) whose try searches a `static` endpoint backed by a snapshot, so no
+  # external search engine is involved. The id is forced because case_helpers.ts hardcodes it
+  # (override with QUEPID_E2E_CASE_ID).
+  def seed_e2e_fixture source_case, user
+    print_step 'Seeding e2e fixture case................'
+
+    fixture_case = ::Case.find_by id: RICH_CASE_FIXTURE_ID
+    if fixture_case.present?
+      print_step "Case #{RICH_CASE_FIXTURE_ID} already exists (#{fixture_case.case_name}); leaving it alone."
+      return
+    end
+
+    fixture_case = ::Case.new id: RICH_CASE_FIXTURE_ID, case_name: 'E2E Static Fixture (10s of Queries)'
+    fixture_case.clone_case source_case, user, try: source_case.tries.latest, clone_queries: true, clone_ratings: true
+
+    docs_by_query = {}
+    fixture_case.queries.each do |query|
+      docs = query.ratings.order(:id).each_with_index.map do |rating, index|
+        { id: rating.doc_id, position: index + 1, fields: { title: rating.doc_id } }
+      end
+      docs_by_query[query.query_text] = { docs: docs }
+    end
+
+    snapshot = fixture_case.snapshots.create name: 'E2E Static Fixture Results'
+    ::SnapshotManager.new(snapshot).import_queries(docs_by_query)
+
+    static_endpoint = ::SearchEndpoint.create! search_engine: :static, name: 'E2E Static Fixture (10s of Queries) Endpoint', owner: user,
+                                               endpoint_url: "http://localhost:3000/api/cases/#{fixture_case.id}/snapshots/#{snapshot.id}/search",
+                                               api_method: 'GET'
+
+    fixture_case.tries.latest.update! search_endpoint: static_endpoint, field_spec: 'id:id, title:title',
+                                      query_params: 'q=#$query##'
+
+    print_case_info fixture_case
+  end
+
+  def seed_typeahead_case typeahead, user, endpoint
+    return if user.cases.exists?(case_name: typeahead[:case_name])
+
+    kase = user.cases.create case_name: typeahead[:case_name]
+    typeahead[:queries].each { |query_text| kase.queries.create query_text: query_text }
+
+    field_spec = 'id:id, title:title, thumb:poster_path'
+    field_spec += ", #{typeahead[:field]}" unless 'title' == typeahead[:field]
+
+    # A new case starts with an empty try 1; the first boost fills it in and later ones branch from it.
+    parent_try = nil
+    TYPEAHEAD_BOOSTS.each_with_index do |boost, index|
+      kase_try = parent_try ? kase.tries.build(try_number: kase.last_try_number + 1, parent: parent_try) : kase.tries.latest
+      kase_try.update! search_endpoint: endpoint, field_spec: field_spec,
+                       query_params: typeahead_query_params(typeahead, boost)
+      kase.update! last_try_number: kase_try.try_number
+
+      days_ago = TYPEAHEAD_BOOSTS.size - index
+      kase.scores.create! user: user, try: kase_try, scorer: kase.scorer, score: (5 + index) / 10.0,
+                          created_at: days_ago.days.ago, updated_at: days_ago.days.ago
+      parent_try = kase_try
+    end
+
+    print_case_info kase
+  end
+
+  # The search for one typeahead try: a phrase prefix on the case's field, optionally
+  # multiplied by a popularity function.
+  def typeahead_query_params typeahead, boost
+    prefix = format('{!complexphrase df=%<field>s}"#$query##*"', field: typeahead[:field])
+
+    if typeahead[:json_query_dsl]
+      query = boost ? { boost: { b: boost, query: prefix } } : prefix
+      return { query: query, limit: 10 }.to_json
+    end
+
+    return format('defType=complexphrase&df=%<field>s&q="#$query##*"', field: typeahead[:field]) unless boost
+
+    "q={!boost b=$popularity v=$typeahead}&typeahead=#{prefix}&popularity=#{boost}"
+  end
+
+  # Fills a book with a case's current results without a browser: runs the case's searches on the
+  # server, as nightly evaluation does (RunCaseEvaluationJob records a snapshot and a score), then
+  # adds each returned doc as a query/doc pair. Fields are stored under the try's field spec names
+  # (title, thumb, ...), as the case page's book sync does, so the book shows titles and posters.
+  def populate_book_from_case_run book, kase, user
+    atry = kase.tries.latest
+    ::RunCaseEvaluationJob.perform_now(kase, atry, user: user)
+    snapshot = kase.snapshots.where(try: atry).order(:id).last
+    field_spec = field_spec_sources(atry)
+
+    snapshot.snapshot_queries.includes(:query, :snapshot_docs).find_each do |snapshot_query|
+      snapshot_query.snapshot_docs.each do |snapshot_doc|
+        raw = snapshot_doc.fields.present? ? JSON.parse(snapshot_doc.fields) : {}
+        fields = field_spec.transform_values { |source| Array(raw[source]).join(', ').presence }.compact
+        pair = book.query_doc_pairs.find_or_initialize_by(query_text: snapshot_query.query.query_text, doc_id: snapshot_doc.doc_id)
+        pair.update!(position: snapshot_doc.position, document_fields: fields)
+      end
+    end
+    print_step "Populated #{book.name} with #{book.query_doc_pairs.count} query/doc pairs from #{kase.case_name}"
+  rescue StandardError => e
+    print_step "Could not run #{kase.case_name} to populate #{book.name} (#{e.class}: #{e.message}); sync it from the case page instead."
+  end
+
+  # Human judgements for Book of Star Movies from two judges, so judgement stats, judge agreement
+  # and merging have overlap and disagreement to show: the OSC member judges every pair, and the
+  # sample user judges the top three per query, a grade lower on every other one, leaving the rest
+  # for them to judge. Grades follow rank, not real relevance, so each query gets every grade:
+  # positions 1-3 are 3, 4-5 are 2, 6-7 are 1 and the rest 0.
+  def seed_star_movies_judgements book, first_judge, second_judge
+    return if book.query_doc_pairs.joins(:judgements).exists?
+
+    book.query_doc_pairs.find_each do |pair|
+      rating = if pair.position <= 3 then 3
+               elsif pair.position <= 5 then 2
+               elsif pair.position <= 7 then 1
+               else 0
+               end
+      pair.judgements.create! user: first_judge, rating: rating
+      next if pair.position > 3
+
+      pair.judgements.create! user: second_judge, rating: pair.position.even? ? [ rating - 1, 0 ].max : rating
+    end
+    print_step "Seeded #{book.judgements.count} judgements on #{book.name}"
+  end
+
+  # A try's field spec as { display name => Solr field }, e.g. 'thumb:poster_path' -> { 'thumb' => 'poster_path' }.
+  def field_spec_sources atry
+    atry.field_spec.split(/\s*,\s*/).to_h do |field|
+      name, source = field.split(':', 2)
+      [ name, source || name ]
+    end.except('id')
+  end
 
   def seed_judge hash
     ::AiJudge.find_by(name: hash[:name]) || ::AiJudge.create(hash)

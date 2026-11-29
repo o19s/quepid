@@ -7,6 +7,7 @@ import { execFileSync, spawn } from "node:child_process"
 import { once } from "node:events"
 import { fileURLToPath } from "node:url"
 import crypto from "node:crypto"
+import zlib from "node:zlib"
 import { runInNewContext } from "node:vm"
 import { nextCapturePath } from "./next-capture-path.mjs"
 import {
@@ -32,6 +33,33 @@ const fixture = path.join(
   path.dirname(fileURLToPath(import.meta.url)),
   "fixtures/capture-tooling.png"
 )
+
+// A solid-color RGB PNG, for captures that must look different from the fixture.
+function solidPng(directory, [r, g, b], width = 1280, height = 900) {
+  const chunk = (type, data) => {
+    const length = Buffer.alloc(4)
+    length.writeUInt32BE(data.length)
+    const crc = Buffer.alloc(4)
+    crc.writeUInt32BE(zlib.crc32(Buffer.concat([Buffer.from(type), data])))
+    return Buffer.concat([length, Buffer.from(type), data, crc])
+  }
+  const header = Buffer.alloc(13)
+  header.writeUInt32BE(width, 0)
+  header.writeUInt32BE(height, 4)
+  header.set([8, 2, 0, 0, 0], 8)
+  const row = Buffer.concat([Buffer.from([0]), Buffer.from(Array(width).fill([r, g, b]).flat())])
+  const file = path.join(directory, `solid-${r}-${g}-${b}.png`)
+  fs.writeFileSync(
+    file,
+    Buffer.concat([
+      Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+      chunk("IHDR", header),
+      chunk("IDAT", zlib.deflateSync(Buffer.concat(Array(height).fill(row)))),
+      chunk("IEND", Buffer.alloc(0))
+    ])
+  )
+  return file
+}
 
 function setup(t) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "quepid-screen-history-"))
@@ -171,7 +199,7 @@ test("staging or committing a deletion does not change the working-tree fingerpr
   assert.equal(fingerprint(root, options.paths), unstaged)
 })
 
-test("branches have independent histories", (t) => {
+test("a branch with no commits inherits no history", (t) => {
   const { root, record, git } = setup(t)
   record()
   git("symbolic-ref", "HEAD", "refs/heads/another")
@@ -180,22 +208,68 @@ test("branches have independent histories", (t) => {
   assert.equal(readHistory(root).screens["1.2/login"].versions.length, 1)
 })
 
-test("legacy can be attached once without replacing current or previous", (t) => {
-  const { root, record } = setup(t)
+test("new branches inherit captures from commits they contain, not from sibling branches", (t) => {
+  const { root, record, git } = setup(t)
   record()
-  const original = readHistory(root).screens["1.2/login"].versions
-  record({ legacyImage: fixture, legacyRef: "HEAD" })
-  const screen = readHistory(root).screens["1.2/login"]
-  assert.deepEqual(screen.versions, original)
-  assert.ok(screen.legacy.image)
-  assert.throws(() => record({ legacyImage: fixture, legacyRef: "HEAD" }), /already recorded/)
+  git("branch", "feature")
+  git(
+    "-c",
+    "user.name=Test",
+    "-c",
+    "user.email=test@example.com",
+    "commit",
+    "--allow-empty",
+    "-m",
+    "Sibling"
+  )
+  record({ recapture: true })
+  assert.equal(readHistory(root).screens["1.2/login"].versions.length, 2)
+
+  git("symbolic-ref", "HEAD", "refs/heads/feature")
+  const inherited = readHistory(root)
+  assert.equal(inherited.branch, "feature")
+  assert.equal(inherited.screens["1.2/login"].versions.length, 1)
+  assert.equal(fs.existsSync(path.join(historyLocation(root).directory, "index.json")), false)
+
+  record({ recapture: true })
+  const own = readHistory(root).screens["1.2/login"]
+  assert.equal(own.versions.length, 2)
+  assert.equal(fs.existsSync(path.join(historyLocation(root).directory, "index.json")), true)
+  git("symbolic-ref", "HEAD", "refs/heads/example")
+  assert.equal(readHistory(root).screens["1.2/login"].versions.length, 2)
 })
 
-test("legacy absence is explicit and requires a source ref", (t) => {
-  const { root, record } = setup(t)
-  assert.throws(() => record({ legacyAbsent: true }), /source ref/)
-  record({ legacyAbsent: true, legacyRef: "HEAD" })
-  assert.equal(readHistory(root).screens["1.2/login"].legacy.absent, true)
+test("branches cut after a squash merge inherit captures taken before their base", (t) => {
+  const { root, record, git } = setup(t)
+  const commit = (message) =>
+    git(
+      "-c",
+      "user.name=Test",
+      "-c",
+      "user.email=test@example.com",
+      "commit",
+      "--allow-empty",
+      "-m",
+      message
+    )
+  commit("Feature work")
+  const featureCommit = git("rev-parse", "HEAD").toString().trim()
+  record({ capturedAt: Date.now() - 120_000 })
+  git("branch", "main", "HEAD~1")
+  git("symbolic-ref", "HEAD", "refs/heads/main")
+  commit("Squash merge")
+  git("update-ref", "refs/remotes/origin/main", "HEAD")
+  git("branch", "next")
+  git("branch", "sibling")
+
+  git("symbolic-ref", "HEAD", "refs/heads/sibling")
+  commit("Sibling work")
+  record({ recapture: true })
+
+  git("symbolic-ref", "HEAD", "refs/heads/next")
+  const versions = readHistory(root).screens["1.2/login"].versions
+  assert.equal(versions.length, 1)
+  assert.equal(versions[0].commit, featureCommit)
 })
 
 function tracker(paths = ["app/"]) {
@@ -220,11 +294,10 @@ test("tracker links resolve filenames and content freshness independently of las
   const { root, record } = setup(t)
   let [status] = linkedScreenshotStatus(root, tracker())
   assert.equal(status.current.status, "missing")
-  record({ legacyImage: fixture, legacyRef: "HEAD" })
+  record()
   status = linkedScreenshotStatus(root, tracker())[0]
   assert.equal(status.current.status, "current")
   assert.equal(status.previous.status, "not_recorded")
-  assert.equal(status.legacy.status, "available")
   assert.ok(fs.existsSync(path.join(root, status.current.image)))
   fs.writeFileSync(path.join(root, "app/view.html"), "Changed")
   assert.equal(linkedScreenshotStatus(root, tracker())[0].current.status, "stale")
@@ -232,6 +305,37 @@ test("tracker links resolve filenames and content freshness independently of las
   assert.equal(linkedScreenshotStatus(root, tracker())[0].previous.status, "available")
   fs.unlinkSync(path.join(root, linkedScreenshotStatus(root, tracker())[0].current.image))
   assert.equal(linkedScreenshotStatus(root, tracker())[0].current.status, "missing")
+})
+
+test("alternates name the default state they vary and must point at a default", (t) => {
+  const { root } = setup(t)
+  const withAlternates = (alternates) => {
+    const value = tracker()
+    Object.assign(value.parts["01"].scenarios[1.2], {
+      screenshots: {
+        "login-form": "1.2/login",
+        "login-error": "1.2/error",
+        "login-locked": "1.2/l"
+      },
+      alternates
+    })
+    return value
+  }
+  const rows = linkedScreenshotStatus(root, withAlternates({ "login-error": "login-form" }))
+  assert.deepEqual(
+    rows.map((row) => [row.state, row.variantOf]),
+    [
+      ["login-form", null],
+      ["login-error", "login-form"],
+      ["login-locked", null]
+    ]
+  )
+  for (const bad of [
+    { "login-error": "missing-state" },
+    { "unknown-state": "login-form" },
+    { "login-error": "login-form", "login-locked": "login-error" }
+  ])
+    assert.throws(() => linkedScreenshotStatus(root, withAlternates(bad)), /must vary a default/)
 })
 
 test("scenario mapping uses the linked ID, preserves extra dependencies and rejects unlinked states", (t) => {
@@ -253,17 +357,14 @@ test("scenario mapping uses the linked ID, preserves extra dependencies and reje
   )
 })
 
-test("new tracker dependencies invalidate captures and missing baselines are distinguished from absence", (t) => {
+test("new tracker dependencies invalidate captures", (t) => {
   const { root, record } = setup(t)
-  record({ legacyImage: fixture, legacyRef: "HEAD" })
+  record()
   fs.writeFileSync(path.join(root, "new-dependency.css"), "new")
   assert.equal(
     linkedScreenshotStatus(root, tracker(["app/", "new-dependency.css"]))[0].current.status,
     "stale"
   )
-  const [status] = linkedScreenshotStatus(root, tracker())
-  fs.unlinkSync(path.join(root, status.legacy.image))
-  assert.equal(linkedScreenshotStatus(root, tracker())[0].legacy.status, "missing")
 })
 
 test("missing images can be restored without advancing or replacing their recorded version", (t) => {
@@ -292,14 +393,12 @@ test("tracker reader retains screenshot mappings and parses YAML verification da
 
 test("corrupt stored images are detected and restored only from original bytes", (t) => {
   const { root, record } = setup(t)
-  record({ legacyImage: fixture, legacyRef: "HEAD" })
+  record()
   const original = readHistory(root)
   const [status] = linkedScreenshotStatus(root, tracker())
   fs.writeFileSync(path.join(root, status.current.image), "corrupt")
-  fs.writeFileSync(path.join(root, status.legacy.image), "corrupt")
   const [corrupt] = linkedScreenshotStatus(root, tracker())
   assert.equal(corrupt.current.status, "corrupt")
-  assert.equal(corrupt.legacy.status, "corrupt")
   assert.equal(record().updated, false)
   assert.deepEqual(readHistory(root), original)
   assert.equal(linkedScreenshotStatus(root, tracker())[0].current.status, "current")
@@ -307,15 +406,9 @@ test("corrupt stored images are detected and restored only from original bytes",
 
 test("explicit capture times survive registration and invalid times are rejected", (t) => {
   const { root, record } = setup(t)
-  record({
-    capturedAt: "2020-01-01T12:00:00Z",
-    legacyCapturedAt: "2019-01-01T12:00:00Z",
-    legacyImage: fixture,
-    legacyRef: "HEAD"
-  })
+  record({ capturedAt: "2020-01-01T12:00:00Z" })
   const screen = readHistory(root).screens["1.2/login"]
   assert.equal(screen.versions[0].capturedAt, "2020-01-01T12:00:00.000Z")
-  assert.equal(screen.legacy.capturedAt, "2019-01-01T12:00:00.000Z")
   assert.throws(() => record({ capturedAt: "invalid" }), /Capture time/)
   assert.throws(() => record({ capturedAt: "2999-01-01" }), /Capture time/)
 })
@@ -429,7 +522,7 @@ test("source changes are advisory; approval belongs to the image and new capture
   assert.equal(screenshotReviews(root, tracker()).screens[0].status, "approved")
   assert.equal(screenshotReviews(root, tracker()).screens[0].captureStatus, "stale")
   assert.equal(approve(root).screens[0].status, "approved")
-  record()
+  record({ image: solidPng(root, [200, 30, 30]) })
   assert.equal(screenshotReviews(root, tracker()).screens[0].status, "needs_review")
   assert.throws(() => approve(root, true, prior), /displayed capture changed/)
   assert.equal(approve(root).screens[0].status, "approved")
@@ -552,12 +645,37 @@ test("review writes use the capture recorder lock and leave history unchanged on
   assert.deepEqual(readHistory(root), original)
 })
 
-test("explicit recapture appends a revision at unchanged source, clears approval and preserves Legacy", (t) => {
+test("captures that look the same keep their approval; any visible change needs review", (t) => {
   const { root, record } = setup(t)
-  record({ legacyImage: fixture, legacyRef: "HEAD" })
+  record()
+  approve(root)
+  const approvedAt = readHistory(root).screens["1.2/login"].approval.approvedAt
+  fs.writeFileSync(path.join(root, "app/view.html"), "Changed")
+  record()
+  let screen = readHistory(root).screens["1.2/login"]
+  assert.equal(screen.versions.length, 2)
+  assert.equal(screen.approval.approvedAt, approvedAt)
+  assert.equal(screen.approval.carriedFrom, screen.versions[0].capturedAt)
+  assert.equal(screenshotReviews(root, tracker()).screens[0].status, "approved")
+
+  record({ recapture: true })
+  assert.equal(screenshotReviews(root, tracker()).screens[0].status, "approved")
+
+  record({ recapture: true, image: solidPng(root, [30, 30, 200]) })
+  screen = readHistory(root).screens["1.2/login"]
+  assert.equal(screen.approval, undefined)
+  assert.equal(screenshotReviews(root, tracker()).screens[0].status, "needs_review")
+  record({ recapture: true })
+  assert.equal(screenshotReviews(root, tracker()).screens[0].status, "needs_review")
+})
+
+test("explicit recapture appends a revision at unchanged source and clears approval", (t) => {
+  const { root, record } = setup(t)
+  record()
   approve(root)
   const before = readHistory(root).screens["1.2/login"]
   record({
+    image: solidPng(root, [30, 160, 30]),
     recapture: true,
     expectedBranch: "example",
     expectedCurrent: before.versions.at(-1),
@@ -566,7 +684,6 @@ test("explicit recapture appends a revision at unchanged source, clears approval
   const after = readHistory(root).screens["1.2/login"]
   assert.equal(after.versions.length, 2)
   assert.deepEqual(after.versions[0], before.versions[0])
-  assert.deepEqual(after.legacy, before.legacy)
   assert.equal(after.approval, undefined)
   assert.deepEqual(after.versions[1].capture, { recipe: "test" })
   assert.equal(screenshotReviews(root, tracker()).screens[0].status, "needs_review")
@@ -650,9 +767,9 @@ test("all recorded screens can use Claude fallback, including unlinked screens, 
   assert.equal(screenshotReviews(root, shared).screens[0].captureStatus, "current")
 })
 
-test("blocked Claude fallback retains Current and Legacy and releases the job lock", async (t) => {
+test("blocked Claude fallback retains Current and releases the job lock", async (t) => {
   const { root, options, record } = setup(t)
-  record({ legacyImage: fixture, legacyRef: "HEAD" })
+  record()
   const history = readHistory(root)
   const jobs = new CaptureJobs(
     root,
@@ -926,13 +1043,13 @@ test("viewer displays recorded screenshots while approval status is still loadin
   await loading
 })
 
-function differenceBrowserFixture(search = "") {
+test("sidebar search matches screens by topic and arrow navigation follows it", () => {
   const html = fs.readFileSync(
     path.join(path.dirname(fileURLToPath(import.meta.url)), "screenshot-viewer.html"),
     "utf8"
   )
   const functions = html.slice(
-    html.indexOf("      function differsFromLegacy"),
+    html.indexOf("      function matchesSearch"),
     html.indexOf("      function renderReview")
   )
   const navigation = html.slice(
@@ -943,62 +1060,26 @@ function differenceBrowserFixture(search = "") {
     id,
     title: `Screen ${id}`,
     topic: "core/workbench",
-    legacyComparison: { byteIdentical: false },
     review: { status: "needs_review" }
   }))
-  let finishApproval
-  const approval = new Promise((resolve) => {
-    finishApproval = resolve
-  })
   const browser = runInNewContext(
-    `${functions}\n${navigation}\nfunction select(id) { activeId = id }\n({ visibleItems, approveAndNext, selectRelative, active: () => activeId })`,
+    `${functions}\n${navigation}\nfunction select(id) { activeId = id }\n({ visibleItems, selectRelative, active: () => activeId })`,
     {
       items,
       activeId: "A",
       archiveView: false,
-      diffMode: true,
       document: {
         getElementById: (id) =>
           ({
-            search: { value: search },
+            search: { value: "  CORE/WORKBENCH  " },
             "review-filter": { value: "all" },
-            "duplicate-filter": { value: "all" },
-            "diff-show-approved": { checked: false }
+            "duplicate-filter": { value: "all" }
           })[id]
-      },
-      approveCurrent: async () => {
-        await approval
-        items[0].review.status = "approved"
       }
     }
   )
-  return { browser, items, finishApproval }
-}
-
-test("difference navigation includes screens matched only by sidebar topic", () => {
-  const { browser } = differenceBrowserFixture("  CORE/WORKBENCH  ")
   assert.equal(browser.visibleItems().length, 3)
   browser.selectRelative(1)
-  assert.equal(browser.active(), "B")
-})
-
-test("approval completion preserves navigation made while the request was pending", async () => {
-  const { browser, items, finishApproval } = differenceBrowserFixture()
-  const saving = browser.approveAndNext()
-  browser.selectRelative(1)
-  assert.equal(browser.active(), "B")
-  finishApproval()
-  await saving
-  assert.equal(items[0].review.status, "approved")
-  assert.equal(items[1].review.status, "needs_review")
-  assert.equal(browser.active(), "B")
-})
-
-test("approval still advances when the approved screen remains selected", async () => {
-  const { browser, finishApproval } = differenceBrowserFixture()
-  const saving = browser.approveAndNext()
-  finishApproval()
-  await saving
   assert.equal(browser.active(), "B")
 })
 
@@ -1111,7 +1192,7 @@ test("surface changes include new files in the loaded bundle and do not hide new
   assert.equal(linkedScreenshotStatus(root, scoped)[0].current.status, "stale")
 })
 
-test("legacy metadata narrowing verifies its original source and cannot bless dirty unknown captures", (t) => {
+test("narrowing old capture metadata verifies its original source and cannot bless dirty unknown captures", (t) => {
   const { root, record } = setup(t)
   fs.mkdirSync(path.join(root, "app/assets/stylesheets"), { recursive: true })
   fs.writeFileSync(path.join(root, "app/assets/stylesheets/core-additions.css"), "original")
@@ -1190,7 +1271,7 @@ test("capture infrastructure edits do not invalidate application images but rema
   assert.equal(linkedScreenshotStatus(root, scoped)[0].current.status, "stale")
 })
 
-test("attaching Legacy while narrowing metadata preserves an old Current source contract", (t) => {
+test("re-recording unchanged source while narrowing metadata preserves an old Current source contract", (t) => {
   const { root, record } = setup(t)
   fs.mkdirSync(path.join(root, "app/assets/stylesheets"), { recursive: true })
   const paths = ["app/view.html", "app/assets/stylesheets/"]
@@ -1206,12 +1287,8 @@ test("attaching Legacy while narrowing metadata preserves an old Current source 
   const scoped = tracker(paths)
   scoped.screenshot_surfaces = { parts: { "01": "application" } }
   const options = scenarioCaptureOptions(root, "1.2", "login-form", [], scoped)
-  recordScreen(root, {
-    ...options,
-    source: sourceFingerprint(root, options.paths),
-    legacyImage: fixture,
-    legacyRef: "HEAD"
-  })
+  const result = recordScreen(root, { ...options, source: sourceFingerprint(root, options.paths) })
+  assert.equal(result.updated, false)
   const screen = readHistory(root).screens["1.2/login"]
   assert.deepEqual(screen.versions, [original])
   assert.deepEqual(screen.paths, paths)

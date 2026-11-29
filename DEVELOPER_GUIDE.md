@@ -13,8 +13,7 @@ This guide provides detailed instructions for developers who want to set up, run
 		- [Docker Based Setup](#docker-based-setup)
 			- [1. Prerequisites](#1-prerequisites)
 			- [2. Setup your environment](#2-setup-your-environment)
-			- [3. Initialize the database (First-time setup only)](#3-initialize-the-database-first-time-setup-only)
-			- [4. Running the app](#4-running-the-app)
+			- [3. Running the app](#3-running-the-app)
 		- [Local Setup](#local-setup)
 			- [Prerequisites](#prerequisites)
 			- [Database Setup](#database-setup)
@@ -111,24 +110,17 @@ Run the Bash based setup script to setup your Docker images:
 bin/setup_docker
 ```
 
-#### 3. Initialize the database (First-time setup only)
+It builds the images, installs dependencies, builds the frontend, and creates, migrates and seeds the database with the sample data. It does not start the server. Re-running it starts from scratch: it deletes all development data, including the database volumes, a running dev server and the `bin/ui_diff_up` baseline.
 
-For first-time Docker users, you need to create and seed the initial database structure. Run this command:
-
-```bash
-docker compose run --rm app bin/rails db:setup
-```
-
-#### 4. Running the app
-
-For a simultaneous pre-Angular-removal / Bootstrap 3 baseline with its own database
-and ports, see [Historical Quepid comparison instance](docs/legacy_comparison.md).
+#### 3. Running the app
 
 Now fire up Quepid locally at http://localhost:3000 (or the port set by `APP_PORT`):
 
 ```bash
 bin/docker server
 ```
+
+The server runs in the `quepid_app` container (the `app` service in `docker-compose.yml`). `bin/docker server` starts it and attaches your terminal: logs stream there, `binding.irb` / `debugger` breakpoints take input there, and Ctrl-C stops the server while the databases and other services keep running. Ctrl-P Ctrl-Q detaches and leaves it running; `bin/docker daemon` starts it in the background, and running `bin/docker server` again re-attaches.
 
 It can take up to a minute for the server to respond as it compiles all the front end assets on the first call.
 
@@ -156,7 +148,7 @@ This approach lets you run Quepid directly on your machine without Docker. It pr
 
 1. **Ruby**: Check `.ruby-version` for the current version of Ruby.  We track the latest releases.  We recommend using a version manager like [rbenv](https://github.com/rbenv/rbenv) or [RVM](https://rvm.io/).
 
-2. **Node.js**: Install Node.js 24.x (`>=24 <25`), as required by `package.json`.
+2. **Node.js**: Install Node.js 26.x (see `.nvmrc`), as required by `package.json` (`>=26 <27`).
 
 3. **Yarn**: Install Yarn package manager.
 
@@ -216,13 +208,13 @@ As you read through the rest of this guide, just ignore the `bin/docker r` part 
 If you want to create some cases that have 100's and 1000's of queries, then do:
 
 ```bash
- bin/docker r bundle exec thor sample_data:large_data
+ bin/docker r thor sample_data:large_data
 ```
 
 or
 
 ```bash
- bundle exec thor sample_data:large_data
+ thor sample_data:large_data
 ```
 
 Solr requests are retried with backoff when the remote Solr is slow or returns 5xx/429.
@@ -239,7 +231,7 @@ To run the Jupyter notebooks for development, you need to run:
 bin/setup_jupyterlite_docker
 ```
 
-or 
+or
 
 ```bash
 bin/setup_jupyterlite
@@ -381,7 +373,7 @@ docker compose exec app yarn test:e2e:ui          # Playwright's interactive UI 
 docker compose exec app yarn test:e2e:update-baselines   # regenerate baseline screenshots
 ```
 
-One-time setup: the Playwright browser binaries aren't part of `node_modules` and don't ship in the app image, so install them once (they only need to be reinstalled if `@playwright/test`'s version changes):
+The Playwright browser isn't part of `node_modules` or the app image. `bin/setup_docker` installs Chromium into the `playwright-browsers` Docker volume, which keeps it across container rebuilds; reinstall it only after `@playwright/test`'s version changes:
 
 ```bash
 docker compose exec app npx playwright install chromium
@@ -391,7 +383,7 @@ Environment variables (all optional, sensible defaults baked in):
 
 * `QUEPID_BASE_URL` — defaults to `http://localhost:3000` when run inside the app container, or `http://localhost:${APP_PORT:-3000}` from the host (see `test/playwright/env.ts`). Override for a different host/port. With `RAILS_RELATIVE_URL_ROOT`, include the subpath (e.g. `http://localhost:3000/quepid-app`); `test/playwright/env.ts` normalizes a trailing slash so relative `page.goto()` paths resolve under the mount.
 * `QUEPID_E2E_EMAIL` / `QUEPID_E2E_PASSWORD` — sign-in credentials used by `auth.setup.ts`, default to the same sandbox login CLAUDE.md documents for the Playwright MCP flow (`quepid+realisticactivity@o19s.com` / `password`). The resulting session is cached at `test/playwright/.auth/user.json` (gitignored).
-* `QUEPID_E2E_CASE_ID` — the case ID the suite navigates to for all case-page specs, defaults to `DEFAULT_RICH_CASE_ID` in `test/playwright/case_helpers.ts` (`"E2E Static Fixture (10s of Queries)"` in the shared dev DB — a clone of case 6 whose try uses a `static` search endpoint, so results are deterministic; that constant's comment explains how to recreate it). **Must be a case with queries** — if your seed data's case has none, the shared `gotoCase()` helper times out waiting for the query list to render, and every case-page spec fails. Override with an ID from your own seed data if it differs, e.g. `QUEPID_E2E_CASE_ID=1`. Note that case IDs in the shared dev DB aren't a fixed fixture — they're just whatever row currently holds that ID, which can drift as the DB is reseeded or mutated over time (e.g. id `1` has been both `"10s of Queries"` and, later, a near-empty `"SOLR CASE"`). If you're regenerating baselines to visually diff against previously committed ones, confirm via `docker compose exec app bundle exec rails runner "puts Case.find(<id>).case_name"` that the ID still resolves to the case you expect before trusting the diff.
+* `QUEPID_E2E_CASE_ID` — the case ID the suite navigates to for all case-page specs, defaults to `RICH_CASE_FIXTURE_ID` in `test/playwright/case_helpers.ts` (`"E2E Static Fixture (10s of Queries)"` in the shared dev DB — a clone of case 6 whose try uses a `static` search endpoint, so results are deterministic; `bin/docker r thor sample_data:e2e_fixture` creates it, and `sample_data` runs it too; it forces id 219 and skips if that id already exists). **Must be a case with queries** — if your seed data's case has none, the shared `gotoCase()` helper times out waiting for the query list to render, and every case-page spec fails. Override with an ID from your own seed data if it differs, e.g. `QUEPID_E2E_CASE_ID=1`. Note that case IDs in the shared dev DB aren't a fixed fixture — they're just whatever row currently holds that ID, which can drift as the DB is reseeded or mutated over time (e.g. id `1` has been both `"10s of Queries"` and, later, a near-empty `"SOLR CASE"`). If you're regenerating baselines to visually diff against previously committed ones, confirm via `docker compose exec app bundle exec rails runner "puts Case.find(<id>).case_name"` that the ID still resolves to the case you expect before trusting the diff.
 
 Structure:
 
@@ -436,7 +428,7 @@ For CSS/layout changes, run `yarn test:visual` inside the existing server contai
 (`docker compose exec app`, or `docker exec <actual-server-name>` for a wrapper-started
 server). This focused suite compares 20 representative desktop/narrow captures
 using native Playwright/Pixelmatch; the full behavioral E2E suite remains separate.
-The screenshot viewer retains dated manual/migration evidence and is not this gate.
+The screenshot viewer retains dated manual-testing evidence and is not this gate.
 
 The suite uses the existing static-search case selected by `QUEPID_E2E_CASE_ID`,
 blocks external browser requests, and exercises forms without submitting writes.
@@ -445,7 +437,7 @@ score PUTs are fulfilled locally while the browser still calculates real scores.
 case must retain the static snapshot and expected queries; an unavailable/drifted
 fixture is a setup failure, not permission to accept different baselines. Run in
 the same container/browser environment as baseline generation. Real external
-search, persistence and wider migration parity remain covered separately.
+search and persistence remain covered separately.
 
 Inspect failures in Playwright's HTML report at
 `test/playwright/test-results/visual-report/index.html` (host-mounted, gitignored).
@@ -502,7 +494,7 @@ For some reason we can't run both with one command, _though we should be able to
 If you want to create a LOT of queries for a user for testing, then run
 
 ```bash
-bin/docker r bundle exec thor sample_data:large_data
+bin/docker r thor sample_data:large_data
 ```
 
 You will have two users, `quepid+100sOfQueries@o19s.com` and `quepid+1000sOfQueries@o19s.com` to test with.
@@ -512,7 +504,7 @@ You will have two users, `quepid+100sOfQueries@o19s.com` and `quepid+1000sOfQuer
 If you want to test the Jupyterlite notebooks, or work with a "real" case and book, then run
 
 ```bash
-bin/docker r bundle exec thor sample_data:haystack_party
+bin/docker r thor sample_data:haystack_party
 ```
 
 You will have lots of user data from the Haystack rating party book and case to work with. This data is sourced from the public case https://go.quepidapp.com/case/6789/try/12?sort=default and https://go.quepidapp.com/books/25
@@ -594,6 +586,8 @@ Additionally, there are some Docker-specific convenience scripts in the `bin/` d
 
 - `bin/docker` - Wrapper for common Docker Compose operations (see `bin/docker` for usage)
 - `bin/setup_docker` - Initial Docker environment setup
+- `bin/ci` - Runs the local CI steps in `config/ci.rb` (style, security audits, tests); GitHub Actions mirrors them
+- `bin/cleanup_branches.sh` - Deletes stale branches on GitHub after asking for confirmation: branches whose pull request is merged or closed and whose last commit is over 90 days old (`--days N` to change), and Renovate branches with no open pull request. It never deletes the default branch, branches with an open pull request, or branches that never had one (those are listed for review). A deleted branch can be brought back from its closed PR's "Restore branch" button. Needs the GitHub CLI (`gh`), logged in; run with `--dry-run` first
 
 Rake is great for simple tasks that depend on the application environment, and default tasks that come by default with Rails.
 
@@ -637,7 +631,7 @@ bin/docker r bin/rake test:stylelint
 To see available tasks:
 
 ```bash
-bin/docker r bundle exec thor list
+bin/docker r thor list
 ```
 
 Additional documentation is in [Operating Documentation](docs/operating_documentation.md#scripting-users-cases-ratings).
@@ -751,7 +745,7 @@ docker compose up -d mysql
 docker compose run --rm app bin/rake db:setup
 ```
 
-6. Update your docker-compose.prod.yml file to use your image by updating the image version in the app 
+6. Update your docker-compose.prod.yml file to use your image by updating the image version in the app
 ```yaml
 image: o19s/quepid:10.0.0
 ```
@@ -793,10 +787,10 @@ Quepid supports OpenID Connect (OIDC) authentication. To test this functionality
 
    The development environment includes a Keycloak container set up in the `docker-compose.yml` file. When running the development environment with Docker, Keycloak will be available at http://localhost:9080.
 
-   - Default admin credentials: 
+   - Default admin credentials:
      - Username: `admin`
      - Password: `password`
-     
+
 The below steps are only if you want to customize the setup, and for basic testing you can skip.
 
 3. **Configure Quepid for OIDC**:
@@ -830,7 +824,7 @@ The below steps are only if you want to customize the setup, and for basic testi
 
 5. **Test the Integration**:
 
-   Restart Quepid and you should see an "OpenID Connect" button on the login page. 
+   Restart Quepid and you should see an "OpenID Connect" button on the login page.
    When clicked, it will redirect you to the Keycloak login page.
 
 For production deployments, you would typically configure Quepid to use your organization's existing OIDC provider (like Okta, Auth0, Azure AD, etc.) rather than Keycloak.
@@ -1021,7 +1015,9 @@ case workspace's scores and search results cannot: live search runs browser → 
 scoring runs client-side, so the server never sees the documents and has nothing to render from.
 Those re-render from a client-side store that Stimulus controllers subscribe to, writing the DOM
 directly. Reach for a Turbo Stream only when Rails is the source of truth for what changed; on this
-page that is the exception, not the default.
+page that is the exception, not the default. A rating must update scores immediately: the `scoring`
+store's `rating-changed` event triggers a client-side `scoreAll()` (`utils/live_query_events.js`),
+not a server round trip.
 
 ### Stimulus conventions
 
@@ -1390,6 +1386,30 @@ a new endpoint. Startup warns about incompatible
 existing endpoints without changing them. Review those endpoints explicitly;
 this flag does not migrate their settings or prevent their existing direct searches.
 The credential-only proxy setting remains independently configurable.
+
+## Proxying to internal search engines
+
+The proxy refuses targets that resolve to loopback, link-local or private
+addresses (RFC1918, carrier-grade NAT, IPv6 unique-local) to prevent SSRF.
+Anything not explicitly allowed stays blocked.
+
+To proxy to an engine on an internal network, set
+`PROXY_ALLOWLIST_ADMIN_MANAGED=true` and restart once. Quepid administrators
+then get a Proxy Allowlist page in the admin area, where they can add, edit and
+remove networks (CIDR ranges or single IPs) and hostnames, without a further
+restart. A network entry matches on the resolved IP, and every address a
+hostname resolves to must be allowed; a host entry may reach private addresses
+for that name, but link-local addresses (including cloud metadata) stay
+blocked either way. Entries have hard limits: they can never reach loopback
+(including `0.0.0.0`) or link-local addresses, and networks broader than /16
+(IPv4) or /48 (IPv6) are refused. Changes apply to the next proxied request.
+Each entry records who added it and who last changed it, and every add, edit
+and remove is written to the Rails log. Entries apply to every logged-in
+user's proxy requests, and the first account to sign up becomes an
+administrator, so only enable the flag once your administrator accounts
+exist. Turning the flag off ignores stored entries without deleting them. The
+development `docker-compose.yml` turns the flag on so the end-to-end tests
+cover the page.
 
 ## Seed Data
 

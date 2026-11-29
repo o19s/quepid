@@ -3,6 +3,8 @@
 require 'test_helper'
 
 class CasesControllerTest < ActionDispatch::IntegrationTest
+  UNRATED_FROG = '[title="Hop to it! There are unrated results!"]'
+
   let(:user) { users(:random) }
 
   setup do
@@ -114,7 +116,7 @@ class CasesControllerTest < ActionDispatch::IntegrationTest
 
     assert_response :success
     assert_select 'tbody tr', count: 1 do
-      assert_select 'td', text: '98.765'
+      assert_select 'td', text: /\A\s*98\.765\b/
       assert_select 'td', text: user.fullname
     end
     assert_equal 1, loaded_scores
@@ -148,6 +150,78 @@ class CasesControllerTest < ActionDispatch::IntegrationTest
     assert_select 'tr', text: /Ratings badge unrated/ do
       assert_select 'span.badge', count: 0
     end
+  end
+
+  test 'index owner toggles narrow to owned or shared cases; none, both or unknown list all' do
+    create_owner_filter_cases
+    all = %w[mine shared orphaned]
+    expectations = {
+      []              => [ [], all ],
+      %w[mine]        => [ %w[mine], %w[mine] ],
+      %w[shared]      => [ %w[shared], %w[shared orphaned] ],
+      %w[mine shared] => [ %w[mine shared], all ],
+      %w[nobody]      => [ [], all ],
+    }
+
+    expectations.each do |owner, (checked, labels)|
+      get cases_url(q: 'Owner filter', owner: owner)
+
+      assert_response :success
+      assert_equal checked, css_select('input.btn-check[name="owner[]"][checked]').map { |input| input['value'] }, "owner=#{owner.inspect}"
+      assert_equal labels.map { |label| "Owner filter #{label}" }.sort,
+                   css_select('tbody tr td:nth-child(2)').map { |cell| cell.text.strip }.sort, "owner=#{owner.inspect}"
+    end
+  end
+
+  test 'index does not offer the first-case prompt when the owner filter matches nothing' do
+    Case.where(owner: user).find_each { |kase| kase.update!(owner: users(:random_1)) }
+
+    get cases_url(owner: %w[mine])
+
+    assert_response :success
+    assert_select 'tbody tr', count: 0
+    assert_no_match(/Create your first case/, response.body)
+  end
+
+  test 'index marks a case whose latest run left results unrated' do
+    unrated = Case.create!(case_name: 'Frog unrated', owner: user)
+    unrated.scores.create!(try: unrated.tries.first, score: 0.5, user: user, all_rated: false)
+    rated = Case.create!(case_name: 'Frog rated', owner: user)
+    rated.scores.create!(try: rated.tries.first, score: 0.5, user: user, all_rated: true)
+    Case.create!(case_name: 'Frog never run', owner: user)
+
+    get cases_url(q: 'Frog')
+
+    assert_response :success
+    assert_select 'tr', text: /Frog unrated/ do
+      assert_select UNRATED_FROG, count: 1
+    end
+    assert_select 'tr', text: /Frog rated/ do
+      assert_select UNRATED_FROG, count: 0
+    end
+    assert_select 'tr', text: /Frog never run/ do
+      assert_select UNRATED_FROG, count: 0
+    end
+  end
+
+  test 'index shows the last run as a relative time' do
+    kase = Case.create!(case_name: 'Relative last run', owner: user)
+    run_at = 2.hours.ago.change(usec: 0)
+    kase.scores.create!(try: kase.tries.first, score: 0.5, user: user, created_at: run_at, updated_at: run_at)
+
+    get cases_url(q: 'Relative last run')
+
+    assert_response :success
+    assert_select 'tbody tr time[data-local="time-ago"][datetime=?]', run_at.utc.iso8601
+  end
+
+  test 'index archive confirmation says where archived cases go' do
+    Case.create!(case_name: 'Archive hint', owner: user)
+
+    get cases_url(q: 'Archive hint')
+
+    assert_response :success
+    assert_select 'form[data-turbo-confirm*=?]', 'through the "Archived" checkbox in the Relevancy Cases listing page'
   end
 
   test 'index displays Never Run and System for missing scores and score users' do
@@ -320,5 +394,19 @@ class CasesControllerTest < ActionDispatch::IntegrationTest
     assert_response :see_other
     assert_redirected_to cases_path
     assert kase.reload.archived
+  end
+
+  private
+
+  # Three cases the user sees through a shared team: one they own, one a teammate owns
+  # and one whose owner is gone.
+  def create_owner_filter_cases
+    teammate = users(:random_1)
+    team = Team.create!(name: 'Owner filter team')
+    team.members << user
+    team.members << teammate
+    [ user, teammate, nil ].zip(%w[mine shared orphaned]).each do |owner, label|
+      Case.create!(case_name: "Owner filter #{label}", owner: owner).teams << team
+    end
   end
 end

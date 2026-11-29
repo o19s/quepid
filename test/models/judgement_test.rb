@@ -5,6 +5,7 @@
 # Table name: judgements
 #
 #  id                          :bigint           not null, primary key
+#  confidence                  :float(24)
 #  explanation                 :text(65535)
 #  judge_later                 :boolean          default(FALSE)
 #  rating                      :float(24)
@@ -152,12 +153,36 @@ class JudgementTest < ActiveSupport::TestCase
       assert_equal 'it gave no rating', reason_for(nil)
     end
 
+    it 'recognizes an off-scale rating annotated by JudgementFinalizer' do
+      judgement = Judgement.new(query_doc_pair: pair, user: ai, rating: 3.0, explanation: 'Good.')
+      JudgementFinalizer.call(judgement, scale: JudgeScale.new([ 0, 1 ]))
+
+      assert_equal "its rating wasn't one of the book's scale values", judgement.unrateable_reason
+    end
+
+    it 'reports a missing rating when the explanation only mentions the scale' do
+      explanations = [
+        "Cannot rate a document outside this book's scale.",
+        'This document falls outside the scale.',
+        "Example: [LLM returned rating 3.0, outside this book's scale [0, 1]]. No rating given.",
+        "[LLM returned rating N/A, outside this book's scale [0, 1]]"
+      ]
+      explanations.each do |explanation|
+        judgement = Judgement.new(query_doc_pair: pair, user: ai, rating: nil, explanation: explanation)
+        JudgementFinalizer.call(judgement, scale: JudgeScale.new([ 0, 1 ]))
+
+        assert_equal 'it gave no rating', judgement.unrateable_reason, explanation
+      end
+    end
+
     it 'gives an escalated judgement its own reason, not the one it quotes from the judge before it' do
       source = pair.judgements.create!(user: ai, unrateable: true)
-      escalated = Judgement.new(query_doc_pair: pair, user: AiJudge.create!(name: 'Backup'), unrateable: true, escalated_from_judgement: source,
-                                explanation: 'Escalated from Robo, whose answer was unrateable: Jev rated 1. [confidence 0.73 is ' \
-                                             "below this judge's minimum confidence of 0.8, so it was marked unrateable]\n\n" \
-                                             'Mostly relevant. [LLM returned rating 2.0, outside the scale [0, 1]]')
+      escalated = Judgement.new(query_doc_pair: pair, user: AiJudge.create!(name: 'Backup'), rating: 2.0,
+                                escalated_from_judgement: source, explanation: 'Mostly relevant.')
+      JudgementFinalizer.call(escalated, scale: JudgeScale.new([ 0, 1 ]))
+      escalated.explanation = 'Escalated from Robo, whose answer was unrateable: Jev rated 1. [confidence 0.73 is ' \
+                              "below this judge's minimum confidence of 0.8, so it was marked unrateable]\n\n" \
+                              "#{escalated.explanation}"
 
       assert_equal "its rating wasn't one of the book's scale values", escalated.unrateable_reason
     end
@@ -165,6 +190,70 @@ class JudgementTest < ActiveSupport::TestCase
     it 'says nothing for a rateable judgement or a person' do
       assert_nil reason_for('fine', unrateable: false)
       assert_nil reason_for('no idea', user: users(:matt))
+    end
+  end
+
+  describe 'confidence' do
+    let(:query_doc_pair) { query_doc_pairs(:one) }
+
+    def judged rating:, confidence:
+      Judgement.create!(user: users(:random), query_doc_pair: query_doc_pair, rating: rating, confidence: confidence)
+    end
+
+    test 'is optional, and must be between 0 and 1 when given' do
+      assert_predicate Judgement.new(query_doc_pair: query_doc_pair, rating: 1), :valid?
+      [ 0, 0.5, 1 ].each { |c| assert_predicate Judgement.new(query_doc_pair: query_doc_pair, rating: 1, confidence: c), :valid? }
+      [ -0.1, 1.1, 'sure' ].each { |c| assert_not_predicate Judgement.new(query_doc_pair: query_doc_pair, rating: 1, confidence: c), :valid? }
+    end
+
+    test 'a new rating saved without a confidence drops the old one' do
+      judgement = judged(rating: 1, confidence: 0.4)
+      judgement.update!(rating: 3)
+
+      assert_nil judgement.reload.confidence
+    end
+
+    test 'a re-run that repeats both rating and confidence keeps it' do
+      judgement = judged(rating: 1, confidence: 0.4)
+      judgement.update!(rating: 2, confidence: 0.4)
+
+      assert_in_delta 0.4, judgement.reload.confidence
+    end
+
+    test 'saving without touching the rating keeps it' do
+      judgement = judged(rating: 1, confidence: 0.4)
+      judgement.update!(explanation: 'edited')
+
+      assert_in_delta 0.4, judgement.reload.confidence
+    end
+
+    test 'an unrateable judgement keeps the confidence it was rejected for' do
+      judgement = judged(rating: 1, confidence: 0.2)
+      judgement.mark_unrateable!
+
+      assert_in_delta 0.2, judgement.reload.confidence
+    end
+
+    test 'a failed save does not leak confidence tracking into a later save on the same object' do
+      judgement = judged(rating: 1, confidence: 0.4)
+      other = Judgement.create!(user: users(:doug), query_doc_pair: query_doc_pair, rating: 1)
+
+      # This attempt assigns a confidence but fails for an unrelated reason (a duplicate
+      # user_id on this pair), so it never reaches the point where confidence tracking would
+      # normally reset.
+      judgement.user_id = other.user_id
+      judgement.rating = 2
+      judgement.confidence = 0.4
+      assert_not judgement.save
+
+      # A later, unrelated save on this same object must still apply the "rating changed
+      # without a confidence" rule -- it must not still think a confidence was just assigned
+      # because of the earlier failed attempt.
+      judgement.user_id = users(:random).id
+      judgement.rating = 3
+      assert judgement.save
+
+      assert_nil judgement.reload.confidence
     end
   end
 end

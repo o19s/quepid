@@ -89,7 +89,7 @@ class LlmProvider
     chat model: it answers with a rating, a probability distribution and a
     confidence, and cannot return a rating outside your scale.<br>
     <b>URL:</b> <code>https://api.typesafe.ai</code> (fixed)<br>
-    <b>Model:</b> <code>jev-latest</code> (fixed)<br>
+    <b>Model:</b> <code>jev-latest</code>, or a specific version to pin it<br>
     <b>Key:</b> Your TypeSafe API key from
     <a href="https://console.typesafe.ai/keys" target="_blank" rel="noopener">console.typesafe.ai/keys</a><br>
     <b>API Version:</b> Not used<br>
@@ -148,11 +148,11 @@ class LlmProvider
       key:                 'openai',
       label:               'OpenAI',
       default_service_url: 'https://api.openai.com',
-      default_model:       'gpt-4o',
+      default_model:       'gpt-6-luna',
       help_html:           <<~HTML.squish,
         <strong>OpenAI</strong> &mdash; Direct API access.<br>
         <b>URL:</b> <code>https://api.openai.com</code><br>
-        <b>Model:</b> e.g. <code>gpt-4o</code>, <code>gpt-4.1</code><br>
+        <b>Model:</b> e.g. <code>gpt-6-luna</code><br>
         <b>Key:</b> Your OpenAI API key (starts with <code>sk-</code>)<br>
         <b>API Version:</b> Leave blank
       HTML
@@ -162,11 +162,11 @@ class LlmProvider
       label:               'Azure OpenAI',
       auth_style:          :api_key,
       default_service_url: 'https://RESOURCE.openai.azure.com',
-      default_model:       'gpt-4.1',
+      default_model:       'gpt-6-luna',
       help_html:           <<~HTML.squish,
         <strong>Azure OpenAI</strong> &mdash; OpenAI models hosted on Azure.<br>
         <b>URL:</b> <code>https://YOUR-RESOURCE.openai.azure.com</code><br>
-        <b>Model:</b> Your deployment name, e.g. <code>gpt-4.1</code>, <code>gpt-5.1</code><br>
+        <b>Model:</b> Your deployment name, e.g. <code>gpt-6-luna</code>, <code>gpt-6-sol</code><br>
         <b>Key:</b> Azure resource API key<br>
         <b>API Version:</b> Set to use deployment-based routing
         (e.g. <code>2024-12-01-preview</code>), or leave blank for <code>/openai/v1/</code> path
@@ -178,11 +178,11 @@ class LlmProvider
       auth_style:          :api_key,
       default_service_url: 'https://RESOURCE.services.ai.azure.com',
       default_api_version: '2025-01-01-preview',
-      default_model:       'gpt-4o',
+      default_model:       'gpt-6-luna',
       help_html:           <<~HTML.squish,
         <strong>Azure AI Foundry</strong> &mdash; Unified Azure AI endpoint.<br>
         <b>URL:</b> <code>https://YOUR-RESOURCE.services.ai.azure.com</code><br>
-        <b>Model:</b> Model name, e.g. <code>gpt-4o</code><br>
+        <b>Model:</b> Model name, e.g. <code>gpt-6-luna</code><br>
         <b>Key:</b> Azure AI services key<br>
         <b>API Version:</b> Defaults to <code>2025-01-01-preview</code>
       HTML
@@ -265,7 +265,7 @@ class LlmProvider
       adapter:               'LlmJudgeAdapters::Jev',
       default_service_url:   'https://api.typesafe.ai',
       default_model:         'jev-latest',
-      read_only_fields:      %w[llm_service_url llm_model llm_api_version],
+      read_only_fields:      %w[llm_service_url llm_api_version],
       default_system_prompt: JEV_SYSTEM_PROMPT,
       prompt_label:          'Judging instructions',
       prompt_hint:           'Jev has no system prompt: this text is sent as the instructions on the ' \

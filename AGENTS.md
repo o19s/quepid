@@ -4,12 +4,15 @@
 
 Follow [DEVELOPER_GUIDE.md](DEVELOPER_GUIDE.md) for development conventions.
 
-- Preserve behavior unless the user specifically authorizes a change. Refactoring or simplifying architecture does not authorize behavioral improvements or pre-existing bug fixes.
-- Establish and verify existing edit/shared-state, persistence, refresh, validation, failure and navigation contracts. Do not rewrite tests or scenarios to justify changed behavior; leave work incomplete if parity is unresolved.
+- Preserve behavior unless the user specifically authorizes a change.
+  - Refactoring or simplifying architecture does not authorize behavioral improvements or pre-existing bug fixes.
+- Establish and verify existing edit/shared-state, persistence, refresh, validation, failure and navigation contracts.
+  - Do not rewrite tests or scenarios to justify changed behavior; leave work incomplete if parity is unresolved and report to user.
 - Fix regressions while retaining the authorized implementation. Ask before a broad rollback.
 - Keep changes focused. Before substantive renames, file moves, broad rewrites or other unrequested churn, ask with the proposed change, reason and smaller alternative. General refactoring instructions do not authorize that churn; specific approval persists.
-- **Rules go in this repo, never only in agent memory.** When the user gives a standing rule, preference or workflow requirement, write it into this file (or the doc it links to) in the same turn, then tell the user where.
-  - Check the existing rules first so each rule is stated once.
+- **Rules go in this repo, never only in agent memory.**
+- Check the existing rules first so each rule is stated once.
+- When retiring or consolidating a skill or doc, carry over every standing rule that still applies. Before editing, ask with the rules you propose to carry over (and where), and the content you propose to drop as specific to finished work.
 - **Preserve existing and imported documentation wording and structure.** Change it only for factual corrections, necessary task-related updates or an explicitly requested rewrite; do not condense, reorganize or restyle it merely to improve presentation.
 
 ## General Configuration / Execution
@@ -17,7 +20,7 @@ Follow [DEVELOPER_GUIDE.md](DEVELOPER_GUIDE.md) for development conventions.
 - We run Quepid in Docker primarily, don't run Rails and other build tasks locally.
 - To set up the environment use:
     `bin/setup_docker`.
-- Follow [DEVELOPER_GUIDE.md — Running the app](DEVELOPER_GUIDE.md#4-running-the-app) for the established startup workflow (`bin/docker s` / `bin/docker q`).
+- Follow [DEVELOPER_GUIDE.md — Running the app](DEVELOPER_GUIDE.md#3-running-the-app) for the established startup workflow (`bin/docker s` / `bin/docker q`).
     - Start the server when needed without asking for confirmation; reuse it when running.
     - Do not change developer scripts or Compose configuration to work around agent execution mistakes.
 - Do not stop (you may restart) the dev server unless the user explicitly asks. Leave it running across tasks.
@@ -42,21 +45,20 @@ Follow [DEVELOPER_GUIDE.md](DEVELOPER_GUIDE.md) for development conventions.
 
 ## Docker
 - **Check before starting Docker.**
-    - Inspect `docker compose ps -a app` and the configured host port. The existing wrapper uses `docker compose run`, so a healthy server may be named `quepid-app-run-*`; an empty `docker compose ps app` does not prove the server is stopped. Identify and reuse the actual server container.
-    - The three app instances are permanent (current :3000, historical :3001, diff baseline :3003; see [Screenshot capture and diffing](docs/screenshot_review.md)).
-    - If the current server's container exists but is stopped, restart it with `docker start <name>`. Only when no current-server container exists at all, create one with `bin/docker q`, without asking for confirmation.
-    - Don't use `bin/docker s` for this: it runs with `--rm`, so stopping it deletes the container. Never invoke startup again just to run a command or test. Leave the server running across tasks.
+    - Inspect `docker compose ps -a app` and the configured host port. The dev server runs in the `app` service container, `quepid_app` (`bin/docker s` / `q` start it with `docker compose up`). A server started before that change may still be a `quepid-app-run-*` container serving the port; identify and reuse the actual server container.
+    - The two app instances are permanent (current :3000, diff baseline :3003; see [Screenshot capture and diffing](docs/screenshot_review.md)).
+    - If the server is stopped, start it with `bin/docker q` (`docker compose up -d app`), without asking for confirmation; it reuses `quepid_app`. Don't use `bin/docker s` for this: it attaches to the server's terminal. Never invoke startup again just to run a command or test. Leave the server running across tasks.
     - `lsof -nP -iTCP:${APP_PORT:-3000} -sTCP:LISTEN`.
     - A port-3000 bind error is not permission to stop anything, retry, or create a throwaway app. Resolve the exact owner and report it.
 - **Run commands inside the existing server container.**
-    - Use `docker compose exec app` for the Compose service container, or `docker exec <actual-server-container-name>` for a server started by `bin/docker s` / `q`. For example, run Rails tests in that container rather than starting a new app-run container.
+    - Use `docker compose exec app`, which reaches `quepid_app`; use `docker exec <name>` only for an older `quepid-app-run-*` server. For example, run Rails tests in that container rather than starting a new app-run container.
     - While the diff baseline runs, `docker compose exec app` can land in `quepid_app_ui_diff`, which mounts `../quepid-ui-diff-worktree` and its own database. Confirm the container mounting this checkout at `/srv/app` and use `docker exec <that-name>` instead.
-- **For an authorized server image update, preserve the inspected startup command.** Compose does not retain command overrides from a previous `run`; the dev server uses `foreman s -f Procfile.dev`. Reuse the wrapper startup command with `--no-deps` when dependency configuration has changed, so an app runtime update cannot also recreate a database service.
+- **For an authorized server image update, recreate only the app.** The server's command (`foreman s -f Procfile.dev`) lives in `docker-compose.yml`. Use `docker compose up -d --no-deps app` so an app runtime update cannot also recreate a database service.
 - Wait for tests and other commands in the server container to finish before restarting it; a restart terminates those checks.
 - Keep `app` immediately after `docker compose exec` so the command matches the approved Docker execution rule. For environment overrides, use `docker compose exec app env KEY=value command ...`; do not put `-e KEY=value` before `app`.
 - **Never use `bin/docker r`, `b`, or `c`, or any other `docker compose run`, for agent commands.**
     - Those wrappers create new throwaway containers. Use `exec` in the actual server so installed tools remain available throughout the session.
-    - Restart a stopped server container rather than creating a new one, as described above. A new container is never the fallback, including when it is missing gems or other dependencies.
+    - Restart a stopped server container rather than creating a new one. A new container is never the fallback, including when it is missing gems or other dependencies.
 - Container recreation between server sessions is acceptable; preserve host-mounted or volume-backed data.
     - Do not pull images, rebuild Docker images, or run setup unnecessarily.
     - If multiple servers exist, report their exact names and ask before stopping them.
@@ -75,22 +77,30 @@ Follow [DEVELOPER_GUIDE.md](DEVELOPER_GUIDE.md) for development conventions.
 
 ## Frontend
 
-- The core case app uses Rails-rendered HTML, vanilla JS, StimulusJS, and Hotwire.
-- For Stimulus migrations, keep static page structure and copy in Rails ERB partials. JavaScript should own behavior, state, and genuinely dynamic repeated content only; do not put a mostly-static page or modal's HTML into `innerHTML` template strings. If a dynamic modal needs a shell, render the shell in ERB and populate its targets.
+- The core app uses Rails-rendered HTML, vanilla JS, StimulusJS, and Hotwire.
+- JavaScript should own behavior, state, and genuinely dynamic repeated content only; do not put a mostly-static page or modal's HTML into `innerHTML` template strings.
+- If a dynamic modal needs a shell, render the shell in ERB and populate its targets.
+- Some features deliberately differ between the case workspace and the Rails pages (e.g. `share-case-core` vs `share-case`). Do not collapse them into one partial or interaction model without an explicit product decision; see [Per-surface contracts](docs/core_ui_implementation_reference.md#6-per-surface-contracts).
+  - Shared building blocks are fine when each surface keeps its own UX. Do not make one surface match the other unless asked. Verify and screenshot both surfaces; neither is the source of truth for the other.
 
 
 ## Backend
 
-- We are currently using Rails 8.1.4 and Ruby 4.0.7.
+- We are currently using Rails 8.1.4.1 and Ruby 4.0.7.
 - Tests for Ruby are written in Minitest.
 - Long-running work uses ActiveJob + SolidQueue, ActionCable pushes state to the frontend.
 - Solr JSONP forces the case page to HTTP while the rest may be HTTPS. When touching `CoreController` or SSL config, make sure to take this into consideration.
-- **Turbo navigation:** Drive is the default on ordinary Rails management/admin pages. Follow [DEVELOPER_GUIDE.md — Turbo navigation](DEVELOPER_GUIDE.md#turbo-navigation) for form responses, confirmations, caching, and opt-outs. The case workspace and standalone analytics retain full-page boundaries; see [Turbo on the case page](DEVELOPER_GUIDE.md#turbo-on-the-case-page) before changing either lifecycle.
+  - A protocol switch reloads the case page carrying try/wizard state in URL params (`searchEngine`, `searchUrl`, `apiMethod`, `fieldSpec`), which `CoreController#populate_from_params` restores onto the try. Keep that round trip working.
+- **Turbo navigation:** Drive is the default on ordinary Rails management/admin pages.
+  - Follow [DEVELOPER_GUIDE.md — Turbo navigation](DEVELOPER_GUIDE.md#turbo-navigation) for form responses, confirmations, caching, and opt-outs.
+  - The case workspace and standalone analytics retain full-page boundaries; see [Turbo on the case page](DEVELOPER_GUIDE.md#turbo-on-the-case-page) before changing either lifecycle.
 
 
 ## JavaScript
 
+- Use Node.js 26.x everywhere; follow [the development prerequisites](DEVELOPER_GUIDE.md#prerequisites-1) for the supported runtime and keep version selectors, Docker images, CI and Node type definitions aligned.
 - Use yarn instead of npm for package management.
+- When a change removes the last caller of a module, service or event, delete it in the same change: the module, its specs, and any emitters or listeners left with nothing on the other end. Do not leave unreachable code.
 
 
 ## Tests
@@ -119,24 +129,15 @@ Follow [DEVELOPER_GUIDE.md](DEVELOPER_GUIDE.md) for development conventions.
 - For separate concurrent Playwright invocations, use distinct artifact/report directories and isolate writable auth/test state. Serialize invocations only while those resources remain shared; this does not restrict workers within one invocation.
 - Run Playwright E2E tests via `docker compose exec app yarn test:e2e`, with `docker compose exec app npx playwright install chromium` once. Requires the app already running (see Docker above).
 - This is a separate, checked-in test suite under `test/playwright/` — not the same thing as the Playwright MCP interactive tool described below. See DEVELOPER_GUIDE.md's "Playwright E2E" section for env vars and full details.
+- A spec for a changed flow performs its key action (share, save, import, rate → score badge updates), not only opening the modal. Add or extend one when none does.
 - **Any spec that creates a row in the shared dev DB (a user, a team, a case) must delete it in a `test.afterAll`** — See DEVELOPER_GUIDE.md's "Playwright E2E" section for the cleanup pattern to copy.
 
 ### Manual testing tracker (`docs/manual-testing/`)
 
-- Follow the timestamp rules in [DEVELOPER_GUIDE.md — Manual testing tracker](DEVELOPER_GUIDE.md#manual-testing-tracker). Preserve actual verification timestamps.
-
-- Proactively offer a representative sample batch when browser verification spans many flows or would slow incremental development. Name the proposed sample and deferred coverage. Once sampling is authorized, carry out that batch without asking again on every commit; follow the sampling policy in DEVELOPER_GUIDE.md. Do not make a full Playwright sweep the default gate for each commit.
-
-- When observed behavior differs from a manual scenario's expectation, compare it with the same surface on pre-deangularization `main` before classifying it or proposing a fix. Go back far enough to recover the Angular implementation (months if needed), record the baseline commit and source evidence, and distinguish migration regressions, pre-existing defects, and unsupported test expectations. Historical source inspection is not a live historical replay; state that limit explicitly.
-
-- `docs/manual-testing/*.md` is the human-readable manual test script. - `docs/manual-testing/tracking.yml` tracks, per numbered scenario, when it was last actually driven end-to-end (via Playwright MCP or by hand), the result, and which source `paths` that scenario exercises.
-
-- Before starting work that touches a tracked path, or when asked to do a manual testing pass: run `bin/manual_test_status` (plain `ruby`, no Docker/Rails boot needed) to see what's due — never run, stale (> `policy.default_max_age_days`, default 90), or whose `paths` changed (committed **or uncommitted**) since `last_run`. Use `--due-only` to filter, `--part 07` to scope to one part, `--paths-for 3.2` to see what a scenario tracks.
+- Use the [`manual-testing` skill](.agents/skills/manual-testing/SKILL.md) to run, sample, compare and record scenarios.
+- Before starting work that touches a tracked path, or when asked to do a manual testing pass: run `bin/manual_test_status` (plain `ruby`, no Docker/Rails boot needed) to see what's due — never run, stale (> `policy.default_max_age_days`, default 90), or whose `paths` changed (committed **or uncommitted**) since `last_run`.
 - After changing code, check whether any tracked `paths` match your diff (`bin/manual_test_status` will surface it as "uncommitted changes in ...").
 - Age-expired scenarios (flagged solely because `last_run` is past `default_max_age_days`, with no path change involved) are also yours to act on, not just report: when a session touching this repo notices one via `bin/manual_test_status`, drive it through Playwright MCP and update `tracking.yml` in that same session — don't wait to be asked, and don't leave it sitting as a report for a human to run later.
-- After running a scenario (pass or fail), update its entry in `tracking.yml`: `last_run` (today, UTC), `result` (`pass` / `pass_with_fixes` / `fail` / `blocked`), and `notes` on what was actually covered and what wasn't (partial coverage is normal — say so rather than implying the whole scenario was exhaustively verified; `tracking.yml`'s own header has the length guidance — brief for a clean pass, as long as it takes to be useful when the pass found and fixed something). Only set `last_run` for scenarios you actually exercised; leave others alone (`null` is honest and useful).
-- Update the tracker before moving to another scenario. During a long scenario, record verified checkpoints as you go, explicitly label the coverage as partial/in progress and name pending checks; do not leave an older result in place until the whole sweep finishes. The result describes only the recorded coverage. Replace the checkpoint notes with the final coverage and outcome when finished.
-- If a scenario's source moves or a new one is added, update `paths`/add an entry — the tracker is only as useful as its path mappings.
 - **Feature parity, not just staleness:** the checks above only re-verify scenarios that *already exist*. When a PR adds, removes, or materially changes user-facing functionality, also update the prose itself, in the same PR:
     - add a new numbered scenario (with `paths`) for new functionality,
     - delete/mark obsolete the scenario for removed functionality,
@@ -146,14 +147,7 @@ Follow [DEVELOPER_GUIDE.md](DEVELOPER_GUIDE.md) for development conventions.
 ## Documentation
 
 - Documentation goes in the `docs` directory, not a toplevel `doc` directory.
-- Keep provenance tags and the migration skill until remaining work is classified and closed. Archive completed plans only after their acceptance criteria pass; retain links to unresolved criteria and historical evidence.
-- Every actionable item in `docs/todo/todo.md` must carry a provenance marker:
-  `[MIGRATION]` for defects introduced by or required to complete AngularJS
-  removal, `[MIGRATION-FOLLOWUP]` for related cleanup that is not necessarily a
-  regression, and `[PREEXISTING]` for defects that predate the removal. When
-  reviewing migration work, use these markers to keep pre-existing defects out
-  of the migration-fix scope; preserve or update the marker when moving or
-  splitting an item.
+- Outstanding work lives in `docs/todo/backlog.md`, each item rated `P I C` (priority, simplification impact, complexity) as its table explains. Remove an entry when it is done; record deliberate decisions not to change something in `docs/todo/NOT-DOING.md`. Archive completed plans only after their acceptance criteria pass.
 - To understand the data model used by Quepid, consult `./docs/data_mapping.md`.
 - To understand how the application is built, consult `./docs/app_structure.md`.
 - **Documentation audience and authority:** human-facing guides (DEVELOPER_GUIDE.md and dedicated guides under `docs/`) are authoritative for shared development workflows and conventions. AGENTS.md and skills link to those guides rather than restating their rules. Agent-specific execution, approval, scope and recovery rules belong in AGENTS.md or `.agents/skills/**/SKILL.md`.
@@ -162,6 +156,7 @@ Follow [DEVELOPER_GUIDE.md](DEVELOPER_GUIDE.md) for development conventions.
 
 ## Code Style
 
+- Before writing or reviewing Rails code (queries, validations, controllers, concerns, naming) or UI (views, CSS, Stimulus controllers), follow [AI coding style guide](docs/ai_coding_styleguide.md).
 - Instead of treating true/false parameters as strings in controller methods use our helper `archived = deserialize_bool_param(params[:archived])` to make them booleans.
 - Urls generated should never start with / as we need relative links.
 - In Ruby we say `credentials?` versus `has_credentials?` for predicates.
@@ -179,7 +174,7 @@ Quepid **does not** use one global JS style. Write **new** code to modern conven
 - ESLint covers the wider modern tree (`controllers/`, `modules/`, entry bundles, etc.) and the JavaScript tests under `test/javascript/`; follow the conventions above when you add specs.
     - Pre-commit runs ESLint and Prettier on staged files — run them yourself before finishing: `docker compose exec app npx eslint app/javascript/path/to/file.js` or tree-wide `docker compose exec app yarn lint:js` and `yarn format:js:check`.
 - Do not fall back to legacy habits (`var`, semicolons) on Stimulus/importmap code.
-- **Importmap bare paths** — `import { apiFetch } from "api/fetch"`, not relative `../api/...`. Add new pins to `vitest.config.js` when tests import them.
+- **Importmap bare paths** — `import { apiFetch } from "api/fetch"`, not relative `../api/...`. Vitest resolves `controllers/`, `utils/`, `stores/`, `api/`, and `modules/` by directory; only a new vendored package needs a `vitest.config.js` alias.
 
 **Ruby** — `.rubocop.yml` (opposite comma rule from JS):
 
@@ -233,7 +228,7 @@ work across turns, and never close another session's browser without permission.
 
 For any user-visible change, prove the behavior with Playwright MCP screenshots — never substitute prose or memory. App: `http://localhost:3000`; sign in with `quepid+realisticactivity@o19s.com` / `password`.
 
-For a UI change, run the representative native Playwright visual suite following [Routine visual regression checks](DEVELOPER_GUIDE.md#routine-visual-regression-checks). Refresh selected Current screen-history entries when capturing manual or migration evidence; historical source changes alone do not require renewing the corpus. Archive captures alone do not complete an explicitly requested Current update. If the original account or fixture is unavailable or unsuitable, use an equivalent account or fixture for the same scenario/state, document the differences, and record the new Current capture following [Screen capture history](docs/screenshot_review.md#screen-capture-history). For a selected evidence refresh, do not leave Current stale solely because fixtures differ.
+For a UI change, run the representative native Playwright visual suite following [Routine visual regression checks](DEVELOPER_GUIDE.md#routine-visual-regression-checks). Refresh selected Current screen-history entries when capturing manual evidence; historical source changes alone do not require renewing the corpus. Archive captures alone do not complete an explicitly requested Current update. If the original account or fixture is unavailable or unsuitable, use an equivalent account or fixture for the same scenario/state, document the differences, and record the new Current capture following [Screen capture history](docs/screenshot_review.md#screen-capture-history). For a selected evidence refresh, do not leave Current stale solely because fixtures differ.
 
 Apply the incremental sampling policy in [DEVELOPER_GUIDE.md — Manual testing tracker](DEVELOPER_GUIDE.md#manual-testing-tracker) to the captured flows. Use the actual running server's configured host port when it differs from the example URL.
 
@@ -243,6 +238,14 @@ The Playwright MCP tools may be exposed as deferred tools rather than a direct n
 
 Follow [Screenshot capture and diffing — Comparison baselines](docs/screenshot_review.md#comparison-baselines)
 and its [capture and verification conventions](docs/screenshot_review.md#capture-and-verification).
+
+### Screenshots in pull requests
+
+When you create a PR whose diff changes anything a user sees (templates, CSS, JS that renders UI, sidebar or nav links, flash and validation messages), fill the template's **Screenshots** section with the changed screens:
+
+- Capture them with the `branch-ui-diff` skill against the merge-base. For a changed screen, include a before/after pair. For a new screen, include only an "after", and say it is new. Open and check every image before using it.
+- `gh` cannot upload images, so don't commit screenshots to the branch or push them to another branch. Instead, write a placeholder for each image in the PR body (e.g. `<!-- drop 14.14-index-after.png here -->`) with a one-line caption saying what it shows. Then give the user the absolute path of each PNG under `.playwright-mcp/<topic>/` so they can drag it into the PR description on github.com.
+- If the diff has no visible change, write "No UI changes" in that section rather than leaving it empty.
 
 ## Code reviews
 

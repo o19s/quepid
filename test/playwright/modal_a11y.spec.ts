@@ -1,9 +1,9 @@
 import { test, expect } from "@playwright/test"
 import AxeBuilder from "@axe-core/playwright"
-import { expandFirstQuery, gotoCase } from "./case_helpers"
+import { caseIdByName, expandFirstQuery, gotoCase, LIVE_SOLR_CASE } from "./case_helpers"
 
 /**
- * Pragmatic a11y guard when the BS3/BS5 modal stack changes: run axe on the open
+ * Pragmatic a11y guard when the modal stack changes: run axe on the open
  * Explain Query dialog only (not a full WCAG program).
  *
  * `color-contrast` is disabled — legacy theme noise; we care about structure/ARIA/focus
@@ -104,7 +104,8 @@ for (const [name, id] of [
   ["Judgements", "judgementsModal"]
 ]) {
   test(`${name} has labeled selects and ordered headings`, async ({ page }) => {
-    if (id === "judgementsModal") await page.goto("case/6")
+    if (id === "judgementsModal")
+      await page.goto(`case/${await caseIdByName(page, LIVE_SOLR_CASE)}`)
     else await gotoCase(page)
     await page.getByRole("button", { name, exact: true }).click()
     const modal = page.locator(`#${id}`)
@@ -115,7 +116,7 @@ for (const [name, id] of [
       await expect(modal.getByLabel("Snapshot 2:", { exact: true })).toBeVisible()
     }
     if (id === "judgementsModal") {
-      await modal.getByText("Book of Ratings", { exact: true }).click()
+      await modal.getByText("Book of Star Movies", { exact: true }).click()
       await expect(modal.getByRole("heading", { name: "Case Integration", level: 3 })).toBeVisible()
     }
     if (id === "exportCaseModal") await expect(modal.getByLabel("API snapshot")).toBeVisible()
@@ -160,14 +161,21 @@ test("Sort buttons can be reached and activated by keyboard", async ({ page }) =
 
 test("Scores and ratings convey their state without color", async ({ page }) => {
   await gotoCase(page)
-  await expect(page.locator('[data-controller="qscore-case"] .score-state')).toContainText("of ")
-  await expect(page.locator('[data-controller="qscore-query"] .score-state').first()).toContainText(
-    "of "
-  )
+  // A numeric score is its own text: no state word and no claimed scale.
+  const caseScore = page.locator('[data-controller="qscore-case"]')
+  await expect(caseScore).toContainText(/\d\.\d\d/)
+  await expect(caseScore.locator(".score-state")).toHaveCount(0)
   await expandFirstQuery(page)
+  // The badge's state is in its text and accessible name, not only its color. The fixture's first
+  // doc is seeded rated, but other specs rate and unrate it, so accept either state as long as
+  // the text and the name agree.
   const badge = page.locator("search-result .single-rating button").first()
-  await expect(badge).toContainText("--")
-  await expect(badge).toHaveAttribute("aria-label", "Rate document: Unrated")
+  await expect(badge).toHaveText(/^\s*(--|\d)\s*$/)
+  const rating = (await badge.textContent())!.trim()
+  await expect(badge).toHaveAttribute(
+    "aria-label",
+    rating === "--" ? "Rate document: Unrated" : `Change rating: ${rating}`
+  )
   await badge.focus()
   await page.keyboard.press("Enter")
   await expect(page.locator(".popover .ratingNum").first()).toBeVisible()

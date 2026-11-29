@@ -50,6 +50,98 @@ class BooksControllerTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test 'removing an AI judge from a book keeps its judgements' do
+    login_user_for_integration_test user
+    Judgement.create!(user: judge_judy, query_doc_pair: query_doc_pairs(:jbm_qdp3), rating: 1)
+
+    assert_no_difference -> { james_bond_movies.judgements.where(user: judge_judy).count } do
+      delete remove_ai_judge_book_path(james_bond_movies, ai_judge_id: judge_judy.id)
+    end
+
+    assert_redirected_to book_path(james_bond_movies)
+    assert_equal 'Removed Judge Judy from this book; 1 judgement kept.', flash[:notice]
+    assert_not_includes james_bond_movies.reload.ai_judges, judge_judy
+  end
+
+  test 'removing an AI judge with no judgements says none were kept' do
+    login_user_for_integration_test user
+
+    delete remove_ai_judge_book_path(james_bond_movies, ai_judge_id: judge_judy.id)
+
+    assert_equal 'Removed Judge Judy from this book; 0 judgements kept.', flash[:notice]
+  end
+
+  test 'removing an AI judge cancels its in-flight judging' do
+    login_user_for_integration_test user
+    job = SolidQueue::Job.create!(
+      active_job_id: SecureRandom.uuid,
+      class_name:    'RunJudgeJudyJob',
+      queue_name:    'default',
+      arguments:     {
+        'arguments' => [
+          { '_aj_globalid' => james_bond_movies.to_global_id.to_s },
+          { '_aj_globalid' => judge_judy.to_global_id.to_s },
+          nil
+        ],
+      }
+    )
+
+    delete remove_ai_judge_book_path(james_bond_movies, ai_judge_id: judge_judy.id)
+
+    assert_redirected_to book_path(james_bond_movies)
+    assert job.reload.arguments['quepid_cancelled']
+  end
+
+  test 'removing a judge that is not on the book is refused' do
+    login_user_for_integration_test user
+    stranger = AiJudge.create!(name: 'Stranger', owner: user)
+
+    delete remove_ai_judge_book_path(james_bond_movies, ai_judge_id: stranger.id)
+
+    assert_redirected_to book_path(james_bond_movies)
+    assert_equal 'AI Judge not found.', flash[:alert]
+  end
+
+  test 'removing a judge the user cannot access is refused and offers no button' do
+    login_user_for_integration_test user
+    hidden_judge = AiJudge.create!(name: 'Hidden judge', owner: users(:doug))
+    james_bond_movies.ai_judges << hidden_judge
+
+    delete remove_ai_judge_book_path(james_bond_movies, ai_judge_id: hidden_judge.id)
+
+    assert_redirected_to book_path(james_bond_movies)
+    assert_equal 'AI Judge not found.', flash[:alert]
+    assert_includes james_bond_movies.reload.ai_judges, hidden_judge
+
+    get book_path(james_bond_movies)
+
+    assert_select "form[action='#{remove_ai_judge_book_path(james_bond_movies, ai_judge_id: hidden_judge.id)}']", count: 0
+  end
+
+  test 'judge activity offers remove and delete-judgements buttons for an assigned judge with judgements' do
+    login_user_for_integration_test user
+    Judgement.create!(user: judge_judy, query_doc_pair: query_doc_pairs(:jbm_qdp3), rating: 1)
+
+    get book_path(james_bond_movies)
+
+    assert_select "form[action='#{remove_ai_judge_book_path(james_bond_movies, ai_judge_id: judge_judy.id)}']" \
+                  "[data-turbo-confirm*='1 judgement will be kept'] button[aria-label]"
+    assert_select "form[action='#{delete_ratings_by_assignee_book_path(james_bond_movies, user_id: judge_judy.id)}'] " \
+                  'button[aria-label]'
+  end
+
+  test 'judge activity offers only delete-judgements for an unassigned judge or a human with judgements' do
+    login_user_for_integration_test user
+    james_bond_movies.ai_judges.delete(judge_judy)
+    Judgement.create!(user: judge_judy, query_doc_pair: query_doc_pairs(:jbm_qdp3), rating: 1)
+
+    get book_path(james_bond_movies)
+
+    assert_select "form[action='#{remove_ai_judge_book_path(james_bond_movies, ai_judge_id: judge_judy.id)}']", count: 0
+    assert_select "form[action='#{delete_ratings_by_assignee_book_path(james_bond_movies, user_id: judge_judy.id)}']"
+    assert_select "form[action='#{delete_ratings_by_assignee_book_path(james_bond_movies, user_id: users(:doug).id)}']"
+  end
+
   test 'successful settings update redirects with a notice' do
     login_user_for_integration_test user
 
@@ -341,6 +433,106 @@ class BooksControllerTest < ActionDispatch::IntegrationTest
     end
   end
 
+  describe 'a judge limited to other scales than the book' do
+    # james_bond_movies is on 0,1; this judge only predicts 0..3.
+    let(:esci) { AiJudge.create!(name: 'ESCI Judge', owner: user, judge_options: { supported_scales: '0,1,2,3' }) }
+
+    setup do
+      login_user_for_integration_test user
+      james_bond_movies.update!(owner: user)
+    end
+
+    # Assigned before the judge was limited, which BooksAiJudge no longer allows.
+    def assign_before_limit
+      BooksAiJudge.new(book: james_bond_movies, ai_judge: esci).save!(validate: false)
+    end
+
+    test 'refuses to run it' do
+      assign_before_limit
+
+      assert_no_enqueued_jobs(only: RunJudgeJudyJob) do
+        patch "/books/#{james_bond_movies.id}/run_judge_judy/#{esci.id}", params: { number_of_pairs: 1 }
+      end
+
+      follow_redirect!
+      assert_equal "AI Judge ESCI Judge can't rate on this book's scale (0,1).", flash[:alert]
+    end
+
+    test 'disables its run button on the book page, saying why' do
+      assign_before_limit
+
+      get book_path(james_bond_movies)
+
+      assert_select "#judge-status-#{esci.id} span[title=?] button[disabled] .bi-play-fill",
+                    "Can't rate on this book's scale (0,1)"
+    end
+
+    test 'disables its checkbox in the book settings, unless it is already on the book' do
+      previous_bullet = Bullet.enable?
+      Bullet.enable = false # the edit page's known rated_query_doc_pairs count, see BooksController#edit
+      esci # exists before the page renders
+
+      get edit_book_path(james_bond_movies)
+      assert_select "input[type=checkbox][name='book[ai_judge_ids][]'][value='#{esci.id}'][disabled]"
+
+      assign_before_limit
+      get edit_book_path(james_bond_movies)
+      assert_select "input[type=checkbox][name='book[ai_judge_ids][]'][value='#{esci.id}']:not([disabled])"
+    ensure
+      Bullet.enable = previous_bullet
+    end
+
+    test 'does not newly assign it, and says so' do
+      patch book_path(james_bond_movies), params: { book: { ai_judge_ids: [ esci.id ] } }
+
+      assert_not_includes james_bond_movies.reload.ai_judge_ids, esci.id
+      assert_equal "Not assigned: ESCI Judge can't rate on this book's scale (0,1).", flash[:alert]
+    end
+
+    test 'says so only once when the book fails to save' do
+      previous_bullet = Bullet.enable?
+      Bullet.enable = false # the update page's known rated_query_doc_pairs count, see BooksController#update
+      patch book_path(james_bond_movies), params: { book: { name: '', ai_judge_ids: [ esci.id ] } }
+
+      assert_response :unprocessable_content
+      assert_equal "Not assigned: ESCI Judge can't rate on this book's scale (0,1).", flash[:alert]
+
+      get book_path(james_bond_movies)
+      assert_nil flash[:alert]
+    ensure
+      Bullet.enable = previous_bullet
+    end
+
+    test 'checks a newly picked judge against the scale picked in the same save' do
+      previous_bullet = Bullet.enable?
+      Bullet.enable = false # the update page's known rated_query_doc_pairs count, see BooksController#update
+      four_point = Scorer.create!(name: 'Four point', owner: user, scale: [ 0, 1, 2, 3 ])
+      unjudged = Book.create!(name: 'Not judged yet', owner: user, scale: [ 0, 1 ]) # judgements would lock its scale
+
+      patch book_path(unjudged), params: { book: { scorer_id: four_point.id, ai_judge_ids: [ esci.id ] } }
+
+      assert_equal [ 0, 1, 2, 3 ], unjudged.reload.scale
+      assert_includes unjudged.ai_judge_ids, esci.id
+      assert_nil flash[:alert]
+    ensure
+      Bullet.enable = previous_bullet
+    end
+
+    test 'checks a newly picked judge against the scale a judged book keeps, not one it refuses' do
+      previous_bullet = Bullet.enable?
+      Bullet.enable = false # the update page's known rated_query_doc_pairs count, see BooksController#update
+      four_point = Scorer.create!(name: 'Four point', owner: user, scale: [ 0, 1, 2, 3 ])
+
+      patch book_path(james_bond_movies), params: { book: { scorer_id: four_point.id, ai_judge_ids: [ esci.id ] } }
+
+      assert_equal [ 0, 1 ], james_bond_movies.reload.scale # judgements lock it
+      assert_not_includes james_bond_movies.ai_judge_ids, esci.id
+      assert_equal "Not assigned: ESCI Judge can't rate on this book's scale (0,1).", flash[:alert]
+    ensure
+      Bullet.enable = previous_bullet
+    end
+  end
+
   describe 'escalation to an on-call judge' do
     let(:on_call) { AiJudge.create!(name: 'Night Shift', owner: user) }
 
@@ -431,6 +623,21 @@ class BooksControllerTest < ActionDispatch::IntegrationTest
       assert_response :success
       assert_select 'small', text: /wakes Night Shift when unsure/
       assert_select '.badge', text: /On call/
+      assert_select 'small.text-warning-emphasis', count: 0
+    end
+
+    test 'the book settings warn when the woken judge cannot rate the book scale' do
+      on_call.update!(judge_options: on_call.judge_options.merge(supported_scales: '0,1,2,3')) # book is 0,1
+      previous_bullet = Bullet.enable?
+      Bullet.enable = false # the pre-existing @other_books N+1, as above
+
+      get "/books/#{james_bond_movies.id}/edit"
+
+      assert_response :success
+      assert_select 'small.text-warning-emphasis',
+                    text: /but Night Shift can't rate this book's scale \(0,1\), so it won't be woken here/
+    ensure
+      Bullet.enable = previous_bullet
     end
   end
 
@@ -494,73 +701,73 @@ class BooksControllerTest < ActionDispatch::IntegrationTest
     end
   end
 
-  # rubocop:disable Metrics/AbcSize
-  def test_functionality
-    # definitly an opportunity for refactoring!
-
-    # get the login page
-    # get '/books'
-    # assert_equal 302, status
-    # follow_redirect!
-
-    login_user_for_integration_test user
-
-    get '/books'
-    assert_equal 200, status
-
-    patch "/books/#{book.id}/combine", params: { book_ids: { "#{james_bond_movies.id}": '1' } }
-    follow_redirect!
-    assert_equal 'Combined 7 query/doc pairs.', flash[:notice]
-
-    book.reload
-    assert_equal book.query_doc_pairs.count, james_bond_movies.query_doc_pairs.count + 1
-    assert_equal book.judgements.count, james_bond_movies.judgements.count + 1
-
-    patch "/books/#{book.id}/combine",
-          params: { book_ids: { "#{james_bond_movies.id}": '1', "#{james_bond_movies.id}": '1' } }
-    follow_redirect!
-    assert_equal 'Combined 7 query/doc pairs.', flash[:notice]
-
-    book.reload
-    assert_equal book.query_doc_pairs.count, james_bond_movies.query_doc_pairs.count + 1
-    assert_equal book.judgements.count, james_bond_movies.judgements.count + 1
-
-    patch "/books/#{book.id}/combine", params: { book_ids: { "#{book.id}": '1' } }
-    follow_redirect!
-    assert_equal 'Combined 8 query/doc pairs.', flash[:notice]
-
-    book.reload
-    assert_equal 8, book.query_doc_pairs.count
-  end
-
-  # rubocop:enable Metrics/AbcSize
-  def test_more
-    login_user_for_integration_test user
-
-    assert_equal 1, book.query_doc_pairs.count
-
-    patch "/books/#{book.id}/combine", params: { book_ids: { "#{james_bond_movies.id}": '1' } }
-    follow_redirect!
-    assert_equal 'Combined 7 query/doc pairs.', flash[:notice]
-
-    assert_equal 8, book.query_doc_pairs.count
-  end
-
-  def test_differing_scales_blows_up
-    login_user_for_integration_test user
-
-    book_to_merge = Book.new(name: 'Book with a 1,2,3,4 scale', teams: book.teams,
-                             scale: [ 1, 2, 3, 4 ])
-    book_to_merge.save!
-
-    params = { book_ids: { "#{book_to_merge.id}": '1' } }
-
-    patch "/books/#{book.id}/combine", params: params
-    follow_redirect!
-    assert_equal "One of the books chosen doesn't have a scale matching [0, 1]", flash[:alert]
-  end
-
   describe 'combining books' do
+    # rubocop:disable Metrics/AbcSize
+    def test_functionality
+      # definitly an opportunity for refactoring!
+
+      # get the login page
+      # get '/books'
+      # assert_equal 302, status
+      # follow_redirect!
+
+      login_user_for_integration_test user
+
+      get '/books'
+      assert_equal 200, status
+
+      patch "/books/#{book.id}/combine", params: { book_ids: { "#{james_bond_movies.id}": '1' } }
+      follow_redirect!
+      assert_equal 'Combined 7 query/doc pairs.', flash[:notice]
+
+      book.reload
+      assert_equal book.query_doc_pairs.count, james_bond_movies.query_doc_pairs.count + 1
+      assert_equal book.judgements.count, james_bond_movies.judgements.count + 1
+
+      patch "/books/#{book.id}/combine",
+            params: { book_ids: { "#{james_bond_movies.id}": '1', "#{james_bond_movies.id}": '1' } }
+      follow_redirect!
+      assert_equal 'Combined 7 query/doc pairs.', flash[:notice]
+
+      book.reload
+      assert_equal book.query_doc_pairs.count, james_bond_movies.query_doc_pairs.count + 1
+      assert_equal book.judgements.count, james_bond_movies.judgements.count + 1
+
+      patch "/books/#{book.id}/combine", params: { book_ids: { "#{book.id}": '1' } }
+      follow_redirect!
+      assert_equal 'Combined 8 query/doc pairs.', flash[:notice]
+
+      book.reload
+      assert_equal 8, book.query_doc_pairs.count
+    end
+
+    # rubocop:enable Metrics/AbcSize
+    def test_more
+      login_user_for_integration_test user
+
+      assert_equal 1, book.query_doc_pairs.count
+
+      patch "/books/#{book.id}/combine", params: { book_ids: { "#{james_bond_movies.id}": '1' } }
+      follow_redirect!
+      assert_equal 'Combined 7 query/doc pairs.', flash[:notice]
+
+      assert_equal 8, book.query_doc_pairs.count
+    end
+
+    def test_differing_scales_blows_up
+      login_user_for_integration_test user
+
+      book_to_merge = Book.new(name: 'Book with a 1,2,3,4 scale', teams: book.teams,
+                               scale: [ 1, 2, 3, 4 ])
+      book_to_merge.save!
+
+      params = { book_ids: { "#{book_to_merge.id}": '1' } }
+
+      patch "/books/#{book.id}/combine", params: params
+      follow_redirect!
+      assert_equal "One of the books chosen doesn't have a scale matching [0, 1]", flash[:alert]
+    end
+
     test 'combine rejects an inaccessible source before merging accessible ones' do
       login_user_for_integration_test user
       inaccessible = Book.create!(name: 'Private', scale: book.scale)
@@ -719,23 +926,25 @@ class BooksControllerTest < ActionDispatch::IntegrationTest
     end
   end
 
-  def test_combining_single_rater_strategy_into_multiple_rater_strategy_book_works
-    login_user_for_integration_test user
+  describe 'combining books with differing rater strategies' do
+    def test_combining_single_rater_strategy_into_multiple_rater_strategy_book_works
+      login_user_for_integration_test user
 
-    book_with_multiple_raters = Book.create(name:              'Book with a 1,2,3,4 scale',
-                                            teams:             single_rater_book.teams,
-                                            scale:             single_rater_book.scale,
-                                            scale_with_labels: single_rater_book.scale_with_labels)
+      book_with_multiple_raters = Book.create(name:              'Book with a 1,2,3,4 scale',
+                                              teams:             single_rater_book.teams,
+                                              scale:             single_rater_book.scale,
+                                              scale_with_labels: single_rater_book.scale_with_labels)
 
-    params = { book_ids: { "#{single_rater_book.id}": '1' } }
+      params = { book_ids: { "#{single_rater_book.id}": '1' } }
 
-    patch "/books/#{book_with_multiple_raters.id}/combine", params: params
-    follow_redirect!
-    assert_nil flash[:alert]
-    assert_equal 'Combined 2 query/doc pairs.', flash[:notice]
+      patch "/books/#{book_with_multiple_raters.id}/combine", params: params
+      follow_redirect!
+      assert_nil flash[:alert]
+      assert_equal 'Combined 2 query/doc pairs.', flash[:notice]
 
-    assert_equal 2, book_with_multiple_raters.query_doc_pairs.count
-    assert_equal 2, book_with_multiple_raters.judgements.count
+      assert_equal 2, book_with_multiple_raters.query_doc_pairs.count
+      assert_equal 2, book_with_multiple_raters.judgements.count
+    end
   end
 
   describe 'remapping judgement ratings' do
@@ -814,57 +1023,59 @@ class BooksControllerTest < ActionDispatch::IntegrationTest
     end
   end
 
-  def test_scorer_id_copies_scale_fields_when_creating_book
-    login_user_for_integration_test user
+  describe 'creating and updating books' do
+    def test_scorer_id_copies_scale_fields_when_creating_book
+      login_user_for_integration_test user
 
-    scorer = user.scorers_involved_with.first
+      scorer = user.scorers_involved_with.first
 
-    post '/books', params: {
-      book: {
-        name:      'Test Book with Scorer',
-        scorer_id: scorer.id,
-        team_ids:  [ user.teams.first.id ],
-      },
-    }
+      post '/books', params: {
+        book: {
+          name:      'Test Book with Scorer',
+          scorer_id: scorer.id,
+          team_ids:  [ user.teams.first.id ],
+        },
+      }
 
-    follow_redirect!
-    created_book = Book.last
+      follow_redirect!
+      created_book = Book.last
 
-    assert_equal scorer.scale, created_book.scale
-    assert_nil created_book.scale_with_labels
-  end
+      assert_equal scorer.scale, created_book.scale
+      assert_nil created_book.scale_with_labels
+    end
 
-  def test_updating_a_book_removes_unchecked_visible_teams
-    login_user_for_integration_test user
-    team = user.teams.first
-    book.teams << team unless book.teams.include?(team)
+    def test_updating_a_book_removes_unchecked_visible_teams
+      login_user_for_integration_test user
+      team = user.teams.first
+      book.teams << team unless book.teams.include?(team)
 
-    patch "/books/#{book.id}", params: {
-      book: {
-        name:     book.name,
-        team_ids: [],
-      },
-    }
+      patch "/books/#{book.id}", params: {
+        book: {
+          name:     book.name,
+          team_ids: [],
+        },
+      }
 
-    assert_redirected_to book_path(book)
-    assert_not_includes book.reload.team_ids, team.id
-  end
+      assert_redirected_to book_path(book)
+      assert_not_includes book.reload.team_ids, team.id
+    end
 
-  def test_creating_book_requires_a_rating_scale
-    login_user_for_integration_test user
+    def test_creating_book_requires_a_rating_scale
+      login_user_for_integration_test user
 
-    post '/books', params: {
-      book: {
-        name:     'Book without a rating scale',
-        team_ids: [ user.teams.first.id ],
-      },
-    }
+      post '/books', params: {
+        book: {
+          name:     'Book without a rating scale',
+          team_ids: [ user.teams.first.id ],
+        },
+      }
 
-    assert_response :unprocessable_content
-    assert_select '#error_explanation', /Scorer must be selected/
-    assert_select 'select[name="book[scorer_id]"].is-invalid'
-    assert_equal 'Book without a rating scale', assigns(:book).name
-    assert_not Book.exists?(name: 'Book without a rating scale')
+      assert_response :unprocessable_content
+      assert_select '#error_explanation', /Scorer must be selected/
+      assert_select 'select[name="book[scorer_id]"].is-invalid'
+      assert_equal 'Book without a rating scale', assigns(:book).name
+      assert_not Book.exists?(name: 'Book without a rating scale')
+    end
   end
 
   describe 'cancelling judge judy' do
@@ -920,27 +1131,29 @@ class BooksControllerTest < ActionDispatch::IntegrationTest
     end
   end
 
-  test 'personal progress uses the same rank depth for judged and total pairs' do
-    login_user_for_integration_test user
-    scoped_book = Book.create!(name: 'Personal depth scope', owner: user, scale: [ 0, 1 ], rank_depth: 1)
-    3.times do |index|
-      pair = scoped_book.query_doc_pairs.create!(query_text: 'Depth', doc_id: index.to_s, position: index + 1)
-      pair.judgements.create!(user: user, rating: 1)
+  describe 'judge overview' do
+    test 'personal progress uses the same rank depth for judged and total pairs' do
+      login_user_for_integration_test user
+      scoped_book = Book.create!(name: 'Personal depth scope', owner: user, scale: [ 0, 1 ], rank_depth: 1)
+      3.times do |index|
+        pair = scoped_book.query_doc_pairs.create!(query_text: 'Depth', doc_id: index.to_s, position: index + 1)
+        pair.judgements.create!(user: user, rating: 1)
+      end
+
+      get judge_overview_book_path(scoped_book)
+      assert_response :success
+      assert_equal 1, assigns(:user_judgement_count)
+      assert_equal 1, assigns(:total_pairs)
+      assert_equal 100, assigns(:user_progress_pct)
+      assert_equal 3, assigns(:user_total_judgement_count)
+      assert_select 'div.display-5.text-success', text: '3'
+
+      scoped_book.update!(rank_depth: nil)
+      get judge_overview_book_path(scoped_book)
+      assert_equal 3, assigns(:user_judgement_count)
+      assert_equal 3, assigns(:total_pairs)
+      assert_equal 100, assigns(:user_progress_pct)
     end
-
-    get judge_overview_book_path(scoped_book)
-    assert_response :success
-    assert_equal 1, assigns(:user_judgement_count)
-    assert_equal 1, assigns(:total_pairs)
-    assert_equal 100, assigns(:user_progress_pct)
-    assert_equal 3, assigns(:user_total_judgement_count)
-    assert_select 'div.display-5.text-success', text: '3'
-
-    scoped_book.update!(rank_depth: nil)
-    get judge_overview_book_path(scoped_book)
-    assert_equal 3, assigns(:user_judgement_count)
-    assert_equal 3, assigns(:total_pairs)
-    assert_equal 100, assigns(:user_progress_pct)
   end
 
   describe 'updating' do
@@ -1010,81 +1223,84 @@ class BooksControllerTest < ActionDispatch::IntegrationTest
     end
   end
 
-  test 'describes the book by its distinct query and query/doc pair counts' do
-    login_user_for_integration_test user
+  describe 'judge activity' do
+    test 'describes the book by its distinct query and query/doc pair counts' do
+      login_user_for_integration_test user
 
-    scoped_book = Book.create!(name: 'Counts Book', owner: user, scale: [ 0, 1 ])
-    scoped_book.query_doc_pairs.create!(query_text: 'shirts', doc_id: 'd1', position: 1)
-    scoped_book.query_doc_pairs.create!(query_text: 'shirts', doc_id: 'd2', position: 2)
-    scoped_book.query_doc_pairs.create!(query_text: 'pants', doc_id: 'd3', position: 1)
+      scoped_book = Book.create!(name: 'Counts Book', owner: user, scale: [ 0, 1 ])
+      scoped_book.query_doc_pairs.create!(query_text: 'shirts', doc_id: 'd1', position: 1)
+      scoped_book.query_doc_pairs.create!(query_text: 'shirts', doc_id: 'd2', position: 2)
+      scoped_book.query_doc_pairs.create!(query_text: 'pants', doc_id: 'd3', position: 1)
 
-    get "/books/#{scoped_book.id}"
+      get "/books/#{scoped_book.id}"
 
-    assert_response :success
-    assert_match 'This book has 2 queries and 3 query/doc pairs.', response.body
-  end
+      assert_response :success
+      assert_match 'This book has 2 queries and 3 query/doc pairs.', response.body
+    end
 
-  test 'judge_activity renders the same partial content polled as a broadcast fallback' do
-    login_user_for_integration_test user
-    james_bond_movies.ai_judges << judge_judy unless james_bond_movies.ai_judges.include?(judge_judy)
+    test 'judge_activity renders the same partial content polled as a broadcast fallback' do
+      login_user_for_integration_test user
+      james_bond_movies.ai_judges << judge_judy unless james_bond_movies.ai_judges.include?(judge_judy)
 
-    get judge_activity_book_path(james_bond_movies)
-
-    assert_response :success
-    assert_match "judge-row-#{judge_judy.id}", response.body
-    assert_match 'Judge Judy', response.body
-  end
-
-  test 'polling judge_activity does not record a book view, while opening the book does' do
-    login_user_for_integration_test user
-
-    assert_no_enqueued_jobs only: TrackBookViewedJob do
       get judge_activity_book_path(james_bond_movies)
+
+      assert_response :success
+      assert_match "judge-row-#{judge_judy.id}", response.body
+      assert_match 'Judge Judy', response.body
     end
-    assert_response :success
 
-    assert_enqueued_jobs 1, only: TrackBookViewedJob do
-      get book_path(james_bond_movies)
+    test 'polling judge_activity does not record a book view, while opening the book does' do
+      login_user_for_integration_test user
+
+      assert_no_enqueued_jobs only: TrackBookViewedJob do
+        get judge_activity_book_path(james_bond_movies)
+      end
+      assert_response :success
+
+      assert_enqueued_jobs 1, only: TrackBookViewedJob do
+        get book_path(james_bond_movies)
+      end
     end
-  end
 
-  test 'lists assigned AI judge in Judge Activity table even with no judgements' do
-    login_user_for_integration_test user
-    james_bond_movies.ai_judges << judge_judy unless james_bond_movies.ai_judges.include?(judge_judy)
-    james_bond_movies.judgements.where(user: judge_judy).delete_all
+    test 'lists assigned AI judge in Judge Activity table even with no judgements' do
+      login_user_for_integration_test user
+      james_bond_movies.ai_judges << judge_judy unless james_bond_movies.ai_judges.include?(judge_judy)
+      james_bond_movies.judgements.where(user: judge_judy).delete_all
 
-    get "/books/#{james_bond_movies.id}"
+      get "/books/#{james_bond_movies.id}"
 
-    assert_response :success
-    assert_select "#judge-row-#{judge_judy.id}" do
-      assert_select 'button[title=?]', 'Judge documents'
+      assert_response :success
+      assert_select "#judge-row-#{judge_judy.id}" do
+        assert_select 'button[title=?]', 'Judge documents'
+      end
     end
-  end
-  test 'creating a book persists the auto-run flag on its new assignment' do
-    login_user_for_integration_test user
-    post books_path, params: {
-      book: { name: 'Auto-run new book', scorer_id: communal_scorer.id,
-              ai_judge_ids: [ judge_judy.id ], auto_run_ai_judge_ids: [ judge_judy.id ] },
-    }
-    assert_response :see_other
-    created = Book.find_by!(name: 'Auto-run new book')
-    assert_predicate created.books_ai_judges.find_by!(user_id: judge_judy.id), :auto_run?
-  end
 
-  test 'an omitted auto-run field preserves the retained assignment setting' do
-    login_user_for_integration_test user
-    james_bond_movies.books_ai_judges.find_by!(user_id: judge_judy.id).update!(auto_run: true)
-    patch book_path(james_bond_movies), params: {
-      book: { name: james_bond_movies.name, ai_judge_ids: [ judge_judy.id ] },
-    }
-    assert_response :see_other
-    assert_predicate james_bond_movies.books_ai_judges.find_by!(user_id: judge_judy.id), :auto_run?
-  end
+    test 'creating a book persists the auto-run flag on its new assignment' do
+      login_user_for_integration_test user
+      post books_path, params: {
+        book: { name: 'Auto-run new book', scorer_id: communal_scorer.id,
+                ai_judge_ids: [ judge_judy.id ], auto_run_ai_judge_ids: [ judge_judy.id ] },
+      }
+      assert_response :see_other
+      created = Book.find_by!(name: 'Auto-run new book')
+      assert_predicate created.books_ai_judges.find_by!(user_id: judge_judy.id), :auto_run?
+    end
 
-  test 'poll removes vanished rows and retains viewer-scoped prompt eligibility' do
-    login_user_for_integration_test user
-    get judge_activity_book_path(james_bond_movies), params: { known_judge_ids: '999999' }
-    assert_response :success
-    assert_select 'turbo-stream[action="remove"][target="judge-row-999999"]'
+    test 'an omitted auto-run field preserves the retained assignment setting' do
+      login_user_for_integration_test user
+      james_bond_movies.books_ai_judges.find_by!(user_id: judge_judy.id).update!(auto_run: true)
+      patch book_path(james_bond_movies), params: {
+        book: { name: james_bond_movies.name, ai_judge_ids: [ judge_judy.id ] },
+      }
+      assert_response :see_other
+      assert_predicate james_bond_movies.books_ai_judges.find_by!(user_id: judge_judy.id), :auto_run?
+    end
+
+    test 'poll removes vanished rows and retains viewer-scoped prompt eligibility' do
+      login_user_for_integration_test user
+      get judge_activity_book_path(james_bond_movies), params: { known_judge_ids: '999999' }
+      assert_response :success
+      assert_select 'turbo-stream[action="remove"][target="judge-row-999999"]'
+    end
   end
 end

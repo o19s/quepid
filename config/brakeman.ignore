@@ -43,7 +43,7 @@
       "cwe_id": [
         22
       ],
-      "note": "Unresolved dynamic template selection from file_format; retained baseline pending the ratings-export template allowlist in docs/todo/todo.md. Preserve supported formats, casing, defaults and snapshot output when fixing."
+      "note": "Unresolved dynamic template selection from file_format; retained baseline pending the ratings-export template allowlist in docs/todo/backlog.md. Preserve supported formats, casing, defaults and snapshot output when fixing."
     },
     {
       "warning_type": "Mass Assignment",
@@ -89,7 +89,7 @@
       "cwe_id": [
         915
       ],
-      "note": "Unresolved broad nested assignments in CaseImporter; retained baseline pending the nested case-import allowlists and export/import compatibility checks in docs/todo/todo.md. Controller permit! changes alone would not protect other importer callers."
+      "note": "Unresolved broad nested assignments in CaseImporter; retained baseline pending the nested case-import allowlists and export/import compatibility checks in docs/todo/backlog.md. Controller permit! changes alone would not protect other importer callers."
     },
     {
       "warning_type": "SQL Injection",
@@ -297,7 +297,7 @@
         913,
         95
       ],
-      "note": "Loads the fixed repository scorer runtime file, stripping ES-module exports for MiniRacer; no request chooses this source or path. Custom scorer execution still needs resource limits, tracked separately in docs/todo/todo.md."
+      "note": "Loads the fixed repository scorer runtime file, stripping ES-module exports for MiniRacer; no request chooses this source or path. Custom scorer execution still needs resource limits, tracked separately in docs/todo/backlog.md."
     },
     {
       "warning_type": "Dangerous Eval",
@@ -321,7 +321,7 @@
         913,
         95
       ],
-      "note": "Evaluates the repository-defined ADAPTER constant, not request-supplied Ruby or JavaScript source. Custom scorer execution still needs resource limits, tracked separately in docs/todo/todo.md."
+      "note": "Evaluates the repository-defined ADAPTER constant, not request-supplied Ruby or JavaScript source. Custom scorer execution still needs resource limits, tracked separately in docs/todo/backlog.md."
     },
     {
       "warning_type": "Dangerous Eval",
@@ -345,7 +345,7 @@
         913,
         95
       ],
-      "note": "Current callers supply the fixed repository lib/mapper_code_logic.js path. Reassess if a caller can supply an untrusted file path; custom mapper execution limits remain separately tracked in docs/todo/todo.md."
+      "note": "Current callers supply the fixed repository lib/mapper_code_logic.js path. Reassess if a caller can supply an untrusted file path; custom mapper execution limits remain separately tracked in docs/todo/backlog.md."
     },
     {
       "warning_type": "Dangerous Eval",
@@ -369,7 +369,7 @@
         913,
         95
       ],
-      "note": "Intentional execution of user-authored or LLM-generated mapper JavaScript in MiniRacer; this is a supported mapper operation, not Ruby eval. Execution time and memory limits and exposed Ruby callbacks remain unresolved under server-side JavaScript execution in docs/todo/todo.md."
+      "note": "Intentional execution of user-authored or LLM-generated mapper JavaScript in MiniRacer; this is a supported mapper operation, not Ruby eval. Execution time and memory limits and exposed Ruby callbacks remain unresolved under server-side JavaScript execution in docs/todo/backlog.md."
     },
     {
       "warning_type": "Dangerous Eval",
@@ -465,7 +465,7 @@
         913,
         95
       ],
-      "note": "Intentional execution of user-authored or LLM-generated mapper JavaScript in MiniRacer; this is a supported mapper operation, not Ruby eval. Execution time and memory limits and exposed Ruby callbacks remain unresolved under server-side JavaScript execution in docs/todo/todo.md."
+      "note": "Intentional execution of user-authored or LLM-generated mapper JavaScript in MiniRacer; this is a supported mapper operation, not Ruby eval. Execution time and memory limits and exposed Ruby callbacks remain unresolved under server-side JavaScript execution in docs/todo/backlog.md."
     },
     {
       "warning_type": "Dangerous Eval",
@@ -514,6 +514,54 @@
         95
       ],
       "note": "Response data is JSON-encoded with to_json before assignment in JavaScript, preserving it as data rather than raw source. Mapper code execution and its resource limits are separate trust boundaries."
+    },
+    {
+      "warning_type": "Dangerous Eval",
+      "warning_code": 13,
+      "fingerprint": "99e1f4222c704700b113b57a46e18d9c8b47d8add594bdad6b80a8af32f46fc7",
+      "check_name": "Evaluation",
+      "message": "Dynamic code evaluation",
+      "file": "lib/v8_mapper_executor.rb",
+      "line": 128,
+      "link": "https://brakemanscanner.org/docs/warning_types/dangerous_eval/",
+      "code": "MiniRacer::Context.new.eval(code_mapper)",
+      "render_path": null,
+      "location": {
+        "type": "method",
+        "class": "V8MapperExecutor",
+        "method": "apply_request_args_mapper"
+      },
+      "user_input": null,
+      "confidence": "Weak",
+      "cwe_id": [
+        913,
+        95
+      ],
+      "note": "Intentional execution of user-authored or LLM-generated mapper JavaScript in MiniRacer, same as extract_docs/extract_number_of_results above; this is a supported mapper operation, not Ruby eval. Execution time and memory limits and exposed Ruby callbacks remain unresolved under server-side JavaScript execution in docs/todo/backlog.md."
+    },
+    {
+      "warning_type": "Dangerous Eval",
+      "warning_code": 13,
+      "fingerprint": "1d8d4df079384eef619c733caedc0412c5c33865ad92224c8bd99cb0d0db3c41",
+      "check_name": "Evaluation",
+      "message": "Dynamic string evaluated as code",
+      "file": "lib/v8_mapper_executor.rb",
+      "line": 132,
+      "link": "https://brakemanscanner.org/docs/warning_types/dangerous_eval/",
+      "code": "MiniRacer::Context.new.eval(\"requestArgsMapper(#{args.to_json}, #{number_of_rows.to_json});\")",
+      "render_path": null,
+      "location": {
+        "type": "method",
+        "class": "V8MapperExecutor",
+        "method": "apply_request_args_mapper"
+      },
+      "user_input": null,
+      "confidence": "Weak",
+      "cwe_id": [
+        913,
+        95
+      ],
+      "note": "args/number_of_rows are JSON-encoded with to_json before interpolation, so this calls requestArgsMapper with data, not attacker-controlled source; the mapper code itself is the trusted/reviewed half of this trust boundary, tracked separately in docs/todo/backlog.md."
     }
   ],
   "brakeman_version": "8.1.0"

@@ -73,6 +73,8 @@ Before testing individual features, get oriented:
 
 ### 4.6 Rate a document
 
+`test/playwright/rate_score_reload.spec.ts` automates the main flow (rate, score update, reload, RESET, reload) on a disposable clone; drive this scenario for what it doesn't check, such as the visual rating colors and screen-reader labels.
+
 - [ ] **Steps:**
   1. Expand a query to view its search results.
   2. Click a document's rating badge to open the rating popover.
@@ -80,16 +82,20 @@ Before testing individual features, get oriented:
   4. Reload the page and confirm it persisted.
   5. Reopen the popover and click **RESET**.
 - **Expected:** Rating saves immediately, updates the badge color/value, and rolls into the query and case score. RESET clears the rating back to the unrated `--` badge (screen readers announce "Rate document: Unrated"). Rating triggers, scale values and RESET are buttons usable with Enter/Space; numeric values (and enabled scale labels) identify ratings without color.
-- **Edge cases:**
-  - [ ] Rate a document that can't be uniquely identified (missing/duplicate doc id) — confirm the "This document can't be uniquely identified..." banner appears instead of a rating control.
-  - [ ] Rate documents until you reach the scorer's "depth of rating" cutoff — confirm the "Results above are counted in scoring" note appears at the right rank.
+
+### 4.6b Rating edge cases: unidentifiable documents and the depth-of-rating cutoff
+
+- [ ] **Steps:**
+  1. Rate a document that can't be uniquely identified (missing/duplicate doc id) — confirm the "This document can't be uniquely identified..." banner appears instead of a rating control.
+  2. Rate documents until you reach the scorer's "depth of rating" cutoff — confirm the "Results above are counted in scoring" note appears at the right rank.
+- **Expected:** Unidentifiable documents show the banner instead of a rating control, and the scoring note appears at the scorer's cutoff rank.
 
 ### 4.7 Case & query score badges
 
 - [ ] **Steps:**
   1. On a brand-new case, confirm the case score badge shows `?` or `--` before any query has been scored.
   2. Run searches / rate documents, confirm the case score badge and each query's score badge update with a sensible color (low score vs. high score should look visually distinct).
-- **Expected:** Badge color scale looks sane at both ends of the range; badges update live as ratings change. Numeric live and snapshot scores show their maximum (e.g. `0.75` / `of 1.00`); pending, unrated and zero-result scores also show **Not scored**, **Unrated** or **No results**, so color is supplemental.
+- **Expected:** Badge color scale looks sane at both ends of the range; badges update live as ratings change. Numeric live and snapshot scores show just the number (e.g. `0.75`), with no scale suffix, since the runtime supplies no reliable score maximum. DCG@10 is bounded for a fixed rating scale and cutoff, but its maximum is not 1; pending, unrated and zero-result scores also show **Not scored**, **Unrated** or **No results**, so color is supplemental.
 
 ### 4.8 Select a scorer for the case
 
@@ -129,6 +135,7 @@ Core toolbar opens the Stimulus **pick-scorer-core** modal (`#pickScorerModal`);
   3. Click **Rerun My Searches!**.
 - **Expected:** All queries re-run against the edited template and rescore. Dragging the drawer beyond either edge keeps a usable main column and drawer; resizing reclamps its width, including below the workbench minimum width.
 - **Edge cases:**
+  - [ ] On a Qdrant case, open a query with a top-level numeric `limit` above 100. Confirm the limit remains visible and Number of Results to Show matches it. Edit `limit`, switch to Settings, and confirm the count follows. Change the count, return to Query, and confirm only an existing top-level limit changes; a query without one stays unchanged. Rerun, reload, and confirm both values persist and the outgoing request keeps that limit. Incomplete JSON must remain editable without resetting the count. Other engines retain their 1–100 count validation.
   - [ ] On a `static` engine case, confirm the tab shows "With a Static search endpoint there are no query settings to play with" instead of an editor.
   - [ ] If a TLS/protocol mismatch is detected (HTTP vs HTTPS), confirm the button instead reads "Reload Quepid in {protocol}" and behaves accordingly.
 
@@ -149,12 +156,12 @@ Core toolbar opens the Stimulus **pick-scorer-core** modal (`#pickScorerModal`);
   2. **Search Endpoints**: use the single searchable Tom Select dropdown. Choices and the selected endpoint show the engine icon, supplied by each option's `data-src` attribute. Typing filters names; an unmatched search shows a no-results message. The list only contains endpoints shared with one of **this case's** teams (`api/cases/:id/search_endpoints`), so on a case that isn't shared with a team "Pick Shared Endpoints:" is followed by "You do not have any search endpoints shared with this case. Share the case with a team first." The searchable control stays visible — share the case and an endpoint with the same team first.
   3. **Endpoint Details**: confirm read-only name/URL/icon show, and the "More" link works; if the endpoint is archived, confirm the warning banner appears. Choosing an endpoint on the other protocol (and not proxied) explains the mismatch here, with a "swap to the proxied connection" link to the endpoint's edit page, and replaces **Rerun My Searches!** with **Reload Quepid in {protocol} Protocol**.
   4. **Displayed Fields**: use the searchable multi-select to add/remove fields, including discovered `id:`, `title:` and `thumb:` entries. Type and add unknown names and field specifications such as `author.name`, `function:score` and `*`; preserve existing saved custom fields. Focusing the control runs the wizard’s candidate-field discovery query against the current endpoint; typing filters discovered fields, including prefixes such as `thumb:`. If discovery fails, existing selections remain intact. Rerun, reload, and confirm the selections and result rows update. Existing JSON field definitions, including two definitions of the same type, must each appear as one complete selection and survive removing another field and reloading.
-  5. **Number of Results to Show**: change the numeric value (max 100), confirm the result count changes accordingly.
+  5. **Number of Results to Show**: change the numeric value (max 100 except Qdrant), confirm the result count changes accordingly.
   6. **Evaluate Nightly?**: hover the **?** badge for its tooltip, toggle on, then click **Rerun My Searches Now in the Background!**.
   7. **Escape Queries**: hover the **?** badge for its tooltip, toggle the Lucene-syntax escaping option and confirm query behavior changes as expected.
 - **Expected:** The sections are, in order, Endpoint Details, Displayed Fields, Number of Results to Show, Evaluate Nightly?, Escape Queries and Search Endpoints (Search Endpoints last as on main since #1775). Each control's change takes effect either immediately or after the next search run, as appropriate. The section list scrolls inside the drawer; **Rerun My Searches!** stays pinned at the drawer's bottom (check at a 900px-tall window).
 - **Edge cases:**
-  - [ ] Set Number of Results above the max (100) — confirm it's clamped/rejected.
+  - [ ] Set Number of Results above the max (100) on a non-Qdrant case — confirm it's clamped/rejected.
   - [ ] Force the new-try POST to fail: an error appears, the form/editor values remain, and the save button becomes enabled for retry. While pending, repeat clicks must not create multiple tries.
   - [ ] Retry successfully: the URL selects the new try, the drawer remains open on Settings, and reload retains the saved values.
   - [ ] Toggle Evaluate Nightly on, then check that a background job is actually queued (verify via Admin > Job Manager, Part 14, if accessible).
@@ -218,22 +225,36 @@ Every expanded query row has a small toolbar beyond the tools already covered ab
   - [ ] Leave both fields blank and save — should succeed without error (notes are optional).
   - [ ] Confirm the **Information Need** value entered here is the same one referenced/exported by the "Information Need" export/import format in Part 6.1/6.2 — edit it here, then run an Information Need export, and confirm it round-trips correctly.
 
-### 4.17 Workbench boot & case/try navigation
+### 4.17 Workbench boot
+
+Navigation is covered by 4.17b; missing cases, tries and routes by 4.17c.
 
 - [ ] **Steps:**
   1. Navigate directly to `/case/:id/try/:try_number` for an existing case. Confirm the workbench boots (header, toolbar, query list) with no console errors.
      In the Network panel, confirm bootstrap does not GET `/api/users/current` or `/api/cases/:id`: the initial user/case data comes from the authorized Rails page. Queries, scorers and other independently owned data still load through APIs.
-  2. From the header's **Relevancy Cases** dropdown, click a different case. Confirm the browser does a full page navigation (URL changes, page reloads) to that case's workbench, which then boots correctly.
-  3. Navigate to bare `/case` (no id). Confirm it loads your most recent non-archived case's workbench rather than a "Not Found" page.
-  4. Navigate to a path Rails doesn't route at all (e.g. `/case/x/y/z/garbage`). Confirm you get Rails' own 404 rather than a client-side application shell.
-  5. Hard-reload an existing case, expand a query and immediately open **Set Options**. Confirm it shows that query's current options; cancel, then filter/sort the list and collapse the query. Confirm the controls work without another bootstrap or duplicate actions.
-- **Expected:** Navigation loads the workbench (or a real 404) via a normal server-rendered page load — case/try switching is no longer an in-page SPA transition.
+  2. Hard-reload an existing case, expand a query and immediately open **Set Options**. Confirm it shows that query's current options; cancel, then filter/sort the list and collapse the query. Confirm the controls work without another bootstrap or duplicate actions.
+- **Expected:** The workbench boots from the server-rendered page, and its controls work without another bootstrap or duplicate actions.
+- **Edge cases:**
+  - [ ] Force customer-engine searches to fail. Confirm the booted toolbar remains usable and the search error is visible; remove the failure and reload to confirm successful recovery.
+
+### 4.17b Case and try navigation
+
+- [ ] **Steps:**
+  1. From the header's **Relevancy Cases** dropdown, click a different case. Confirm the browser does a full page navigation (URL changes, page reloads) to that case's workbench, which then boots correctly.
+  2. Navigate to bare `/case` (no id). Confirm it loads your most recent non-archived case's workbench rather than a "Not Found" page.
+- **Expected:** Navigation loads the workbench via a normal server-rendered page load — case/try switching is no longer an in-page SPA transition.
+- **Edge cases:**
+  - [ ] Switch try via "revert to last try" or a Settings-tab save that changes the selected try — confirm this also does a full navigation to the new try's URL.
+  - [ ] On a disposable case with two tries, delete the latest try through `DELETE /api/cases/:id/tries/:n`, then reload `/case/:id`. Confirm the remaining try boots and rerunning searches saves a score. Deleting the only remaining try must return 400 and leave the case usable.
+  - [ ] A logged-in user with zero cases hitting bare `/case` sees the "You don't have any Cases created in Quepid" flash instead of a blank or broken page.
+
+### 4.17c Missing cases, missing tries and unrouted paths
+
+- [ ] **Steps:**
+  1. Navigate to a path Rails doesn't route at all (e.g. `/case/x/y/z/garbage`). Confirm you get Rails' own 404 rather than a client-side application shell.
+- **Expected:** Unrouted paths get Rails' own 404, not a client-side application shell.
 - **Edge cases:**
   - [ ] Navigate to an existing case with a nonexistent try number. Confirm a visible try-not-existing error and a hidden toolbar; returning to a valid try must boot normally. Missing or inaccessible case IDs must return a 404 page headed "Case N isn't available" that explains the case may be deleted or not shared with your teams, offers View all cases / View your teams / Create a case buttons, and embeds no workspace data.
-  - [ ] Force customer-engine searches to fail. Confirm the booted toolbar remains usable and the search error is visible; remove the failure and reload to confirm successful recovery.
-  - [ ] On a disposable case with two tries, delete the latest try through `DELETE /api/cases/:id/tries/:n`, then reload `/case/:id`. Confirm the remaining try boots and rerunning searches saves a score. Deleting the only remaining try must return 400 and leave the case usable.
-  - [ ] Switch try via "revert to last try" or a Settings-tab save that changes the selected try — confirm this also does a full navigation to the new try's URL.
-  - [ ] A logged-in user with zero cases hitting bare `/case` sees the "You don't have any Cases created in Quepid" flash instead of a blank or broken page.
 
 ### 4.18 Browse query results
 

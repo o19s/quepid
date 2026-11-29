@@ -2,7 +2,7 @@ import fs from "node:fs"
 import path from "node:path"
 import crypto from "node:crypto"
 import { execFileSync } from "node:child_process"
-import { decodePng } from "./png-diff.mjs"
+import { decodePng, diffRegions } from "./png-diff.mjs"
 import {
   screenshotSourceFiles,
   screenshotSourceCurrent,
@@ -20,12 +20,84 @@ export function historyLocation(root) {
   return { branch, relative, directory: path.join(root, ".playwright-mcp", relative) }
 }
 
+const lineages = new Map()
+
+// Commits this branch contains, and when its merge-base with origin/main was committed.
+function lineage(root) {
+  let head
+  try {
+    head = git(root, "rev-parse", "--verify", "--quiet", "HEAD")
+  } catch {
+    return null // Unborn branch: nothing to inherit.
+  }
+  const key = `${root}\0${head}`
+  if (!lineages.has(key)) {
+    const ancestors = new Set(
+      execFileSync("git", ["-C", root, "rev-list", head], {
+        encoding: "utf8",
+        maxBuffer: 64 * 1024 * 1024
+      }).split("\n")
+    )
+    let baseTime = null
+    try {
+      const base = execFileSync("git", ["-C", root, "merge-base", head, "origin/main"], {
+        encoding: "utf8",
+        stdio: ["ignore", "pipe", "ignore"]
+      }).trim()
+      baseTime = new Date(git(root, "show", "-s", "--format=%cI", base))
+    } catch {
+      // No origin/main: inherit by ancestry alone.
+    }
+    lineages.set(key, { ancestors, baseTime })
+  }
+  return lineages.get(key)
+}
+
+// Screens this branch hasn't recorded come from other branches' histories, so a new branch
+// starts from earlier captures instead of an empty viewer. A version qualifies when its
+// commit is in this branch, or (for squash-merged branches, whose commits never are) when it
+// was captured before this branch's merge-base with origin/main was committed. Later
+// captures from sibling branches are excluded. Each screen keeps the newest qualifying
+// version; freshness checks still mark it stale where this branch's source differs. The
+// first recording or approval on this branch saves the merged history as its own.
+function inheritedScreens(root, location) {
+  const base = path.dirname(location.directory)
+  if (!fs.existsSync(base)) return {}
+  const branch = lineage(root)
+  if (!branch) return {}
+  const qualifies = (version) =>
+    branch.ancestors.has(version.commit) ||
+    (branch.baseTime !== null && new Date(version.capturedAt) <= branch.baseTime)
+  const screens = {}
+  for (const entry of fs.readdirSync(base)) {
+    const index = path.join(base, entry, "index.json")
+    if (entry === path.basename(location.directory) || !fs.existsSync(index)) continue
+    let other
+    try {
+      other = JSON.parse(fs.readFileSync(index, "utf8"))
+    } catch {
+      continue // A history being rewritten by another checkout's recorder.
+    }
+    for (const screen of Object.values(other.screens || {})) {
+      const last = screen.versions.findLastIndex(qualifies)
+      if (last < 0) continue
+      const versions = screen.versions.slice(0, last + 1)
+      const known = screens[screen.id]?.versions.at(-1)
+      if (known && known.capturedAt >= versions.at(-1).capturedAt) continue
+      screens[screen.id] = { ...screen, versions }
+    }
+  }
+  return screens
+}
+
 export function readHistory(root) {
   const location = historyLocation(root)
   const index = path.join(location.directory, "index.json")
-  return fs.existsSync(index)
+  const history = fs.existsSync(index)
     ? JSON.parse(fs.readFileSync(index, "utf8"))
     : { version: 1, branch: location.branch, screens: {} }
+  history.screens = { ...inheritedScreens(root, location), ...history.screens }
+  return history
 }
 
 export function storedImageStatus(root, version) {
@@ -106,6 +178,17 @@ export function sourceFingerprint(root, paths) {
   return hash.digest("hex")
 }
 
+function looksTheSame(root, version, image) {
+  try {
+    const before = decodePng(fs.readFileSync(path.join(root, ".playwright-mcp", version.image)))
+    const after = decodePng(fs.readFileSync(image))
+    const diff = diffRegions(before, after)
+    return !diff.dimensionMismatch && diff.pixelIdentical
+  } catch {
+    return false // An unreadable image can't show it is unchanged.
+  }
+}
+
 export function recordScreen(
   root,
   {
@@ -115,11 +198,7 @@ export function recordScreen(
     paths,
     image,
     source,
-    legacyImage,
-    legacyRef,
-    legacyAbsent,
     capturedAt,
-    legacyCapturedAt,
     recapture = false,
     expectedBranch,
     expectedCurrent,
@@ -134,7 +213,6 @@ export function recordScreen(
     return date.toISOString()
   }
   const currentTime = captureTime(capturedAt)
-  const legacyTime = captureTime(legacyCapturedAt)
   const location = historyLocation(root)
   fs.mkdirSync(location.directory, { recursive: true })
   const lock = path.join(location.directory, "record.lock")
@@ -160,8 +238,7 @@ export function recordScreen(
     ) {
       throw new Error("Current capture changed during replay; reload before retrying")
     }
-    const unchanged = screenshotSourceCurrent(root, existing, paths, fingerprint) && !recapture
-    if (unchanged) {
+    if (screenshotSourceCurrent(root, existing, paths, fingerprint) && !recapture) {
       const current = existing.versions.at(-1)
       const target = path.join(root, ".playwright-mcp", current.image)
       if (storedImageStatus(root, current).status !== "available") {
@@ -176,14 +253,8 @@ export function recordScreen(
         }
         fs.writeFileSync(target, bytes)
       }
-      if (!legacyImage && !legacyAbsent) return { updated: false, id, source: fingerprint }
+      return { updated: false, id, source: fingerprint }
     }
-    if (legacyImage && legacyAbsent)
-      throw new Error("Supply a legacy image or mark it absent, not both")
-    if ((legacyImage || legacyAbsent) && !legacyRef)
-      throw new Error("A legacy source ref is required")
-    if ((legacyImage || legacyAbsent) && existing?.legacy)
-      throw new Error("Legacy is already recorded for this screen")
     const screen = existing || { id, title, area, paths, versions: [] }
     const copyImage = (input, label) => {
       const bytes = fs.readFileSync(input)
@@ -193,41 +264,48 @@ export function recordScreen(
       if (!fs.existsSync(target)) fs.writeFileSync(target, bytes, { flag: "wx" })
       return `${location.relative}/${filename}`
     }
-    const legacy =
-      legacyImage || legacyAbsent
-        ? {
-            image: legacyImage ? copyImage(legacyImage, "legacy") : null,
-            absent: Boolean(legacyAbsent),
-            ref: git(root, "rev-parse", "--verify", `${legacyRef}^{commit}`),
-            capturedAt: legacyTime
-          }
-        : null
-    if (!unchanged && !image) throw new Error("A screenshot is required for changed source")
-    Object.assign(screen, { title, area, ...(!unchanged ? { paths } : {}) })
-    const imageSize = unchanged
-      ? null
-      : (({ width, height }) => ({ width, height }))(decodePng(fs.readFileSync(image)))
-    if (!unchanged)
-      screen.versions.push({
-        image: copyImage(image, screen.versions.length + 1),
-        imageSize,
-        source: fingerprint,
-        sourcePaths: paths,
-        sourceFiles,
-        commit: git(root, "rev-parse", "HEAD"),
-        dirty: Boolean(git(root, "status", "--porcelain", "--", ...paths)),
-        capturedAt: currentTime
-      })
-    if (recapture) delete screen.approval
+    if (!image) throw new Error("A screenshot is required for changed source")
+    Object.assign(screen, { title, area, paths })
+    const { width, height } = decodePng(fs.readFileSync(image))
+    screen.versions.push({
+      image: copyImage(image, screen.versions.length + 1),
+      imageSize: { width, height },
+      source: fingerprint,
+      sourcePaths: paths,
+      sourceFiles,
+      commit: git(root, "rev-parse", "HEAD"),
+      dirty: Boolean(git(root, "status", "--porcelain", "--", ...paths)),
+      capturedAt: currentTime
+    })
+    // A new image that looks the same as the approved one (under the viewer's comparison)
+    // keeps its approval: the reviewer already accepted those pixels. Anything visibly
+    // different needs a new review.
+    const previous = screen.versions.at(-2)
+    const approval = screen.approval
+    const approvedPrevious =
+      approval &&
+      previous &&
+      approval.source === previous.source &&
+      approval.image === previous.image &&
+      approval.capturedAt === previous.capturedAt
+    if (approvedPrevious && looksTheSame(root, previous, image)) {
+      const current = screen.versions.at(-1)
+      screen.approval = {
+        ...approval,
+        source: current.source,
+        image: current.image,
+        capturedAt: current.capturedAt,
+        carriedFrom: previous.capturedAt
+      }
+    } else if (recapture) delete screen.approval
     // Context (URL, viewport, page-text hash, ...) is kept for every new
     // version so a capture can later be checked against the page it claimed.
-    if (capture && !unchanged) screen.versions.at(-1).capture = capture
-    if (legacy) screen.legacy = legacy
+    if (capture) screen.versions.at(-1).capture = capture
     history.screens[id] = screen
     const temporary = path.join(location.directory, "index.json.tmp")
     fs.writeFileSync(temporary, `${JSON.stringify(history, null, 2)}\n`)
     fs.renameSync(temporary, path.join(location.directory, "index.json"))
-    const duplicateOf = unchanged ? [] : duplicateCaptures(root, id, history)
+    const duplicateOf = duplicateCaptures(root, id, history)
     return {
       updated: true,
       id,
