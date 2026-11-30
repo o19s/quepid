@@ -20,7 +20,7 @@
     "local-time": "^3.0.0",
     "shepherd.js": "^15.3.0",
     "sortablejs": "^1.15.6",
-    "splainer-search": "3.3.0",
+    "splainer-search": "3.4.2",
     "tom-select": "^2.6.2"
   },
   "devDependencies": {
