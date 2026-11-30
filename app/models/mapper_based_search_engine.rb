@@ -228,9 +228,9 @@ class MapperBasedSearchEngine
   ].freeze
 
   def self.all
-    definitions = DEFINITIONS
-    definitions = definitions.reject { |definition| 'postgresql' == definition[:id] } unless Rails.application.config.postgres_search_enabled
-    definitions.map { |definition| new(definition) }
+    DEFINITIONS
+      .reject { |definition| 'postgresql' == definition[:id] && !PostgresSearchService.enabled? }
+      .map { |definition| new(definition) }
   end
 
   def self.find id

@@ -100,12 +100,7 @@ class ProxyController < ApplicationController
       return
     end
 
-    addresses = Addrinfo.getaddrinfo(uri.hostname, nil, :UNSPEC, :STREAM).map do |addrinfo|
-      IPAddr.new(addrinfo.ip_address)
-    end
-
-    allowlist = ProxyAllowlist.new
-    render json: { proxy_error: 'Proxy URL resolves to a disallowed address' }, status: :bad_request if addresses.any? { |address| allowlist.blocked?(address, hostname: uri.hostname) }
+    render json: { proxy_error: 'Proxy URL resolves to a disallowed address' }, status: :bad_request if ProxyAllowlist.new.allowed_addresses(uri.hostname).nil?
   rescue Addressable::URI::InvalidURIError, SocketError, IPAddr::InvalidAddressError
     render json: { proxy_error: 'Invalid proxy URL' }, status: :bad_request
   end

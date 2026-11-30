@@ -166,10 +166,7 @@ class ProxyControllerTest < ActionDispatch::IntegrationTest
 
   # Runs against the test database's own server, so only when the suite runs on PostgreSQL.
   test 'answers a postgresql URL with rows, using the endpoint credentials and the sslmode split off the URL' do
-    config = ActiveRecord::Base.connection_db_config.configuration_hash
-    skip 'needs DB_ADAPTER=postgresql' unless 'postgresql' == config[:adapter]
-
-    url = "postgresql://#{config[:host] || '127.0.0.1'}:#{config[:port] || 5432}/#{config[:database]}"
+    url = postgres_test_url
     endpoint = SearchEndpoint.create!(
       endpoint_url:          url,
       search_engine:         'searchapi',
@@ -192,13 +189,10 @@ class ProxyControllerTest < ActionDispatch::IntegrationTest
 
   # The wizard validates before the endpoint exists, so the credential arrives as a header.
   test 'answers a postgresql URL using a forwarded Basic Auth header' do
-    config = ActiveRecord::Base.connection_db_config.configuration_hash
-    skip 'needs DB_ADAPTER=postgresql' unless 'postgresql' == config[:adapter]
-
-    url = "postgresql://#{config[:host] || '127.0.0.1'}:#{config[:port] || 5432}/#{config[:database]}"
+    url = postgres_test_url
     credentials = postgres_search_credentials || skip('needs a database user that can create roles')
     allowing_every_address do
-      post "/proxy/fetch?url=#{url}",
+      post "/proxy/fetch?url=#{url}?sslmode=disable",
            params:  { sql: 'SELECT 1 AS id' }.to_json,
            headers: { 'Content-Type'  => 'application/json',
                       'Authorization' => "Basic #{Base64.strict_encode64(credentials)}" }
@@ -529,15 +523,6 @@ class ProxyControllerTest < ActionDispatch::IntegrationTest
   private
 
   # Makes `host` resolve to `ips` for the duration of the block.
-  # The test database is on loopback or a private network.
-  def allowing_every_address
-    original = ProxyAllowlist.instance_method(:blocked?)
-    ProxyAllowlist.define_method(:blocked?) { |*, **| false }
-    yield
-  ensure
-    ProxyAllowlist.define_method(:blocked?, original)
-  end
-
   def resolving host, *ips
     original = Addrinfo.method(:getaddrinfo)
     Addrinfo.define_singleton_method(:getaddrinfo) do |name, *args|

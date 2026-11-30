@@ -24,5 +24,23 @@ module ActiveSupport
     ensure
       admin&.close
     end
+
+    # A postgresql:// URL for the test database's own server, skipping the test unless the
+    # suite runs on PostgreSQL (the test-postgresql CI job, or DB_ADAPTER=postgresql locally).
+    def postgres_test_url
+      config = ActiveRecord::Base.connection_db_config.configuration_hash
+      skip 'needs DB_ADAPTER=postgresql' unless 'postgresql' == config[:adapter]
+
+      "postgresql://#{config[:host] || '127.0.0.1'}:#{config[:port] || 5432}/#{config[:database]}"
+    end
+
+    # The test database usually lives on loopback or a private network.
+    def allowing_every_address
+      original = ProxyAllowlist.instance_method(:blocked?)
+      ProxyAllowlist.define_method(:blocked?) { |*, **| false }
+      yield
+    ensure
+      ProxyAllowlist.define_method(:blocked?, original)
+    end
   end
 end

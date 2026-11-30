@@ -20,8 +20,12 @@ class PostgresSearchService
 
   # When disabled (POSTGRES_SEARCH_ENABLED), postgres:// URLs fall through to the HTTP checks,
   # which refuse them.
+  def self.enabled?
+    Rails.application.config.postgres_search_enabled
+  end
+
   def self.handles? uri
-    Rails.application.config.postgres_search_enabled && SCHEMES.include?(uri.scheme)
+    enabled? && SCHEMES.include?(uri.scheme)
   end
 
   def initialize uri, credentials: nil, sslmode: nil
@@ -62,11 +66,7 @@ class PostgresSearchService
   # Same allowlist the HTTP proxy applies. The connection is pinned to the checked address
   # (hostaddr) so DNS cannot answer differently between the check and the connect.
   def allowed_address
-    addresses = Addrinfo.getaddrinfo(@uri.hostname, nil, :UNSPEC, :STREAM).map { |info| IPAddr.new(info.ip_address) }
-    allowlist = ProxyAllowlist.new
-    return nil if addresses.empty? || addresses.any? { |address| allowlist.blocked?(address, hostname: @uri.hostname) }
-
-    addresses.first.to_s
+    ProxyAllowlist.new.allowed_addresses(@uri.hostname)&.first&.to_s
   rescue SocketError, IPAddr::InvalidAddressError
     nil
   end
@@ -77,8 +77,7 @@ class PostgresSearchService
     raise PG::Error, 'Refusing to search as a superuser; use a read-only role' if 'on' == connection.parameter_status('is_superuser')
 
     connection.transaction do
-      connection.exec('SET TRANSACTION READ ONLY')
-      connection.exec("SET LOCAL statement_timeout = '#{STATEMENT_TIMEOUT}'")
+      connection.exec("SET TRANSACTION READ ONLY; SET LOCAL statement_timeout = '#{STATEMENT_TIMEOUT}'")
       # Order of the inner SELECT is kept: Postgres does not reorder a subquery under a bare LIMIT.
       # The newline keeps a trailing -- comment in the SQL from swallowing the closing parenthesis.
       connection.exec_params(

@@ -21,12 +21,9 @@ class PostgresSearchServiceTest < ActiveSupport::TestCase
     end
 
     it 'claims nothing when POSTGRES_SEARCH_ENABLED is off' do
-      original = Rails.application.config.postgres_search_enabled
-      Rails.application.config.postgres_search_enabled = false
-
-      assert_not PostgresSearchService.handles?(Addressable::URI.parse('postgresql://db/movies'))
-    ensure
-      Rails.application.config.postgres_search_enabled = original
+      with_postgres_search_enabled(false) do
+        assert_not PostgresSearchService.handles?(Addressable::URI.parse('postgresql://db/movies'))
+      end
     end
   end
 
@@ -84,25 +81,14 @@ class PostgresSearchServiceTest < ActiveSupport::TestCase
   # (the test-postgresql CI job, or DB_ADAPTER=postgresql locally).
   describe 'against a PostgreSQL server' do
     before do
+      @url = "#{postgres_test_url}?sslmode=disable"
       config = ActiveRecord::Base.connection_db_config.configuration_hash
-      skip 'needs DB_ADAPTER=postgresql' unless 'postgresql' == config[:adapter]
-
-      @url = "postgresql://#{config[:host] || '127.0.0.1'}:#{config[:port] || 5432}/#{config[:database]}?sslmode=disable"
       @admin_credentials = "#{config[:username]}:#{config[:password]}"
       @credentials = postgres_search_credentials || skip('needs a database user that can create roles')
     end
 
     def db_search body
       allowing_every_address { search(body, url: @url, credentials: @credentials) }
-    end
-
-    # The test database usually lives on loopback or a private network.
-    def allowing_every_address
-      original = ProxyAllowlist.instance_method(:blocked?)
-      ProxyAllowlist.define_method(:blocked?) { |*, **| false }
-      yield
-    ensure
-      ProxyAllowlist.define_method(:blocked?, original)
     end
 
     it 'returns rows in the order the SQL ranks them, with typed columns' do

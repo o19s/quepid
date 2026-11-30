@@ -99,13 +99,10 @@ class MapperBasedSearchEngineTest < ActiveSupport::TestCase
     let(:postgresql) { MapperBasedSearchEngine.find('postgresql') }
 
     it 'is left out when POSTGRES_SEARCH_ENABLED is off' do
-      original = Rails.application.config.postgres_search_enabled
-      Rails.application.config.postgres_search_enabled = false
-
-      assert_nil MapperBasedSearchEngine.find('postgresql')
-      assert MapperBasedSearchEngine.find('qdrant')
-    ensure
-      Rails.application.config.postgres_search_enabled = original
+      with_postgres_search_enabled(false) do
+        assert_nil MapperBasedSearchEngine.find('postgresql')
+        assert MapperBasedSearchEngine.find('qdrant')
+      end
     end
 
     it 'always proxies, since only Quepid can open the database connection' do
