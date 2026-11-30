@@ -259,6 +259,48 @@ export async function deleteTeamViaApi(page: Page, teamId: number): Promise<void
   expect(response.ok(), `Team ${teamId} cleanup failed: ${response.status()}`).toBeTruthy()
 }
 
+/**
+ * Create a private connection (an AI judge or embedder needs one to reach its provider) and
+ * return its id. Connections have no JSON API, so this posts the connection form. The caller
+ * supplies an authenticated page with a CSRF-producing navigation.
+ */
+export async function createConnectionViaApi(
+  page: Page,
+  connection: {
+    name: string
+    provider: string
+    base_url: string
+    auth_scheme: string
+    secret?: string
+  }
+): Promise<string> {
+  const response = await page.request.post("connections", {
+    headers: await apiHeaders(page),
+    data: { connection },
+    maxRedirects: 0
+  })
+  expect(response.status(), `Connection "${connection.name}" creation failed`).toBe(302)
+  const id = response.headers().location?.match(/connections\/(\d+)\/edit/)?.[1]
+  expect(id, `Connection "${connection.name}" redirect had no id`).toBeTruthy()
+  return id!
+}
+
+/**
+ * Refused while an AI judge or embedder uses it, so delete those first. A refusal redirects just
+ * like a delete does, so this reads the flash the redirect leaves for the next page.
+ */
+export async function deleteConnectionViaApi(page: Page, connectionId: string): Promise<void> {
+  const response = await page.request.delete(`connections/${connectionId}`, {
+    headers: await apiHeaders(page),
+    maxRedirects: 0
+  })
+  expect([302, 303], `Connection ${connectionId} cleanup failed`).toContain(response.status())
+  const listing = await page.request.get("connections", { headers: { Accept: "text/html" } })
+  expect(await listing.text(), `Connection ${connectionId} was not deleted`).toContain(
+    "Connection was deleted."
+  )
+}
+
 /** The caller supplies an authenticated page with a CSRF-producing navigation. */
 export async function deleteCaseViaApi(page: Page, caseId: number): Promise<void> {
   const response = await page.request.delete(`api/cases/${caseId}`, {

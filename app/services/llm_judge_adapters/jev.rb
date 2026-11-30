@@ -196,8 +196,9 @@ module LlmJudgeAdapters
       value.to_s.inspect
     end
 
+    # A pair tested from an untouched Test & Refine form has "" for its fields, not a Hash.
     def truncated_fields document_fields, limit = MAX_FIELD_CHARS
-      document_fields.to_h.transform_values { |value| truncate(value, limit) }
+      (document_fields.presence || {}).to_h.transform_values { |value| truncate(value, limit) }
     end
 
     # Shrinks the document fields (the only part of state large enough to matter)

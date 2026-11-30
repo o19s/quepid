@@ -1,6 +1,13 @@
 import { test, expect } from "@playwright/test"
-import { apiHeaders, createCaseViaApi, deleteCaseViaApi } from "./case_helpers"
+import {
+  apiHeaders,
+  createCaseViaApi,
+  createConnectionViaApi,
+  deleteCaseViaApi,
+  deleteConnectionViaApi
+} from "./case_helpers"
 
+let connectionId: string | undefined
 let judgeId: string | undefined
 let bookId: number | undefined
 let caseId: number | undefined
@@ -55,30 +62,45 @@ test.afterAll(async ({ browser }) => {
         errors.push(error)
       }
     }
+    // Last: a connection can't be deleted while the judge uses it.
+    if (connectionId) {
+      try {
+        await deleteConnectionViaApi(page, connectionId)
+      } catch (error) {
+        errors.push(error)
+      }
+    }
   } finally {
     await context.close()
   }
   if (errors.length) throw new AggregateError(errors, "AI judge fixture cleanup failed")
 })
 
-// Broken since AI judges moved to connections (#1897): this never picks a connection, so
-// Save is refused. Rework it to create a connection (to the fixture provider, where one is
-// used) and pick it in the form, then drop the fixme.
-test.fixme("tests drafts, handles errors, saves via Turbo, and selects owned books without teams", async ({
+test("tests drafts, handles errors, saves via Turbo, and selects owned books without teams", async ({
   page
 }) => {
   test.setTimeout(60000)
+  await page.goto("ai_judges")
+  // A keyless local provider: Run Prompt is answered by page.route below, so it is never called.
+  connectionId = await createConnectionViaApi(page, {
+    name,
+    provider: "ollama",
+    base_url: "http://ollama:11434",
+    auth_scheme: "none"
+  })
   await page.goto("ai_judges/new")
   const failedSave = page.waitForResponse(
     (r) => r.request().method() === "POST" && r.url().endsWith("/ai_judges")
   )
   await page.getByRole("button", { name: "Save", exact: true }).click()
   expect((await failedSave).status()).toBe(422)
-  await expect(page.locator("main")).toContainText("Name can't be blank")
+  // A judge needs a connection before anything else about it is checked.
+  await expect(page.locator("main")).toContainText("Connection is required")
   await page.getByLabel("Name", { exact: true }).fill(name)
   await expect(page.locator('[data-ai-judge-wizard-target="step2"]')).toBeVisible()
-  // Local provider is keyless; no remote LLM credentials are needed to save.
-  await page.getByLabel("Llm Provider", { exact: true }).selectOption("ollama")
+  // The judge's provider comes from its connection.
+  await page.getByLabel("Connection", { exact: true }).selectOption(connectionId)
+  await expect(page.getByLabel("Llm Provider", { exact: true })).toHaveValue("ollama")
   await expect(page.getByLabel("Judge with images")).toBeDisabled()
   let fail = true
   let testedOptions: Record<string, unknown> | undefined
