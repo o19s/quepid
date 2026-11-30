@@ -114,8 +114,13 @@ test("provider switching, image preference persistence, scale gating and Jev tra
   await expect(images).toBeChecked()
   await connection.selectOption(connections.typesafe_jev)
   await expect(provider).toHaveValue("typesafe_jev")
-  await expect(images).toBeDisabled()
+  // Jev takes images, opt-in (ADR 0009): enabled, but off on arrival.
+  await expect(images).toBeEnabled()
   await expect(images).not.toBeChecked()
+  await page.getByRole("button", { name: "Advanced" }).click()
+  await expect(page.getByLabel("Image type")).toBeDisabled()
+  await expect(page.getByLabel("Image type")).toHaveValue("base64")
+  await expect(page.getByLabel("Image dimensions")).toHaveAttribute("max", "1568")
   await expect(page.getByRole("button", { name: "Run Prompt", exact: true })).toBeDisabled()
   // Jev's model is filled in from its preset, and stays editable (#1897).
   await expect(page.locator("#judge_options_llm_model")).toHaveValue("jev-latest")
