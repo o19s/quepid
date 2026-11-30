@@ -8,7 +8,7 @@ module LlmJudgeAdapters
     let(:book) { books(:james_bond_movies) } # scale 0,1 labelled Not Relevant / Relevant
     let(:query_doc_pair) { query_doc_pairs(:starwars_qdp1) }
     let(:judgement) { Judgement.new(query_doc_pair: query_doc_pair, user: judge) }
-    let(:adapter) { Jev.new('ts-key', { llm_provider: 'typesafe_jev', llm_model: 'jev-latest' }) }
+    let(:adapter) { Jev.new({ llm_provider: 'typesafe_jev', llm_model: 'jev-latest' }) }
 
     def envelope system_prompt: 'Judge relevance.', scale: JudgeScale::NONE
       adapter.request_envelope(query_doc_pair, system_prompt: system_prompt, scale: scale)
@@ -32,7 +32,7 @@ module LlmJudgeAdapters
         result = envelope(scale: JudgeScale.for(book))
 
         assert_equal 'v1/systemone', result[:path]
-        assert_equal({ 'Authorization' => 'Bearer ts-key' }, result[:headers])
+        assert_empty result[:headers] # the connection authenticates
         assert_equal 'jev-latest', result[:body][:model]
 
         question = result[:body][:questions]['relevance']
@@ -86,6 +86,14 @@ module LlmJudgeAdapters
 
         assert_operator state[:document]['body'].length, :<=, Jev::MAX_FIELD_CHARS + 20
         assert_includes state[:document]['body'], Jev::TRUNCATION_MARKER.strip
+      end
+
+      test 'a pair with no document fields sends an empty document' do
+        # Test & Refine posts the fields form as typed, so an untouched one arrives as "".
+        query_doc_pair.document_fields = ''
+        state = envelope(scale: JudgeScale.for(book))[:body][:state]
+
+        assert_equal({}, state[:document])
       end
 
       test 'the envelope is still inert data that survives JSON' do
@@ -196,7 +204,7 @@ module LlmJudgeAdapters
     end
 
     describe 'the confidence floor' do
-      let(:picky) { Jev.new('ts-key', { llm_provider: 'typesafe_jev', jev_min_confidence: 0.5 }) }
+      let(:picky) { Jev.new({ llm_provider: 'typesafe_jev', jev_min_confidence: 0.5 }) }
 
       test 'a spread out answer is treated as no answer, with the numbers kept for review' do
         answer = score_answer(score: 0.5, confidence: 0.2, probabilities: { '0' => 0.5, '1' => 0.5 })
@@ -244,7 +252,7 @@ module LlmJudgeAdapters
     describe 'document images (ADR 0009)' do
       let(:image_url) { 'http://198.51.100.10/product.png' }
       let(:pair) { QueryDocPair.new(query_text: 'red shoe', document_fields: { 'title' => 'Red shoe', 'image' => image_url }) }
-      let(:imaging) { Jev.new('ts-key', { llm_provider: 'typesafe_jev', llm_include_images: 'true' }) }
+      let(:imaging) { Jev.new({ llm_provider: 'typesafe_jev', llm_include_images: 'true' }) }
 
       def serve width, height
         stub_request(:get, image_url).to_return(body: Vips::Image.black(width, height).write_to_buffer('.png'))
@@ -274,7 +282,7 @@ module LlmJudgeAdapters
         assert_match(/\Aquepid-image-\h{16}\z/, reference)
         assert_equal 1, result[:body].except(:assets).to_json.scan(reference).size
         assert_equal 'true', result[:headers]['TypeSafe-Danger-Zone-Images']
-        assert_equal 'Bearer ts-key', result[:headers]['Authorization']
+        assert_nil result[:headers]['Authorization'] # the connection authenticates
         assert_equal 'image', asset[:type]
         assert_equal 'jpg', asset[:format]
         image = Vips::Image.new_from_buffer(asset[:data_base64].unpack1('m0'), '')
@@ -285,7 +293,7 @@ module LlmJudgeAdapters
       test 'resizes to the judge size when it has one, and to the recommended size when it is out of range' do
         serve 600, 400
         { '400' => 400, '9999' => 300 }.each do |size, shorter|
-          adapter = Jev.new('ts-key', { llm_provider: 'typesafe_jev', llm_include_images: 'true', llm_image_dimensions: size })
+          adapter = Jev.new({ llm_provider: 'typesafe_jev', llm_include_images: 'true', llm_image_dimensions: size })
           asset = request_for(adapter)[:body][:assets].values.first
 
           assert_equal shorter, Vips::Image.new_from_buffer(asset[:data_base64].unpack1('m0'), '').height, size

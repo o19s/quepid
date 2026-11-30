@@ -1,14 +1,12 @@
 import { test, expect } from "@playwright/test"
 import { createServer, Server } from "node:http"
-import { apiHeaders } from "./case_helpers"
+import { apiHeaders, createConnectionViaApi, deleteConnectionViaApi } from "./case_helpers"
 
 let server: Server
+let connectionId: string | undefined
 let judgeId: string | undefined
 let bookId: number | undefined
 let caseId: number | undefined
-// The fixture provider's URL used to be set through the AI judge form's JSON tab, which is
-// gone; it waits for the connection rework (see the fixme below).
-// eslint-disable-next-line @typescript-eslint/no-unused-vars
 let providerUrl: string
 let requests = 0
 let inFlight = 0
@@ -91,6 +89,8 @@ test.afterAll(async ({ browser }) => {
         expect(response.ok()).toBeTruthy()
       })
     }
+    // Last: a connection can't be deleted while the judge uses it.
+    if (connectionId) await attempt(() => deleteConnectionViaApi(page, connectionId!))
   } finally {
     await context.close()
     await new Promise<void>((resolve) => server.close(() => resolve()))
@@ -98,15 +98,22 @@ test.afterAll(async ({ browser }) => {
   if (errors.length) throw new AggregateError(errors, "Book activity cleanup failed")
 })
 
-// Broken since AI judges moved to connections (#1897): this never picks a connection, so
-// Save is refused. Rework it to create a connection (to the fixture provider, where one is
-// used) and pick it in the form, then drop the fixme.
-test.fixme("automatic judging, live activity, cancellation, synchronization and recovery", async ({
+test("automatic judging, live activity, cancellation, synchronization and recovery", async ({
   page
 }) => {
   test.setTimeout(90000)
+  await page.goto("ai_judges")
+  // An OpenAI-style connection to this file's fixture server, which answers like a chat model.
+  connectionId = await createConnectionViaApi(page, {
+    name,
+    provider: "openai",
+    base_url: providerUrl,
+    auth_scheme: "bearer",
+    secret: "fixture-key"
+  })
   await page.goto("ai_judges/new")
   await page.getByLabel("Name", { exact: true }).fill(name)
+  await page.getByLabel("Connection", { exact: true }).selectOption(connectionId)
   await page.getByRole("button", { name: "Save", exact: true }).click()
   await page.waitForURL(/\/ai_judges\/\d+$/)
   judgeId = page.url().split("/").at(-1)
