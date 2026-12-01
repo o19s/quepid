@@ -19,8 +19,8 @@ if [ ! -f ".env" ]; then
 fi
 
 echo -e "\n== Teardown Existing Quepid =="
-echo "This deletes all development data: the database volumes, the running dev server and the bin/ui_diff_up baseline."
-docker compose down -v --remove-orphans
+echo "This deletes all development data (db:reset below), and stops the running dev server and the bin/ui_diff_up baseline."
+docker compose down --remove-orphans
 
 # Specifying nobuild will force use of existing image
 build_arg="--build"
