@@ -62,7 +62,7 @@ services:
 
   postgres:
     container_name: quepid_postgres
-    image: postgres:18-alpine
+    image: postgres:19-alpine
     ports:
       - 35432:5432
     environment:
