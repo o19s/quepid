@@ -11,12 +11,8 @@ sends the query to Quepid's proxy, and background runs use the same code path
 off, the wizard does not show the PostgreSQL tile, and the proxy and background runs refuse
 `postgresql://` URLs, so existing PostgreSQL endpoints stop returning results.
 
-**Prerequisite for the wizard and the case page:** the browser needs a fix in splainer-search.
-Its SearchAPI searcher only recognises `http(s):` URLs, so it rewrites
-`postgresql://host:5432/db` to `http://postgresql//host:5432/db` and the proxy rejects it.
-Background runs are not affected. Until a splainer-search release includes the fix, change the
-protocol check in `utilsSvc.ensureUrlHasProtocol` to `/^(https{0,1}:|[a-z][a-z0-9+.-]*:\/\/)/i`
-in your build. See ADR 0010 (`docs/adr/0010-postgresql-search-backend.md`).
+The wizard and the case page need splainer-search 3.4.2 or later (Quepid's `package.json`
+already pins it). Older releases rewrite `postgresql://` URLs, so the proxy rejects them.
 
 ## Connecting
 

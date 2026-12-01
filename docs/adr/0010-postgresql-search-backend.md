@@ -103,12 +103,11 @@ treat `postgres://` URLs like any other non-HTTP URL and refuse them.
   with access to an endpoint could point it at a host they control and receive the password.
   HTTP Basic Auth through the proxy has the same weakness today. Binding a credential to its
   endpoint's host would close both; see §5.
-- **The browser path needs a fix in splainer-search.** Its SearchAPI searcher passes every URL
-  through `utilsSvc.ensureUrlHasProtocol`, which only recognises `http(s):`, so
-  `postgresql://host:5432/db` becomes `http://postgresql//host:5432/db` and the proxy rejects it.
-  Background runs are not affected. A one-line fix
-  (`/^(https{0,1}:|[a-z][a-z0-9+.-]*:\/\/)/i`) makes the wizard and case page work end to end.
-  Under ADR 0006 the adapter builds the request URL itself, so this dependency goes away.
+- **The browser path needs splainer-search 3.4.2 or later.** Its SearchAPI searcher passes every
+  URL through `utilsSvc.ensureUrlHasProtocol`, which in older releases only recognised `http(s):`, so
+  `postgresql://host:5432/db` became `http://postgresql//host:5432/db` and the proxy rejected it.
+  3.4.2 leaves any `scheme://` URL unchanged. Background runs were never affected. Under ADR 0006
+  the adapter builds the request URL itself, so this dependency goes away.
 - **Query behaviour belongs to the SQL, not to Quepid.** For example, `websearch_to_tsquery`
   requires every term, so in a hybrid query the full-text half often returns nothing for
   multi-word queries, and the fusion becomes pure vector search. That is fixed in the SQL
@@ -136,10 +135,8 @@ treat `postgres://` URLs like any other non-HTTP URL and refuse them.
 
 ## 5. Open questions
 
-1. Fix `ensureUrlHasProtocol` upstream in splainer-search, or wait for ADR 0006's adapters to
-   take over request building?
-2. Should a stored credential be bound to its endpoint's host, for PostgreSQL and HTTP Basic Auth
+1. Should a stored credential be bound to its endpoint's host, for PostgreSQL and HTTP Basic Auth
    alike, so the proxy never sends it anywhere else?
-3. Should the default and the documented hybrid recipe use any-term full-text matching instead of
+2. Should the default and the documented hybrid recipe use any-term full-text matching instead of
    `websearch_to_tsquery`'s all-terms behaviour?
-4. Is one connection per endpoint, kept for the length of a background run, worth adding?
+3. Is one connection per endpoint, kept for the length of a background run, worth adding?
