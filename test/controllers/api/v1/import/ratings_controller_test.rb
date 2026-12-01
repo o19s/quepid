@@ -193,6 +193,27 @@ module Api
             end
           end
 
+          test 'returns bad request when RRE JSON has no queries array' do
+            [ '{}', '{"queries":null}', '{"queries":{}}', '[]', 'null' ].each do |rre_json|
+              assert_no_difference 'Rating.count' do
+                post :create, params: { case_id: acase.id, file_format: 'rre', rre_json: rre_json }
+              end
+
+              assert_response :bad_request
+              assert_includes response.parsed_body['message'], 'Unable to import ratings'
+              assert_includes response.parsed_body['message'], 'no queries'
+            end
+          end
+
+          test 'accepts an RRE file whose queries array is empty' do
+            assert_no_difference 'Rating.count' do
+              post :create, params: { case_id: acase.id, file_format: 'rre', rre_json: '{"queries":[]}' }
+            end
+
+            assert_response :ok
+            assert_equal({ 'message' => 'Success!' }, response.parsed_body)
+          end
+
           test 'creates new queries from rre format mapped to hash format' do
             mock_rre_json = File.read('./test/controllers/api/v1/import/mock_rre_json.json')
             data = {

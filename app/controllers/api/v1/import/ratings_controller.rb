@@ -5,6 +5,7 @@ module Api
     module Import
       class RatingsController < Api::ApiController
         class MalformedLtrLine < StandardError; end
+        class MalformedRre < StandardError; end
 
         before_action :set_case
 
@@ -16,7 +17,7 @@ module Api
 
           begin
             ratings = normalized_ratings(file_format)
-          rescue MalformedLtrLine => e
+          rescue MalformedLtrLine, MalformedRre => e
             render json: { message: "Unable to import ratings. #{e.message}" }, status: :bad_request
             return
           end
@@ -93,7 +94,10 @@ module Api
           # normalize the RRE ratings format to the default hash format.
           ratings = []
           rre_json = JSON.parse(params[:rre_json])
-          rre_json['queries'].each do |rre_query|
+          queries = rre_json['queries'] if rre_json.is_a?(Hash)
+          raise MalformedRre, 'RRE file has no queries' unless queries.is_a?(Array)
+
+          queries.each do |rre_query|
             query_text = rre_query['placeholders']['$query']
             if rre_query['relevant_documents'] # deal with if a query had no rated docs.
               rre_query['relevant_documents'].each do |rating_value, doc_ids|
