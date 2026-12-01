@@ -90,4 +90,53 @@ class RunCaseEvaluationJobTest < ActiveJob::TestCase
       assert_includes snapshot_query.error, 'JavaScript execution error'
     end
   end
+
+  # Sibling of the searchapi mapper rescue: a 200 that is not JSON used to raise
+  # JSON::ParserError out of the Solr/ES/OS extractors and abort the whole run.
+  test 'a non-JSON Solr, Elasticsearch, or OpenSearch response records an error instead of aborting the run' do
+    WebMock.disable_net_connect!(allow_localhost: true)
+
+    acase = cases(:one)
+    atry = tries(:one)
+    scorer = scorers(:'p@10')
+
+    # Solr authors a query string (GET). Elasticsearch and OpenSearch author JSON,
+    # which this batch path always sends as POST.
+    engines = {
+      solr: { verb: :get, query_params: 'q=#$query##', body: '<html><body>gateway timeout</body></html>' },
+      es:   { verb: :post, query_params: '{ "query": { "match": { "text": "#$query##" } } }', body: '{"hits":' },
+      os:   { verb: :post, query_params: '{ "query": { "match": { "text": "#$query##" } } }', body: '' },
+    }
+
+    engines.each do |engine, spec|
+      stub_request(spec[:verb], %r{\Ahttp://test\.com/#{engine}/bad-json})
+        .to_return(status: 200, body: spec[:body], headers: { 'Content-Type' => 'text/html' })
+
+      search_endpoint = SearchEndpoint.create!(
+        name:          "Bad JSON #{engine}",
+        search_engine: engine.to_s,
+        endpoint_url:  "http://test.com/#{engine}/bad-json",
+        api_method:    'GET'
+      )
+
+      acase.scorer = scorer
+      acase.save!
+
+      atry.query_params = spec[:query_params]
+      atry.search_endpoint = search_endpoint
+      atry.save!
+
+      perform_enqueued_jobs do
+        RunCaseEvaluationJob.perform_now(acase, atry)
+      end
+
+      snapshot_queries = acase.snapshots.last.snapshot_queries
+      assert_equal 2, snapshot_queries.count, engine.to_s
+
+      snapshot_queries.each do |snapshot_query|
+        assert_equal 0, snapshot_query.number_of_results, engine.to_s
+        assert_includes snapshot_query.error, 'not valid JSON', engine.to_s
+      end
+    end
+  end
 end

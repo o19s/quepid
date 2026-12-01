@@ -75,6 +75,11 @@ class RunCaseEvaluationJob < ApplicationJob
     else
       raise "Search engine #{search_endpoint.search_engine} is not supported."
     end
+  rescue JSON::ParserError => e
+    # A 200 that is not JSON (an HTML gateway page, a truncated or empty body)
+    # used to abort the whole run. Record it on this query, the way a mapper
+    # error already is, so the other queries still get scored.
+    [ [], "Response was not valid JSON: #{e.message}" ]
   end
 
   # A mapper that throws (malformed/unexpected response shape, a bug in the mapper
