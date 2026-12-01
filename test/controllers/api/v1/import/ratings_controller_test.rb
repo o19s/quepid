@@ -194,7 +194,7 @@ module Api
           end
 
           test 'returns bad request when RRE JSON has no queries array' do
-            [ '{}', '{"queries":null}', '{"queries":{}}', '[]', 'null' ].each do |rre_json|
+            [ '{}', '{"queries":null}', '{"queries":{}}', '[]', 'null', '[null]' ].each do |rre_json|
               assert_no_difference 'Rating.count' do
                 post :create, params: { case_id: acase.id, file_format: 'rre', rre_json: rre_json }
               end
@@ -212,6 +212,31 @@ module Api
 
             assert_response :ok
             assert_equal({ 'message' => 'Success!' }, response.parsed_body)
+          end
+
+          test 'returns bad request when an RRE query is not a ratings entry' do
+            # A null element, a Quepid ratings export, and a document group that is not an array of ids.
+            payloads = [
+              [ '{"queries":[{}]}', 'no $query placeholder' ],
+              [ '{"queries":[null]}', 'not an object' ],
+              [ '{"queries":[{"query":"star trek","ratings":{"193":1}}]}', 'no $query placeholder' ],
+              [ '{"queries":[{"placeholders":{"$query":"q"},"relevant_documents":{"1":"x"}}]}', 'not arrays' ],
+              [ '{"queries":[{"placeholders":["$query"]}]}', 'no $query placeholder' ],
+              [ '{"queries":[{"placeholders":{"$query":"q"},"relevant_documents":[1]}]}', 'not arrays' ],
+              [ '{"queries":[{"placeholders":{"$query":"q"},"relevant_documents":{"193":{"gain":1}}}]}', 'not arrays' ]
+            ]
+
+            payloads.each do |rre_json, detail|
+              assert_no_difference 'Rating.count' do
+                post :create, params: { case_id: acase.id, file_format: 'rre', rre_json: rre_json }
+              end
+
+              assert_response :bad_request
+              message = response.parsed_body['message']
+              assert_includes message, 'Unable to import ratings'
+              assert_includes message, detail
+              assert_not_includes message, 'Please try again'
+            end
           end
 
           test 'creates new queries from rre format mapped to hash format' do

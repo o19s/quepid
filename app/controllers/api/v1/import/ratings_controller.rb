@@ -98,28 +98,34 @@ module Api
           raise MalformedRre, 'RRE file has no queries' unless queries.is_a?(Array)
 
           queries.each do |rre_query|
-            query_text = rre_query['placeholders']['$query']
-            if rre_query['relevant_documents'] # deal with if a query had no rated docs.
-              rre_query['relevant_documents'].each do |rating_value, doc_ids|
-                doc_ids.each do |doc_id|
-                  rating = {
-                    query_text: query_text,
-                    doc_id:     doc_id,
-                    rating:     rating_value,
-                  }
-                  ratings << rating
-                end
-              end
-            else
-              rating = {
-                query_text: query_text,
-                doc_id:     nil,
-                rating:     nil,
-              }
-              ratings << rating
-            end
+            ratings.concat(ratings_from_one_rre_query(rre_query))
           end
           ratings
+        end
+
+        def ratings_from_one_rre_query rre_query
+          raise MalformedRre, 'RRE query is not an object' unless rre_query.is_a?(Hash)
+
+          query_text = rre_placeholder_query(rre_query)
+          documents = rre_query['relevant_documents']
+          # No key (or null) still records the query. An empty group adds no rows.
+          return [ { query_text: query_text, doc_id: nil, rating: nil } ] if documents.nil?
+
+          # Groups are rating => [doc ids]. A non-array value is not that shape.
+          raise MalformedRre, 'RRE relevant documents are not arrays of document ids' unless documents.is_a?(Hash) && documents.each_value.all?(Array)
+
+          documents.flat_map do |rating_value, doc_ids|
+            doc_ids.map do |doc_id|
+              { query_text: query_text, doc_id: doc_id, rating: rating_value }
+            end
+          end
+        end
+
+        def rre_placeholder_query rre_query
+          placeholders = rre_query['placeholders']
+          raise MalformedRre, 'RRE query has no $query placeholder' unless placeholders.is_a?(Hash) && placeholders.key?('$query')
+
+          placeholders['$query']
         end
       end
     end
