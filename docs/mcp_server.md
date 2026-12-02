@@ -71,6 +71,9 @@ sorted or returned. There is no user collection, so `owner_id`/`user_id` are pla
 - books: `create_book`, `update_book`, `share_book_with_team`
 - tries and runs: `create_try` (copies a parent try; only an existing search endpoint the user
   can see), `run_case_evaluation` (queues `RunCaseEvaluationJob`; runs need `bin/jobs`)
+- search endpoints: `create_search_endpoint` (owned by the key's user; no credentials, headers or
+  mapper code, which stay in the UI). Background runs fetch `endpoint_url` from the Quepid server,
+  so give the address the server reaches, not your browser's `localhost`
 
 Tools look records up through the same scopes as the collections, so they can only change what
 the key's owner can reach. They record the same Ahoy analytics events as the matching REST

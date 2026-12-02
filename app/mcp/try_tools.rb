@@ -17,7 +17,7 @@ class TryTools < QuepidToolset
     kase = find_case(case_id)
     parent = kase.tries.find_by(try_number: parent_try_number || kase.last_try_number) or
       raise "Try #{parent_try_number} not found in case #{case_id}"
-    # Only an endpoint the user can already see: an API key must not make the server fetch arbitrary URLs.
+    # Only an endpoint the user can already see (or made with create_search_endpoint, as the REST API allows).
     if search_endpoint_id
       endpoint = current_user.search_endpoints_involved_with.find_by(id: search_endpoint_id)
       raise "Search endpoint #{search_endpoint_id} not found" if endpoint.nil?

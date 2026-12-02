@@ -71,6 +71,7 @@ class McpServerTest < ActionDispatch::IntegrationTest
       assert_includes names, 'rate_document'
       assert_includes names, 'create_try'
       assert_includes names, 'run_case_evaluation'
+      assert_includes names, 'create_search_endpoint'
     end
   end
 
@@ -222,6 +223,19 @@ class McpServerTest < ActionDispatch::IntegrationTest
       assert_no_enqueued_jobs(only: RunCaseEvaluationJob) do
         assert call_tool('run_case_evaluation', { case_id: kase.id }, token: token_for(matt))['isError']
       end
+    end
+
+    test 'create_search_endpoint makes an endpoint create_try can use' do
+      result = JSON.parse(call_tool('create_search_endpoint',
+                                    { name: 'MCP ES', search_engine: 'es', api_method: 'POST',
+                                      endpoint_url: 'http://es:9200/idx/_search' },
+                                    token: token_for(joey)).dig('content', 0, 'text'))
+      endpoint = SearchEndpoint.find(result['id'])
+
+      assert_equal joey, endpoint.owner
+      assert_includes joey.search_endpoints_involved_with, endpoint
+      assert call_tool('create_search_endpoint', { name: 'x', search_engine: 'es', api_method: 'POST', endpoint_url: '' },
+                       token: token_for(joey))['isError']
     end
 
     test 'create_book copies the scorer scale' do
