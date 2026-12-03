@@ -206,6 +206,7 @@ module LlmJudgeAdapters
     def cap_state state
       return state if fits?(state)
 
+      # Descending, so bsearch finds the largest limit that fits.
       limit = MAX_FIELD_CHARS.downto(0).to_a.bsearch { |chars| fits?(with_fields_cut(state, chars)) }
       with_fields_cut(state, limit || 0)
     end

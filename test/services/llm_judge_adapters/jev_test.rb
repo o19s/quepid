@@ -98,7 +98,7 @@ module LlmJudgeAdapters
         state = state_for(fields('body', 21, 'x' * 4_000).merge(fields('meta', 5, 'red')))
 
         assert_fills_state state
-        assert_equal 1, fields('body', 21, nil).keys.map { |key| state[:document][key] }.uniq.size
+        assert_equal 1, state[:document].values_at(*fields('body', 21, nil).keys).uniq.size
         assert state[:document]['body_1'].end_with?(Jev::TRUNCATION_MARKER)
         assert_equal fields('meta', 5, 'red'), state[:document].slice(*fields('meta', 5, nil).keys)
       end
