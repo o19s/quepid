@@ -103,6 +103,8 @@ book holds them as judgements and ranks humans first. Protect them before any ju
 2. **Humans first**: `update_book` with `judgement_merge_tiers` `human,ai`, so an AI verdict only
    fills documents no human rated. Set it before step 1 when the book already has AI judgements.
 3. `populate_book` with `case_id` and the snapshot: its top k becomes the book's query/doc pairs.
+   Set the book's `rank_depth` to k (`update_book`): judges then take only pairs ranked within k,
+   not the copied labels, which have no rank.
 4. `run_book_judges` with the book (AI judges set to auto-run may already have started).
 5. Poll `book_judging_status` until `populating` is false and no judge is `running`.
 6. Re-run the baseline (free) and re-capture step 3; compare only runs scored on the same ratings.

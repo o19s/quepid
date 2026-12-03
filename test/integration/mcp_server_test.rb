@@ -304,7 +304,9 @@ class McpServerTest < ActionDispatch::IntegrationTest
 
       assert_equal [ 'first', %w[human ai] ], book.reload.values_at(:judgement_merge_rule, :judgement_merge_tiers)
 
-      tool('update_book', { book_id: book.id, name: 'Renamed' }, token: token)
+      tool('update_book', { book_id: book.id, name: 'Renamed', rank_depth: 100 }, token: token)
+
+      assert_equal 100, book.reload.rank_depth
 
       assert_equal %w[human ai], book.reload.judgement_merge_tiers
       assert call_tool('update_book', { book_id: book.id, judgement_merge_tiers: 'robots' }, token: token)['isError']

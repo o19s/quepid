@@ -65,7 +65,7 @@ plain ids. AI judges are not published.
   `share_case_with_team`, `unshare_case_from_team`
 - queries and ratings: `create_query`, `update_query`, `delete_query`, `rate_document`,
   `delete_rating`
-- books: `create_book`, `update_book` (also the judgement merge rule and tiers; a change re-syncs
+- books: `create_book`, `update_book` (also the rank depth judges stay within, and the judgement merge rule and tiers; a change re-syncs
   the book's cases), `share_book_with_team`, `copy_case_ratings_to_book` (a case's ratings made
   or imported before it had a book become the key owner's judgements; `unchanged_since` skips
   ratings a judge sync has since rewritten; `dry_run` counts)
