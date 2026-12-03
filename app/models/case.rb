@@ -139,11 +139,26 @@ class Case < ApplicationRecord
 
   # Not proud of this method, but it's the only way I can get the dependent
   # objects of a Case to actually delete!
+  #
+  # The bulky dependents (ratings, snapshot queries and docs, queries, scores,
+  # tries) are removed with set-based deletes, so the number of statements does
+  # not grow with the number of ratings. Snapshots are still destroyed one by
+  # one so their attached snapshot files get purged.
   def really_destroy
-    snapshots.destroy_all
-    queries.unscoped.where(case_id: id).destroy_all
-    tries.destroy_all
-    destroy
+    transaction do
+      query_ids = ::Query.unscoped.where(case_id: id).select(:id)
+      delete_snapshot_rows query_ids
+      snapshots.destroy_all
+
+      Rating.where(query_id: query_ids).delete_all
+      ::Query.unscoped.where(case_id: id).delete_all
+      delete_score_rows
+      CaseMetadatum.where(case_id: id).delete_all
+      CuratorVariable.where(try_id: tries.unscope(:order).select(:id)).delete_all
+      Try.where(case_id: id).delete_all
+
+      destroy
+    end
   end
 
   # rubocop:disable Metrics/ParameterLists
@@ -223,6 +238,22 @@ class Case < ApplicationRecord
   end
 
   private
+
+  def delete_snapshot_rows query_ids
+    snapshot_query_ids = SnapshotQuery.where(snapshot_id: snapshots.select(:id))
+      .or(SnapshotQuery.where(query_id: query_ids))
+      .pluck(:id)
+
+    SnapshotDoc.where(snapshot_query_id: snapshot_query_ids).delete_all
+    WebRequest.where(snapshot_query_id: snapshot_query_ids).delete_all
+    SnapshotQuery.where(id: snapshot_query_ids).delete_all
+  end
+
+  def delete_score_rows
+    annotation_ids = Score.where(case_id: id).where.not(annotation_id: nil).pluck(:annotation_id)
+    Score.where(case_id: id).delete_all
+    Annotation.where(id: annotation_ids).delete_all
+  end
 
   def reset_sync_flags_without_book
     return if book_id.present?
