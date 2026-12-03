@@ -325,6 +325,17 @@ class McpServerTest < ActionDispatch::IntegrationTest
       assert_equal 'Cannot edit a scorer you do not own', result.dig('content', 0, 'text')
     end
 
+    test 'create_try says a name is too long' do
+      kase = cases(:case_with_two_tries)
+      result = call_tool('create_try', { case_id: kase.id, name: 'x' * 51 }, token: token_for(joey))
+
+      assert result['isError']
+      assert_includes result['content'].first['text'], 'Name is too long'
+      assert_no_difference -> { kase.tries.count } do
+        call_tool('create_try', { case_id: kase.id, name: 'x' * 51 }, token: token_for(joey))
+      end
+    end
+
     test 'create_try copies the parent try and changes only what is given' do
       kase = cases(:case_with_two_tries)
       parent = kase.tries.find_by(try_number: kase.last_try_number)

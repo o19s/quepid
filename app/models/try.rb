@@ -59,6 +59,8 @@ class Try < ApplicationRecord
 
   has_many :scores, dependent: :nullify, inverse_of: :try
 
+  validates :name, length: { maximum: 50 }
+
   # Callbacks
   before_create :set_defaults
 
