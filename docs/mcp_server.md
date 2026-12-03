@@ -65,7 +65,12 @@ plain ids. AI judges are not published.
   `share_case_with_team`, `unshare_case_from_team`
 - queries and ratings: `create_query`, `update_query`, `delete_query`, `rate_document`,
   `delete_rating`
-- books: `create_book`, `update_book`, `share_book_with_team`
+- books: `create_book`, `update_book` (also the judgement merge rule and tiers; a change re-syncs
+  the book's cases), `share_book_with_team`, `copy_case_ratings_to_book` (a case's ratings made
+  or imported before it had a book become the key owner's judgements; `unchanged_since` skips
+  ratings a judge sync has since rewritten; `dry_run` counts)
+- scorers: `update_scorer` (name or code of a scorer you own, as the REST API allows; existing
+  snapshots keep their scores)
 - judging: `populate_book` (sends a snapshot's top k to the case's book, as the case page's book
   sync does), `run_book_judges` (starts the book's AI judges, as the book page's Run does; spends
   their LLM calls), `book_judging_status` (read-only). The agent never rates: Quepid's judges do,

@@ -18,7 +18,9 @@ unless the contract (step 1) already granted a budget.
 Restate the request as a contract and show it before any write:
 
 - **Case** and **scorer** (`list_cases`, `list_scorers`: the scorer `name` gives metric and k;
-  default k = 10).
+  default k = 10). Read its code (`get_scorer`) and say what it computes when that differs from
+  the name: Quepid's `nDCG@10` takes its ideal over every rated document, not the best k, so a
+  query with hundreds of relevant documents cannot score above a few percent.
 - **Target**: relative or absolute, on the **full case score** against the baseline (step 3).
   "3%" on 0.1577 means ≥ 0.1624.
 - **Budget**: one experiment = one completed run. A run that fails because the endpoint or worker
@@ -91,10 +93,19 @@ Done when every diagnosed query has a failure type or "judging gap", and every f
 Unrated documents count as irrelevant, so a gap can hide or fake a win. Ask first: judging spends
 the judges' LLM calls and changes the case's ratings, which moves the baseline score.
 
-1. `populate_book` with `case_id` and the snapshot: its top k becomes the book's query/doc pairs.
-2. `run_book_judges` with the book (AI judges set to auto-run may already have started).
-3. Poll `book_judging_status` until `populating` is false and no judge is `running`.
-4. Re-run the baseline (free) and re-capture step 3; compare only runs scored on the same ratings.
+A case's ratings are written from its book's judgements. Human labels that live only in the case
+(imported, or rated before the case had a book) are replaced by an AI judge's verdict unless the
+book holds them as judgements and ranks humans first. Protect them before any judge runs:
+
+1. **Human labels into the book**: `copy_case_ratings_to_book` with `dry_run` first. Ratings changed
+   after their import were rewritten by an earlier judge sync; pass `unchanged_since` (the import
+   time) to leave those out, and report them as lost labels.
+2. **Humans first**: `update_book` with `judgement_merge_tiers` `human,ai`, so an AI verdict only
+   fills documents no human rated. Set it before step 1 when the book already has AI judgements.
+3. `populate_book` with `case_id` and the snapshot: its top k becomes the book's query/doc pairs.
+4. `run_book_judges` with the book (AI judges set to auto-run may already have started).
+5. Poll `book_judging_status` until `populating` is false and no judge is `running`.
+6. Re-run the baseline (free) and re-capture step 3; compare only runs scored on the same ratings.
 
 Judge between rounds, never in the middle of one. No book, or no AI judge: list the unrated
 documents for a person to rate in Quepid and carry on. Done when the gap is judged or listed.

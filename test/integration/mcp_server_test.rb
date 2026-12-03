@@ -93,6 +93,8 @@ class McpServerTest < ActionDispatch::IntegrationTest
       assert_includes names, 'run_book_judges'
       assert_includes names, 'book_judging_status'
       assert_includes names, 'get_scorer'
+      assert_includes names, 'update_scorer'
+      assert_includes names, 'copy_case_ratings_to_book'
 
       prompts = JSON.parse(mcp('prompts/list', token: token).body)['result']['prompts'].pluck('name')
 
@@ -271,6 +273,54 @@ class McpServerTest < ActionDispatch::IntegrationTest
 
       assert_equal [ users(:judge_judy).id ], status['ai_judges'].pluck('ai_judge_id')
       assert call_tool('run_book_judges', { book_id: book.id }, token: token_for(matt))['isError']
+    end
+
+    test "copy_case_ratings_to_book stores a case's ratings as the user's judgements, skipping rewritten ones" do
+      kase = cases(:james_bond_case)
+      query = kase.queries.create!(query_text: 'moonraker')
+      imported = query.ratings.create!(doc_id: 'mr1', rating: 1, updated_at: 2.days.ago)
+      query.ratings.create!(doc_id: 'mr2', rating: 0)
+      token = token_for(doug)
+      args = { case_id: kase.id, unchanged_since: 1.day.ago.iso8601 }
+
+      assert_no_enqueued_jobs only: JudgementFromRatingJob do
+        assert_equal 1, tool('copy_case_ratings_to_book', args.merge(dry_run: true), token: token)['copying']
+      end
+
+      perform_enqueued_jobs only: JudgementFromRatingJob do
+        tool('copy_case_ratings_to_book', args, token: token)
+      end
+
+      pair = kase.book.query_doc_pairs.find_by(query_text: 'moonraker', doc_id: imported.doc_id)
+
+      assert_in_delta 1.0, pair.judgements.find_by(user: doug).rating
+      assert_not kase.book.query_doc_pairs.exists?(query_text: 'moonraker', doc_id: 'mr2')
+    end
+
+    test 'update_book sets judgement merging and leaves omitted tiers alone' do
+      book = books(:james_bond_movies)
+      token = token_for(doug)
+      tool('update_book', { book_id: book.id, judgement_merge_rule: 'first', judgement_merge_tiers: 'human,ai' }, token: token)
+
+      assert_equal [ 'first', %w[human ai] ], book.reload.values_at(:judgement_merge_rule, :judgement_merge_tiers)
+
+      tool('update_book', { book_id: book.id, name: 'Renamed' }, token: token)
+
+      assert_equal %w[human ai], book.reload.judgement_merge_tiers
+      assert call_tool('update_book', { book_id: book.id, judgement_merge_tiers: 'robots' }, token: token)['isError']
+    end
+
+    test 'update_scorer changes only a scorer the user owns' do
+      scorer = scorers(:owned_scorer)
+      tool('update_scorer', { scorer_id: scorer.id, code: 'setScore(1);' }, token: token_for(doug))
+
+      assert_equal 'setScore(1);', scorer.reload.code
+      assert_equal 'Owned Scorer', scorer.name
+
+      result = call_tool('update_scorer', { scorer_id: scorers(:communal_scorer).id, code: 'x' }, token: token_for(joey))
+
+      assert result['isError']
+      assert_equal 'Cannot edit a scorer you do not own', result.dig('content', 0, 'text')
     end
 
     test 'create_try copies the parent try and changes only what is given' do
