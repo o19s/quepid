@@ -89,6 +89,9 @@ class McpServerTest < ActionDispatch::IntegrationTest
       assert_includes names, 'create_try'
       assert_includes names, 'run_case_evaluation'
       assert_includes names, 'create_search_endpoint'
+      assert_includes names, 'populate_book'
+      assert_includes names, 'run_book_judges'
+      assert_includes names, 'book_judging_status'
 
       prompts = JSON.parse(mcp('prompts/list', token: token).body)['result']['prompts'].pluck('name')
 
@@ -222,6 +225,44 @@ class McpServerTest < ActionDispatch::IntegrationTest
       assert result['isError']
       assert_equal "Case #{cases(:one).id} not found", result.dig('content', 0, 'text')
       assert_not_equal 'hijack', cases(:one).reload.case_name
+    end
+
+    test "populate_book sends a snapshot's top k with the try's displayed fields to the case's book" do
+      kase = cases(:james_bond_case)
+      book = kase.book
+      try = kase.tries.create!(try_number: 1, field_spec: 'id:_id, title:name, thumb:img, brand')
+      query = kase.queries.create!(query_text: 'goldfinger')
+      snapshot = kase.snapshots.create!(name: 'run', try: try)
+      snapshot_query = snapshot.snapshot_queries.create!(query: query)
+      snapshot_query.snapshot_docs.create!(doc_id: 'gf1', position: 1, fields: { name: 'Goldfinger', img: 'gf.jpg', brand: 'EON', plot: 'x' }.to_json)
+      snapshot_query.snapshot_docs.create!(doc_id: 'gf2', position: 2, fields: { name: 'Thunderball' }.to_json)
+
+      perform_enqueued_jobs only: PopulateBookJob do
+        result = tool('populate_book', { case_id: kase.id, k: 1 }, token: token_for(doug))
+
+        assert_equal [ book.id, snapshot.id, 1 ], result.values_at('book_id', 'snapshot_id', 'pairs')
+      end
+
+      pair = book.query_doc_pairs.find_by(query_text: 'goldfinger', doc_id: 'gf1')
+
+      assert_equal({ 'title' => 'Goldfinger', 'thumb' => 'gf.jpg', 'brand' => 'EON' }, pair.document_fields)
+      assert_not book.query_doc_pairs.exists?(doc_id: 'gf2')
+    end
+
+    test "run_book_judges starts the book's AI judges and reports them in book_judging_status" do
+      book = books(:james_bond_movies)
+      token = token_for(doug)
+
+      assert_enqueued_with(job: RunJudgeJudyJob, args: [ book, users(:judge_judy), nil ]) do
+        result = tool('run_book_judges', { book_id: book.id }, token: token)
+
+        assert_equal [ users(:judge_judy).id ], result['started'].pluck('ai_judge_id')
+      end
+
+      status = tool('book_judging_status', { book_id: book.id }, token: token)
+
+      assert_equal [ users(:judge_judy).id ], status['ai_judges'].pluck('ai_judge_id')
+      assert call_tool('run_book_judges', { book_id: book.id }, token: token_for(matt))['isError']
     end
 
     test 'create_try copies the parent try and changes only what is given' do

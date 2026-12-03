@@ -65,6 +65,10 @@ plain ids. AI judges are not published.
 - queries and ratings: `create_query`, `update_query`, `delete_query`, `rate_document`,
   `delete_rating`
 - books: `create_book`, `update_book`, `share_book_with_team`
+- judging: `populate_book` (sends a snapshot's top k to the case's book, as the case page's book
+  sync does), `run_book_judges` (starts the book's AI judges, as the book page's Run does; spends
+  their LLM calls), `book_judging_status` (read-only). The agent never rates: Quepid's judges do,
+  and their judgements reach the case's ratings
 - tries and runs: `create_try` (copies a parent try; only an existing search endpoint the user
   can see), `run_case_evaluation` (queues `RunCaseEvaluationJob`; runs need `bin/jobs`)
 - search endpoints: `create_search_endpoint` (owned by the key's user; no credentials, headers or

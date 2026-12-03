@@ -5,8 +5,8 @@ description: Diagnose the search quality of one Quepid case from its latest run 
 
 # Diagnose a case
 
-Read-only: never call a write tool from this skill. You report what Quepid shows; you do not
-rate documents. Unrated documents are listed for a person to rate in Quepid.
+Read-only: never call a write tool from this skill. You report what Quepid shows; Quepid's judges
+rate documents, never you. Unrated documents are a judging gap for the case's book (below).
 
 ## 1. Pick the case
 
@@ -72,7 +72,9 @@ Short, in this order:
 
 1. One line: case, scorer, snapshot (date, try), case score, and the delta vs. the previous run.
 2. **Broken**: failed and zero-result queries (fix these first — they score 0 regardless of tuning).
-3. **Judging gaps**: queries whose top k is mostly unrated, with the doc ids to rate in Quepid.
+3. **Judging gaps**: queries whose top k is mostly unrated, with the doc ids. Where the case has a
+   book with an AI judge, offer to have Quepid judge them (`populate_book`, then `run_book_judges`;
+   see `run-experiment` step 5); otherwise a person rates them in Quepid.
 4. **Ranking problems**: worst well-rated queries, with what ranks above the relevant documents.
 5. **Next steps**, prioritized. Offer `run-experiment` for a ranking change.
 
