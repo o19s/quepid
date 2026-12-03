@@ -15,6 +15,11 @@ class RunCaseEvaluationJob < ApplicationJob
 
   ANNOTATION_SOURCE = 'Case evaluation'
 
+  # Each failed connection can take the full open timeout (10s), so once this many queries in
+  # a row can't reach the endpoint, the rest are recorded as skipped instead of each waiting
+  # out its own timeout.
+  CONNECTION_FAILURES_BEFORE_SKIPPING = 3
+
   def perform acase, atry, user: nil
     @case = acase
     @fetch_service = initialize_fetch_service
@@ -84,6 +89,7 @@ class RunCaseEvaluationJob < ApplicationJob
 
   def process_case_queries acase, atry
     query_count = acase.queries.count
+    @consecutive_connection_failures = 0
 
     acase.queries.each_with_index do |query, counter|
       process_single_query(query, atry)
@@ -91,21 +97,47 @@ class RunCaseEvaluationJob < ApplicationJob
     end
   end
 
+  # A query that can't be searched (endpoint unreachable, timeout, HTTP error, unreadable
+  # body) records its error rather than ending the run or counting as a zero-result query.
   def process_single_query query, atry
+    return skip_unreachable_query(query) if endpoint_unreachable?
+
     response = @fetch_service.make_request(atry, query)
+    @consecutive_connection_failures = 0
     response_code = response.status
     response_body = response.body
 
     docs, error = extract_docs_if_successful(response_code, response_body, atry)
 
     @fetch_service.store_query_results(query, docs, response_code, response_body, error: error)
+  rescue Faraday::Error => e
+    @consecutive_connection_failures += 1
+    @last_connection_error = e.message
+    @fetch_service.store_query_results(query, [], nil, nil, error: "Request failed: #{e.message}")
+  end
+
+  def endpoint_unreachable?
+    @consecutive_connection_failures >= CONNECTION_FAILURES_BEFORE_SKIPPING
+  end
+
+  def skip_unreachable_query query
+    @fetch_service.store_query_results(
+      query, [], nil, nil,
+      error: "Skipped: search endpoint unreachable (#{@last_connection_error})"
+    )
   end
 
   def extract_docs_if_successful response_code, response_body, atry
-    return [ [], nil ] unless 200 == response_code
+    return [ [], http_error(response_code, response_body) ] unless 200 == response_code
 
     search_endpoint = atry.search_endpoint
     extract_docs_based_on_engine(search_endpoint, response_body)
+  end
+
+  def http_error response_code, response_body
+    # Error pages are often HTML; keep their text, not their markup.
+    detail = Rails::HTML5::FullSanitizer.new.sanitize(response_body.to_s).squish.truncate(150)
+    "Search engine returned HTTP #{response_code}#{": #{detail}" if detail.present?}"
   end
 
   def extract_docs_based_on_engine search_endpoint, response_body

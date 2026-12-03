@@ -205,6 +205,55 @@ class RunCaseEvaluationJobTest < ActiveJob::TestCase
     assert_includes case_notices.last.to_html, 'alert-warning'
   end
 
+  test 'an unreachable endpoint fails each query, skips the rest after three, and leaves a scoreless annotated run' do
+    WebMock.disable_net_connect!(allow_localhost: true)
+
+    acase = cases(:one)
+    atry = tries(:one)
+    %w[three four five].each { |text| acase.queries.create!(query_text: text) }
+    stub_request(:get, %r{\Ahttp://test\.com/solr/down}).to_timeout
+    use_solr_endpoint(atry, 'http://test.com/solr/down')
+
+    assert_difference 'acase.scores.count', 1 do
+      assert_raises(RunCaseEvaluationJob::EvaluationFailed) { RunCaseEvaluationJob.perform_now(acase, atry) }
+    end
+
+    assert_requested :get, %r{\Ahttp://test\.com/solr/down}, times: 3
+    errors = acase.snapshots.last.snapshot_queries.map(&:error)
+    assert_equal 5, errors.size
+    failed = errors.count { |error| error.start_with?('Request failed: ') }
+    skipped = errors.count { |error| error.start_with?('Skipped: search endpoint unreachable') }
+    assert_equal [ 3, 2 ], [ failed, skipped ]
+
+    failed_run = acase.scores.reorder(:id).last
+    assert_nil failed_run.score
+    assert_includes failed_run.annotation.message, 'All 5 queries failed, so this run has no score. First error: Request failed'
+  end
+
+  test 'an HTTP error on one query is recorded on it instead of scoring it as zero' do
+    WebMock.disable_net_connect!(allow_localhost: true)
+
+    acase = cases(:one)
+    atry = tries(:one)
+    stub_request(:get, %r{\Ahttp://test\.com/solr/flaky})
+      .with(query: hash_including('q' => 'one'))
+      .to_return(status: 200, body: '{"response":{"docs":[{"id":"doc1"}]}}',
+                 headers: { 'Content-Type' => 'application/json' })
+    stub_request(:get, %r{\Ahttp://test\.com/solr/flaky})
+      .with(query: hash_including('q' => 'two'))
+      .to_return(status: 500, body: '<html><body>Internal Server Error</body></html>')
+    use_solr_endpoint(atry, 'http://test.com/solr/flaky')
+    acase.update!(scorer: scorers(:'p@10'))
+
+    RunCaseEvaluationJob.perform_now(acase, atry)
+
+    snapshot_queries = acase.snapshots.last.snapshot_queries.index_by { |sq| sq.query.query_text }
+    assert_nil snapshot_queries['one'].error
+    assert_equal 'Search engine returned HTTP 500: Internal Server Error', snapshot_queries['two'].error
+    assert_nil snapshot_queries['two'].score
+    assert_includes acase.scores.last_one.annotation.message, '1 of 2 queries failed'
+  end
+
   test 'a run that crashes broadcasts the failure and re-raises' do
     WebMock.disable_net_connect!(allow_localhost: true)
 
