@@ -146,16 +146,18 @@ class Case < ApplicationRecord
   # one so their attached snapshot files get purged.
   def really_destroy
     transaction do
-      query_ids = ::Query.unscoped.where(case_id: id).select(:id)
-      delete_snapshot_rows query_ids
+      case_queries = ::Query.where(case_id: id)
+      case_tries = Try.where(case_id: id)
+
+      delete_snapshot_rows case_queries.select(:id)
       snapshots.destroy_all
 
-      Rating.where(query_id: query_ids).delete_all
-      ::Query.unscoped.where(case_id: id).delete_all
+      Rating.where(query_id: case_queries.select(:id)).delete_all
+      case_queries.delete_all
       delete_score_rows
       CaseMetadatum.where(case_id: id).delete_all
-      CuratorVariable.where(try_id: tries.unscope(:order).select(:id)).delete_all
-      Try.where(case_id: id).delete_all
+      CuratorVariable.where(try_id: case_tries.select(:id)).delete_all
+      case_tries.delete_all
 
       destroy
     end
@@ -239,10 +241,12 @@ class Case < ApplicationRecord
 
   private
 
+  # Looked up in two queries rather than one OR: MySQL cannot use an index for
+  # an OR of IN subqueries, so the combined form scans all of snapshot_queries.
+  # Ids are plucked because MySQL cannot delete from a table it subqueries.
   def delete_snapshot_rows query_ids
-    snapshot_query_ids = SnapshotQuery.where(snapshot_id: snapshots.select(:id))
-      .or(SnapshotQuery.where(query_id: query_ids))
-      .pluck(:id)
+    snapshot_query_ids = SnapshotQuery.where(snapshot_id: snapshots.select(:id)).pluck(:id) |
+                         SnapshotQuery.where(query_id: query_ids).pluck(:id)
 
     SnapshotDoc.where(snapshot_query_id: snapshot_query_ids).delete_all
     WebRequest.where(snapshot_query_id: snapshot_query_ids).delete_all
@@ -250,8 +254,9 @@ class Case < ApplicationRecord
   end
 
   def delete_score_rows
-    annotation_ids = Score.where(case_id: id).where.not(annotation_id: nil).pluck(:annotation_id)
-    Score.where(case_id: id).delete_all
+    case_scores = Score.where(case_id: id)
+    annotation_ids = case_scores.where.not(annotation_id: nil).pluck(:annotation_id)
+    case_scores.delete_all
     Annotation.where(id: annotation_ids).delete_all
   end
 
