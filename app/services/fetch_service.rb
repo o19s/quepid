@@ -136,8 +136,17 @@ class FetchService
     @snapshot.save!
     score_data = score_snapshot @snapshot, @try, user
 
+    # When no query got a usable response there is nothing to score; a case score here
+    # would chart an outage as a real 0.
+    return nil if @snapshot.snapshot_queries.where(error: nil).none?
+
     case_score_manager = CaseScoreManager.new @case
     case_score_manager.update score_data
+  end
+
+  # The queries in this run whose request or response failed (see store_query_results).
+  def errored_queries
+    @snapshot.snapshot_queries.where.not(error: nil)
   end
 
   # rubocop:disable Metrics/AbcSize
@@ -158,6 +167,13 @@ class FetchService
     javascript_scorer = JavascriptScorer.new
 
     snapshot.snapshot_queries.each do |snapshot_query|
+      # A query whose fetch failed has no results to judge. Scoring its empty list would
+      # count the failure as a 0, so leave it unscored and out of the case average.
+      if snapshot_query.error.present?
+        queries_detail[snapshot_query.query_id] = { score: nil, text: snapshot_query.query.query_text }
+        next
+      end
+
       # Prepare some items to score
       doc_ratings = {}
       snapshot_query.query.ratings.each do |rating|

@@ -3,6 +3,8 @@
 require 'test_helper'
 
 class RunCaseEvaluationJobTest < ActiveJob::TestCase
+  include Turbo::Broadcastable::TestHelper
+
   test 'job can be run' do
     WebMock.disable_net_connect!(allow_localhost: true)
     stub_request(:get, %r{\Ahttps://search\.ed\.ac\.uk/})
@@ -78,8 +80,11 @@ class RunCaseEvaluationJobTest < ActiveJob::TestCase
 
     assert_equal 2, acase.queries.count
 
-    perform_enqueued_jobs do
-      RunCaseEvaluationJob.perform_now(acase, atry)
+    # Every query failed, so the run fails rather than charting a 0.
+    assert_no_difference 'acase.scores.count' do
+      assert_raises(RunCaseEvaluationJob::EvaluationFailed) do
+        RunCaseEvaluationJob.perform_now(acase, atry)
+      end
     end
 
     snapshot_queries = acase.snapshots.last.snapshot_queries
@@ -87,6 +92,7 @@ class RunCaseEvaluationJobTest < ActiveJob::TestCase
 
     snapshot_queries.each do |snapshot_query|
       assert_equal 0, snapshot_query.number_of_results
+      assert_nil snapshot_query.score
       assert_includes snapshot_query.error, 'JavaScript execution error'
     end
   end
@@ -108,6 +114,8 @@ class RunCaseEvaluationJobTest < ActiveJob::TestCase
       os:   { verb: :post, query_params: '{ "query": { "match": { "text": "#$query##" } } }', body: '' },
     }
 
+    assert_equal 2, acase.queries.count
+
     engines.each do |engine, spec|
       stub_request(spec[:verb], %r{\Ahttp://test\.com/#{engine}/bad-json})
         .to_return(status: 200, body: spec[:body], headers: { 'Content-Type' => 'text/html' })
@@ -126,7 +134,7 @@ class RunCaseEvaluationJobTest < ActiveJob::TestCase
       atry.search_endpoint = search_endpoint
       atry.save!
 
-      perform_enqueued_jobs do
+      assert_raises(RunCaseEvaluationJob::EvaluationFailed, engine.to_s) do
         RunCaseEvaluationJob.perform_now(acase, atry)
       end
 
@@ -138,5 +146,81 @@ class RunCaseEvaluationJobTest < ActiveJob::TestCase
         assert_includes snapshot_query.error, 'not valid JSON', engine.to_s
       end
     end
+  end
+
+  test 'a run where only some queries fail scores the rest and annotates the score' do
+    WebMock.disable_net_connect!(allow_localhost: true)
+
+    acase = cases(:one)
+    atry = tries(:one)
+    acase.update!(scorer: scorers(:'p@10'))
+
+    stub_request(:get, %r{\Ahttp://test\.com/solr/partial})
+      .with(query: hash_including('q' => 'one'))
+      .to_return(status: 200, body: '{"response":{"docs":[{"id":"doc1"}]}}',
+                 headers: { 'Content-Type' => 'application/json' })
+    stub_request(:get, %r{\Ahttp://test\.com/solr/partial})
+      .with(query: hash_including('q' => 'two'))
+      .to_return(status: 200, body: '<html>gateway timeout</html>', headers: { 'Content-Type' => 'text/html' })
+    use_solr_endpoint(atry, 'http://test.com/solr/partial')
+
+    broadcasts = capture_turbo_stream_broadcasts([ acase.owner, :notifications ]) do
+      assert_difference 'acase.scores.count', 1 do
+        assert_difference 'Annotation.count', 1 do
+          RunCaseEvaluationJob.perform_now(acase, atry)
+        end
+      end
+    end
+
+    snapshot_queries = acase.snapshots.last.snapshot_queries.index_by { |sq| sq.query.query_text }
+    assert_nil snapshot_queries['one'].error
+    assert_not_nil snapshot_queries['one'].score
+    assert_includes snapshot_queries['two'].error, 'not valid JSON'
+    assert_nil snapshot_queries['two'].score
+
+    score = acase.scores.last_one
+    assert_in_delta snapshot_queries['one'].score, score.score
+
+    annotation = score.annotation
+    assert_equal acase.owner, annotation.user
+    assert_equal RunCaseEvaluationJob::ANNOTATION_SOURCE, annotation.source
+    assert_includes annotation.message, '1 of 2 queries failed'
+    assert_includes annotation.message, 'not valid JSON'
+
+    case_notices = broadcasts.select { |stream| stream['target'] == "notification-case-#{acase.id}" }
+    progress = case_notices[0..1].map { |stream| stream.text.squish }
+    assert_equal [ 'Queries Remaining: 2.', 'Queries Remaining: 1.' ], progress
+    assert_includes case_notices.last.text.squish, 'completed, but 1 of 2 queries failed'
+    assert_includes case_notices.last.to_html, 'alert-warning'
+  end
+
+  test 'a run that crashes broadcasts the failure and re-raises' do
+    WebMock.disable_net_connect!(allow_localhost: true)
+
+    acase = cases(:one)
+    atry = tries(:one)
+
+    # Valid JSON in a shape the Solr extractor doesn't know still raises out of the run.
+    stub_request(:get, %r{\Ahttp://test\.com/solr/crash})
+      .to_return(status: 200, body: '{"unexpected":"shape"}', headers: { 'Content-Type' => 'application/json' })
+    use_solr_endpoint(atry, 'http://test.com/solr/crash')
+
+    broadcasts = capture_turbo_stream_broadcasts([ acase.owner, :notifications ]) do
+      assert_raises(NoMethodError) { RunCaseEvaluationJob.perform_now(acase, atry) }
+    end
+
+    failures = broadcasts.select { |stream| stream.text.include?('Run Case Job failed') }
+    targets = failures.map { |stream| stream['target'] }
+    assert_equal %W[notification notification-case-#{acase.id}], targets
+    failures.each { |stream| assert_includes stream.to_html, 'alert-danger' }
+  end
+
+  private
+
+  def use_solr_endpoint atry, url
+    atry.update!(
+      query_params:    'q=#$query##',
+      search_endpoint: SearchEndpoint.create!(name: 'Solr', search_engine: 'solr', endpoint_url: url, api_method: 'GET')
+    )
   end
 end

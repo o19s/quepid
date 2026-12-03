@@ -9,6 +9,12 @@ class RunCaseEvaluationJob < ApplicationJob
   # for now let's minimize simultaneous jobs, but we can wait a long time before running them.
   limits_concurrency to: 2, key: 'RunCaseEvaluationJob', duration: 12.hours
 
+  # Raised when no query got a usable response, so the run had nothing to score. Failing
+  # the job records the run in Solid Queue (admin/jobs) rather than letting it pass as done.
+  class EvaluationFailed < StandardError; end
+
+  ANNOTATION_SOURCE = 'Case evaluation'
+
   def perform acase, atry, user: nil
     @case = acase
     @fetch_service = initialize_fetch_service
@@ -16,14 +22,43 @@ class RunCaseEvaluationJob < ApplicationJob
 
     process_case_queries(acase, atry)
 
-    @fetch_service.score_run(user)
-
-    broadcast_completion_notifications(acase, acase.queries.count)
+    score = @fetch_service.score_run(user)
+    query_count = acase.queries.count
+    errored_queries = @fetch_service.errored_queries.to_a
+    annotate_partial_run(score, errored_queries, query_count, user)
 
     @fetch_service.complete
+
+    raise_if_every_query_failed(errored_queries, query_count)
+    broadcast_completion_notifications(acase, query_count, errored_queries.size)
+  rescue StandardError => e
+    broadcast_failure_notifications(acase, query_count, e)
+    raise
   end
 
   private
+
+  # A score that left some queries out is still worth charting, but it shouldn't pass for a
+  # clean run. Mark it with an annotation, which stays on the case's score history for runs
+  # nobody watched (the nightly ones).
+  def annotate_partial_run score, errored_queries, query_count, user
+    return if score.nil? || errored_queries.empty? || score.annotation.present?
+
+    author = user || @case.owner
+    return if author.nil?
+
+    message = "#{errored_queries.size} of #{query_count} queries failed and were left out of this score. " \
+              "First error: #{errored_queries.first.error.truncate(200)}"
+    annotation = Annotation.create!(user: author, source: ANNOTATION_SOURCE, message: message)
+    score.update!(annotation: annotation)
+  end
+
+  def raise_if_every_query_failed errored_queries, query_count
+    return if errored_queries.empty? || errored_queries.size < query_count
+
+    raise EvaluationFailed,
+          "All #{query_count} queries failed. First error: #{errored_queries.first.error.truncate(200)}"
+  end
 
   def initialize_fetch_service
     options = {
@@ -100,26 +135,36 @@ class RunCaseEvaluationJob < ApplicationJob
     broadcast_case_specific_notification(acase, query, query_count, counter)
   end
 
-  def broadcast_completion_notifications acase, query_count
-    broadcast_general_notification(nil, query_count, -1)
-    broadcast_case_specific_notification(acase, nil, query_count, -1)
+  def broadcast_completion_notifications acase, query_count, errored_count
+    outcome = { errored_count: errored_count }
+    broadcast_general_notification(nil, query_count, -1, **outcome)
+    broadcast_case_specific_notification(acase, nil, query_count, -1, **outcome)
   end
 
-  def broadcast_general_notification query, query_count, counter
+  # Best effort: a failure to broadcast must not hide the error that ended the run.
+  def broadcast_failure_notifications acase, query_count, error
+    outcome = { failure: error.message.truncate(300) }
+    broadcast_general_notification(nil, query_count, -1, **outcome)
+    broadcast_case_specific_notification(acase, nil, query_count, -1, **outcome)
+  rescue StandardError => e
+    Rails.logger.error("RunCaseEvaluationJob could not broadcast its failure: #{e.message}")
+  end
+
+  def broadcast_general_notification query, query_count, counter, **outcome
     ProgressBroadcaster.render(
       @case,
       target:  'notifications',
       partial: 'admin/run_case/notification',
-      locals:  { query: query, query_count: query_count, counter: counter }
+      locals:  { query: query, query_count: query_count, counter: counter, **outcome }
     )
   end
 
-  def broadcast_case_specific_notification acase, query, query_count, counter
+  def broadcast_case_specific_notification acase, query, query_count, counter, **outcome
     ProgressBroadcaster.render(
       @case,
       target:  "notifications-case-#{acase.id}",
       partial: 'admin/run_case/notification_case',
-      locals:  { acase: acase, query: query, query_count: query_count, counter: counter }
+      locals:  { acase: acase, query: query, query_count: query_count, counter: counter, **outcome }
     )
   end
 end
