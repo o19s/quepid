@@ -80,12 +80,19 @@ class RunCaseEvaluationJobTest < ActiveJob::TestCase
 
     assert_equal 2, acase.queries.count
 
-    # Every query failed, so the run fails rather than charting a 0.
-    assert_no_difference 'acase.scores.count' do
+    # Every query failed, so the run fails rather than charting a 0. It keeps a scoreless
+    # row that carries an annotation saying so.
+    assert_difference 'acase.scores.count', 1 do
       assert_raises(RunCaseEvaluationJob::EvaluationFailed) do
         RunCaseEvaluationJob.perform_now(acase, atry)
       end
     end
+
+    failed_run = acase.scores.reorder(:id).last
+    assert_nil failed_run.score
+    assert_equal RunCaseEvaluationJob::ANNOTATION_SOURCE, failed_run.annotation.source
+    assert_includes failed_run.annotation.message, 'All 2 queries failed, so this run has no score'
+    assert_includes failed_run.annotation.message, 'JavaScript execution error'
 
     snapshot_queries = acase.snapshots.last.snapshot_queries
     assert_equal 2, snapshot_queries.count
@@ -145,6 +152,10 @@ class RunCaseEvaluationJobTest < ActiveJob::TestCase
         assert_equal 0, snapshot_query.number_of_results, engine.to_s
         assert_includes snapshot_query.error, 'not valid JSON', engine.to_s
       end
+
+      failed_run = acase.scores.reorder(:id).last
+      assert_nil failed_run.score, engine.to_s
+      assert_includes failed_run.annotation.message, 'All 2 queries failed', engine.to_s
     end
   end
 

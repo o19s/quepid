@@ -136,9 +136,10 @@ class FetchService
     @snapshot.save!
     score_data = score_snapshot @snapshot, @try, user
 
-    # When no query got a usable response there is nothing to score; a case score here
-    # would chart an outage as a real 0.
-    return nil if @snapshot.snapshot_queries.where(error: nil).none?
+    # When no query got a usable response there is nothing to score, and a 0 would chart
+    # the outage as a real result. Keep a scoreless row instead, so the failed run can
+    # still carry an annotation on the case's score history.
+    return record_scoreless_run(score_data) if every_query_errored?
 
     case_score_manager = CaseScoreManager.new @case
     case_score_manager.update score_data
@@ -147,6 +148,10 @@ class FetchService
   # The queries in this run whose request or response failed (see store_query_results).
   def errored_queries
     @snapshot.snapshot_queries.where.not(error: nil)
+  end
+
+  def every_query_errored?
+    @snapshot.snapshot_queries.exists? && @snapshot.snapshot_queries.where(error: nil).none?
   end
 
   # rubocop:disable Metrics/AbcSize
@@ -400,6 +405,14 @@ class FetchService
   end
 
   private
+
+  # Bypasses CaseScoreManager, which (rightly) drops an empty score: this row exists to
+  # record that the run happened and failed, not to report a value.
+  def record_scoreless_run score_data
+    @case.scores.create!(
+      score_data.except(:try_number).merge(score: nil, try_id: @try.id)
+    )
+  end
 
   def create_error_response message
     Faraday::Response.new(

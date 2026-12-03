@@ -25,7 +25,7 @@ class RunCaseEvaluationJob < ApplicationJob
     score = @fetch_service.score_run(user)
     query_count = acase.queries.count
     errored_queries = @fetch_service.errored_queries.to_a
-    annotate_partial_run(score, errored_queries, query_count, user)
+    annotate_failed_queries(score, errored_queries, query_count, user)
 
     @fetch_service.complete
 
@@ -38,26 +38,38 @@ class RunCaseEvaluationJob < ApplicationJob
 
   private
 
-  # A score that left some queries out is still worth charting, but it shouldn't pass for a
-  # clean run. Mark it with an annotation, which stays on the case's score history for runs
-  # nobody watched (the nightly ones).
-  def annotate_partial_run score, errored_queries, query_count, user
+  # Failed queries shouldn't pass for a clean run. Mark the run's score with an
+  # annotation, which stays on the case's score history (and the dashboard sparkline) for
+  # runs nobody watched, like the nightly ones. When every query failed, the score is the
+  # scoreless row FetchService#score_run keeps for exactly this.
+  def annotate_failed_queries score, errored_queries, query_count, user
     return if score.nil? || errored_queries.empty? || score.annotation.present?
 
     author = user || @case.owner
     return if author.nil?
 
-    message = "#{errored_queries.size} of #{query_count} queries failed and were left out of this score. " \
-              "First error: #{errored_queries.first.error.truncate(200)}"
-    annotation = Annotation.create!(user: author, source: ANNOTATION_SOURCE, message: message)
+    annotation = Annotation.create!(
+      user:    author,
+      source:  ANNOTATION_SOURCE,
+      message: failure_summary(errored_queries, query_count)
+    )
     score.update!(annotation: annotation)
+  end
+
+  def failure_summary errored_queries, query_count
+    first_error = errored_queries.first.error.truncate(200)
+    if errored_queries.size < query_count
+      "#{errored_queries.size} of #{query_count} queries failed and were left out of this score. " \
+        "First error: #{first_error}"
+    else
+      "All #{query_count} queries failed, so this run has no score. First error: #{first_error}"
+    end
   end
 
   def raise_if_every_query_failed errored_queries, query_count
     return if errored_queries.empty? || errored_queries.size < query_count
 
-    raise EvaluationFailed,
-          "All #{query_count} queries failed. First error: #{errored_queries.first.error.truncate(200)}"
+    raise EvaluationFailed, failure_summary(errored_queries, query_count)
   end
 
   def initialize_fetch_service

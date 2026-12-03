@@ -1,0 +1,8 @@
+<%# locals: (score:, precision: 2) %>
+<%# A case score for display. A scoreless row is a run that recorded no score (e.g. every
+    query failed); say so rather than showing a blank or a 0. %>
+<% if score.score.nil? %>
+  <span class="text-danger" title="The latest run recorded no score. Check the case's annotations for why.">No score</span>
+<% else %>
+  <%= number_with_precision(score.score, precision: precision) %>
+<% end %>
