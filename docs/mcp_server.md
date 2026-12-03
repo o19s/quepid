@@ -53,6 +53,7 @@ and are unaffected. To allow a browser-based client, set `allowed_origins` in
 | `list_query_doc_pairs` | the query/document pairs of a book (`document_fields` on request), paged with `after_id` |
 | `list_judgements` | the judgements of a book's pairs, paged with `after_id` |
 | `list_scorers`, `list_search_endpoints`, `list_books`, `list_teams` | what tools can refer to by id |
+| `get_scorer` | one scorer with its code, to check how a score is computed |
 
 Search endpoints come without credentials, custom headers, options or mapper code; snapshot
 documents without `fields` or `explain`. There is no user tool, so `owner_id`/`user_id` are

@@ -92,6 +92,7 @@ class McpServerTest < ActionDispatch::IntegrationTest
       assert_includes names, 'populate_book'
       assert_includes names, 'run_book_judges'
       assert_includes names, 'book_judging_status'
+      assert_includes names, 'get_scorer'
 
       prompts = JSON.parse(mcp('prompts/list', token: token).body)['result']['prompts'].pluck('name')
 
@@ -115,6 +116,13 @@ class McpServerTest < ActionDispatch::IntegrationTest
       assert_not_includes ids, cases(:matt_case).id
 
       assert call_tool('list_queries', { case_id: cases(:one).id }, token: token_for(matt))['isError']
+    end
+
+    test 'get_scorer returns the code of a scorer the user can see' do
+      scorer = tool('get_scorer', { scorer_id: scorers(:owned_scorer).id }, token: token_for(doug))
+
+      assert_equal 'pass();', scorer['code']
+      assert call_tool('get_scorer', { scorer_id: scorers(:owned_scorer).id }, token: token_for(matt))['isError']
     end
 
     test 'list_cases caps the limit' do
