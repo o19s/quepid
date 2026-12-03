@@ -3093,10 +3093,10 @@ spark-md5@^3.0.1:
   resolved "https://registry.yarnpkg.com/spark-md5/-/spark-md5-3.0.2.tgz#7952c4a30784347abcee73268e473b9c0167e3fc"
   integrity sha512-wcFzz9cDfbuqe0FZzfi2or1sgyIrsDwmPwfZC4hiNidPdPINjeUwNfv5kldczoEAcjl9Y1L3SM7Uz2PUEQzxQw==
 
-splainer-search@3.3.0:
-  version "3.3.0"
-  resolved "https://registry.yarnpkg.com/splainer-search/-/splainer-search-3.3.0.tgz#9ee1a4b4853748b74ae4bfc7144f02be5e0d3209"
-  integrity sha512-8PjIuFUMaWRv4B9e6byumxgcGyE8U4Fet+0croMhL6Eb6/43NPppC84nM6Na2XNyJK/Q4zyQ2RjTguGJ0nqnCg==
+splainer-search@3.4.2:
+  version "3.4.2"
+  resolved "https://registry.yarnpkg.com/splainer-search/-/splainer-search-3.4.2.tgz#e37b1dc424904c952afa1bd4a17636c56e9f36a4"
+  integrity sha512-Ul9ZkVM6hRQmQ7rtk33PJ+qDop/d0z5fxuXwUhRCkfgJ/0jyQbOtzcc38VFvZv2X+bH/ABPaPkUfclLP+7kzEg==
   dependencies:
     urijs "^1.19.7"
 
