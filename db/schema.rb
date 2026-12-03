@@ -10,7 +10,73 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_11_29_120000) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_03_120000) do
+  create_table "action_mcp_session_messages", charset: "utf8mb4", collation: "utf8mb4_bin", force: :cascade do |t|
+    t.string "session_id", null: false
+    t.string "direction", default: "client", null: false
+    t.string "message_type", null: false
+    t.string "jsonrpc_id"
+    t.json "message_json"
+    t.boolean "is_ping", default: false, null: false
+    t.boolean "request_acknowledged", default: false, null: false
+    t.boolean "request_cancelled", default: false, null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["session_id"], name: "index_action_mcp_session_messages_on_session_id"
+  end
+
+  create_table "action_mcp_session_subscriptions", charset: "utf8mb4", collation: "utf8mb4_bin", force: :cascade do |t|
+    t.string "session_id", null: false
+    t.string "uri", null: false
+    t.datetime "last_notification_at"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["session_id"], name: "index_action_mcp_session_subscriptions_on_session_id"
+  end
+
+  create_table "action_mcp_session_tasks", id: :string, charset: "utf8mb4", collation: "utf8mb4_bin", force: :cascade do |t|
+    t.string "session_id", null: false
+    t.string "status", default: "working", null: false
+    t.string "status_message"
+    t.string "request_method"
+    t.string "request_name"
+    t.json "request_params"
+    t.json "result_payload"
+    t.integer "ttl"
+    t.integer "poll_interval"
+    t.datetime "last_updated_at", null: false
+    t.json "continuation_state"
+    t.integer "progress_percent"
+    t.string "progress_message"
+    t.datetime "last_step_at"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["created_at"], name: "index_action_mcp_session_tasks_on_created_at"
+    t.index ["session_id", "status"], name: "index_action_mcp_session_tasks_on_session_id_and_status"
+    t.index ["session_id"], name: "index_action_mcp_session_tasks_on_session_id"
+    t.index ["status"], name: "index_action_mcp_session_tasks_on_status"
+  end
+
+  create_table "action_mcp_sessions", id: :string, charset: "utf8mb4", collation: "utf8mb4_bin", force: :cascade do |t|
+    t.string "role", default: "server", null: false
+    t.string "status", default: "pre_initialize", null: false
+    t.datetime "ended_at"
+    t.string "protocol_version"
+    t.json "server_capabilities"
+    t.json "client_capabilities"
+    t.json "server_info"
+    t.json "client_info"
+    t.boolean "initialized", default: false, null: false
+    t.integer "messages_count", default: 0, null: false
+    t.json "tool_registry"
+    t.json "prompt_registry"
+    t.json "resource_registry"
+    t.json "consents"
+    t.json "session_data"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+  end
+
   create_table "active_storage_attachments", charset: "utf8mb4", collation: "utf8mb4_bin", force: :cascade do |t|
     t.bigint "blob_id", null: false
     t.datetime "created_at", null: false
@@ -921,6 +987,9 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_29_120000) do
     t.index ["snapshot_query_id"], name: "index_web_requests_on_snapshot_query_id", unique: true
   end
 
+  add_foreign_key "action_mcp_session_messages", "action_mcp_sessions", column: "session_id", on_delete: :cascade
+  add_foreign_key "action_mcp_session_subscriptions", "action_mcp_sessions", column: "session_id", on_delete: :cascade
+  add_foreign_key "action_mcp_session_tasks", "action_mcp_sessions", column: "session_id", on_delete: :cascade
   add_foreign_key "active_storage_attachments", "active_storage_blobs", column: "blob_id"
   add_foreign_key "active_storage_variant_records", "active_storage_blobs", column: "blob_id"
   add_foreign_key "annotations", "users"
