@@ -224,7 +224,11 @@ module Api
               [ '{"queries":[{"placeholders":["$query"]}]}', 'no $query placeholder' ],
               [ '{"queries":[{"placeholders":{"$query":"q"},"relevant_documents":[1]}]}', 'not arrays' ],
               [ '{"queries":[{"placeholders":{"$query":"q"},"relevant_documents":{"193":{"score":1}}}]}', 'not arrays' ],
-              [ '{"queries":[{"placeholders":{"$query":"q"},"relevant_documents":{"193":{"gain":1},"1":"x"}}]}', 'not arrays' ]
+              [ '{"queries":[{"placeholders":{"$query":"q"},"relevant_documents":{"193":{"gain":null}}}]}', 'not arrays' ],
+              [ '{"queries":[{"placeholders":{"$query":"q"},"relevant_documents":{"193":{"gain":1},"1":"x"}}]}', 'not arrays' ],
+              [ '{"topics":{"name":"t"}}', 'topics is not an array' ],
+              [ '{"topics":[{"query_groups":"g"}]}', 'query_groups is not an array' ],
+              [ '{"topics":[{"query_groups":[{"name":"g"}]}]}', 'no queries' ]
             ]
 
             payloads.each do |rre_json, detail|
@@ -240,18 +244,6 @@ module Api
             end
           end
 
-          test 'imports relevant documents written as doc id => gain' do
-            rre = { queries: [
-              { placeholders: { '$query' => 'star trek' }, relevant_documents: { '193' => { gain: 1 }, '157' => { gain: 3 } } }
-            ] }
-
-            post :create, params: { case_id: acase.id, file_format: 'rre', rre_json: rre.to_json }
-
-            assert_response :ok
-            ratings = acase.queries.find_by!(query_text: 'star trek').ratings
-            assert_equal({ '193' => 1, '157' => 3 }, ratings.to_h { |r| [ r.doc_id, r.rating.to_i ] })
-          end
-
           test 'creates new queries from rre format mapped to hash format' do
             mock_rre_json = File.read('./test/controllers/api/v1/import/mock_rre_json.json')
             data = {
@@ -265,6 +257,45 @@ module Api
               post :create, params: data
               assert_response :ok
             end
+          end
+
+          test 'imports the doc id => gain shape that RRE uses and Quepid exports' do
+            rre = { queries: [
+              { placeholders:       { '$query' => 'star trek' },
+                relevant_documents: { '193' => { gain: 1 }, '157' => { gain: 3 }, '152' => { rating: 2 } } }
+            ] }
+
+            post :create, params: { case_id: acase.id, file_format: 'rre', rre_json: rre.to_json }
+
+            assert_response :ok
+            ratings = acase.queries.find_by!(query_text: 'star trek').ratings
+            assert_equal({ '193' => 1, '157' => 3, '152' => 2 }, ratings.to_h { |r| [ r.doc_id, r.rating ] })
+          end
+
+          test 'imports a nested RRE ratings file with group level judgements' do
+            rre_json = File.read('./test/controllers/api/v1/import/mock_rre_nested_json.json')
+
+            post :create, params: { case_id: acase.id, file_format: 'rre', rre_json: rre_json }
+
+            assert_response :ok
+            imported = acase.queries.reload.to_h do |q|
+              [ q.query_text, q.ratings.to_h { |r| [ r.doc_id, r.rating ] } ]
+            end
+            # 'fender' inherits the group's judgements; 'Fender bass' overrides them.
+            assert_equal({ '1' => 3, '2' => 1 }, imported['fender'])
+            assert_equal({ '3' => 2 }, imported['Fender bass'])
+            assert_equal({ '1' => 3 }, imported['jazz'])
+          end
+
+          test 'honors a custom query_placeholder' do
+            rre = { query_placeholder: '$q', queries: [
+              { placeholders: { '$q' => 'custom' }, relevant_documents: { '7' => { gain: 2 } } }
+            ] }
+
+            post :create, params: { case_id: acase.id, file_format: 'rre', rre_json: rre.to_json }
+
+            assert_response :ok
+            assert_equal 2, acase.queries.find_by!(query_text: 'custom').ratings.find_by!(doc_id: '7').rating
           end
         end
 

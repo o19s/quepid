@@ -36,6 +36,7 @@ star wars,3557771,
 star trek,,</pre>
             <% when "rre" %>
               Quepid only imports the ratings part of the <a href="https://github.com/SeaseLtd/rated-ranking-evaluator/wiki/What%20We%20Need%20To%20Provide#ratings" target="_blank" rel="noopener noreferrer">RRE judgement</a> file.
+              Judgements can be keyed by document, <code>{"193": {"gain": 3}}</code>, which is what Quepid exports, or grouped by rating, <code>{"3": ["193", "157"]}</code>.
             <% when "ltr" %>
               LTR uses a rather odd format of <code>rating qid:queryid # docid query</code>, eg <code>3 qid:1 # 1370 star trek</code>. We ignore the <code>qid:queryid</code> and use the <code>query</code> for matching up to existing queries.
             <% end %>
