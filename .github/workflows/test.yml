@@ -1,7 +1,14 @@
 name: quepid-unit-tests
-on: push
+# push runs every branch pushed to this repo. pull_request adds PRs from forks,
+# whose pushes land in the fork and never trigger this repo's workflows.
+on:
+  push:
+  pull_request:
+
+# A PR from a branch in this repo already ran on push, so only fork PRs run here.
 jobs:
   frontend:
+    if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name != github.repository
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -27,6 +34,7 @@ jobs:
 
   # Mirrors the Style and Security steps in config/ci.rb (bin/ci).
   lint-security:
+    if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name != github.repository
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -49,6 +57,7 @@ jobs:
               bin/brakeman --quiet --no-pager --exit-on-warn --exit-on-error'
 
   test:
+    if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name != github.repository
     runs-on: ubuntu-latest
     env:
       DB_ADAPTER: mysql2
@@ -81,6 +90,7 @@ jobs:
         run: docker compose run --rm --no-deps app bin/rails test
 
   test-sqlite:
+    if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name != github.repository
     runs-on: ubuntu-latest
     env:
       DB_ADAPTER: sqlite3
@@ -109,6 +119,7 @@ jobs:
         run: docker compose run --rm --no-deps app bin/rails test
 
   test-postgresql:
+    if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name != github.repository
     runs-on: ubuntu-latest
     env:
       DB_ADAPTER: postgresql
