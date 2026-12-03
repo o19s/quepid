@@ -223,7 +223,8 @@ module Api
               [ '{"queries":[{"placeholders":{"$query":"q"},"relevant_documents":{"1":"x"}}]}', 'not arrays' ],
               [ '{"queries":[{"placeholders":["$query"]}]}', 'no $query placeholder' ],
               [ '{"queries":[{"placeholders":{"$query":"q"},"relevant_documents":[1]}]}', 'not arrays' ],
-              [ '{"queries":[{"placeholders":{"$query":"q"},"relevant_documents":{"193":{"gain":1}}}]}', 'not arrays' ]
+              [ '{"queries":[{"placeholders":{"$query":"q"},"relevant_documents":{"193":{"score":1}}}]}', 'not arrays' ],
+              [ '{"queries":[{"placeholders":{"$query":"q"},"relevant_documents":{"193":{"gain":1},"1":"x"}}]}', 'not arrays' ]
             ]
 
             payloads.each do |rre_json, detail|
@@ -237,6 +238,18 @@ module Api
               assert_includes message, detail
               assert_not_includes message, 'Please try again'
             end
+          end
+
+          test 'imports relevant documents written as doc id => gain' do
+            rre = { queries: [
+              { placeholders: { '$query' => 'star trek' }, relevant_documents: { '193' => { gain: 1 }, '157' => { gain: 3 } } }
+            ] }
+
+            post :create, params: { case_id: acase.id, file_format: 'rre', rre_json: rre.to_json }
+
+            assert_response :ok
+            ratings = acase.queries.find_by!(query_text: 'star trek').ratings
+            assert_equal({ '193' => 1, '157' => 3 }, ratings.to_h { |r| [ r.doc_id, r.rating.to_i ] })
           end
 
           test 'creates new queries from rre format mapped to hash format' do

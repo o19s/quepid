@@ -7,6 +7,8 @@ module Api
         class MalformedLtrLine < StandardError; end
         class MalformedRre < StandardError; end
 
+        RRE_DOCUMENTS_SHAPE = 'RRE relevant documents are not arrays of document ids or {"gain": rating} objects'
+
         before_action :set_case
 
         def create
@@ -111,14 +113,21 @@ module Api
           # No key (or null) still records the query. An empty group adds no rows.
           return [ { query_text: query_text, doc_id: nil, rating: nil } ] if documents.nil?
 
-          # Groups are rating => [doc ids]. A non-array value is not that shape.
-          raise MalformedRre, 'RRE relevant documents are not arrays of document ids' unless documents.is_a?(Hash) && documents.each_value.all?(Array)
+          raise MalformedRre, RRE_DOCUMENTS_SHAPE unless documents.is_a?(Hash)
 
-          documents.flat_map do |rating_value, doc_ids|
-            doc_ids.map do |doc_id|
-              { query_text: query_text, doc_id: doc_id, rating: rating_value }
-            end
+          documents.flat_map do |key, value|
+            ratings_from_rre_documents(query_text, key, value)
           end
+        end
+
+        def ratings_from_rre_documents query_text, key, value
+          # rating => [doc ids], the grouped RRE form.
+          return value.map { |doc_id| { query_text: query_text, doc_id: doc_id, rating: key } } if value.is_a?(Array)
+
+          # doc id => { "gain": rating }, the form Quepid's RRE export writes.
+          raise MalformedRre, RRE_DOCUMENTS_SHAPE unless value.is_a?(Hash) && value.key?('gain')
+
+          [ { query_text: query_text, doc_id: key, rating: value['gain'] } ]
         end
 
         def rre_placeholder_query rre_query
