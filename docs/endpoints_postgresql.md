@@ -3,16 +3,13 @@
 This document explains how to point Quepid's **PostgreSQL** wizard preset at a database and
 which SQL to put in the Query Sandbox for full-text, fuzzy, vector and hybrid search.
 
-PostgreSQL has no HTTP search API, so Quepid connects to the database itself. The browser
-sends the query to Quepid's proxy, and background runs use the same code path
-(`PostgresSearchService`). That is why the preset always proxies requests.
+PostgreSQL has no HTTP search API, so the Quepid server connects to the database itself. Your
+browser sends each query to Quepid, which runs it against the database, so the PostgreSQL preset
+always proxies requests. Only the Quepid server needs to be able to reach the database.
 
-**The preset is off by default.** Set `POSTGRES_SEARCH_ENABLED=true` to offer it. When it is
-off, the wizard does not show the PostgreSQL tile, and the proxy and background runs refuse
-`postgresql://` URLs, so existing PostgreSQL endpoints stop returning results.
-
-The wizard and the case page need splainer-search 3.4.2 or later (Quepid's `package.json`
-already pins it). Older releases rewrite `postgresql://` URLs, so the proxy rejects them.
+**The preset is off by default.** Your Quepid administrator turns it on by setting
+`POSTGRES_SEARCH_ENABLED=true`. When it is off, the wizard doesn't show the PostgreSQL tile,
+and existing PostgreSQL endpoints stop returning results.
 
 ## Connecting
 
@@ -25,16 +22,16 @@ postgresql://<host>:5432/<database>?sslmode=require
 `sslmode` is optional and defaults to `require`, so Quepid never falls back to an unencrypted
 connection. A local database without TLS needs `?sslmode=disable` in the URL. Put the database
 user and password in the endpoint's **Basic Auth** credential as `user:password`. Quepid stores
-it encrypted, but by default the browser also receives it with the endpoint's settings and sends
-it to the proxy with each query, so anyone who can use the endpoint can read the password. Set
-`REQUIRE_PROXY_WITH_BASIC_AUTH_CREDENTIALS=true` to leave it out of API responses: the proxy
-then looks it up itself. The wizard is the exception: while you create the endpoint, the browser
-sends the credential you typed to validate the connection.
+it encrypted, but by default your browser also receives it with the endpoint's settings and sends
+it back to Quepid with each query, so anyone who can use the endpoint can read the password. Your
+Quepid administrator can set `REQUIRE_PROXY_WITH_BASIC_AUTH_CREDENTIALS=true` to keep the password
+on the server instead. The wizard is the exception: while you create the endpoint, your browser
+sends the credential you typed so Quepid can test the connection.
 
-**That setting does not fully protect the password yet.** The proxy does not check that a
-request's host is the one the endpoint is configured for, so anyone who can use the endpoint can
-point a query at a database server they control and receive the stored password when Quepid logs
-in. Give the role only the read access you would give every endpoint user, and do not reuse its
+**That setting does not fully protect the password yet.** Quepid doesn't check that a query goes
+to the database the endpoint is configured for, so anyone who can use the endpoint can point a
+query at a database server they control and receive the stored password when Quepid logs in.
+Give the role only the read access you would give every endpoint user, and don't reuse its
 password elsewhere.
 
 **Use a read-only role.** Quepid runs every query in a read-only transaction with a 10 second
@@ -51,9 +48,10 @@ GRANT USAGE ON SCHEMA public TO quepid;
 GRANT SELECT ON movies TO quepid;
 ```
 
-A database on a private network or on localhost is blocked by default, just as the HTTP
-proxy blocks internal search engines. With `PROXY_ALLOWLIST_ADMIN_MANAGED` on, an
-administrator can allow its host or network on the admin **Proxy Allowlist** page.
+A database on a private network or on localhost is blocked by default, just as Quepid blocks
+proxied requests to internal search engines. If your Quepid lets administrators manage the proxy
+allowlist (`PROXY_ALLOWLIST_ADMIN_MANAGED`), an administrator can allow its host or network on
+the admin **Proxy Allowlist** page.
 
 ## The query
 
@@ -70,10 +68,10 @@ The Query Sandbox holds JSON:
   quotes or SQL in a user's query are just data. Put `#$query##` (and any other placeholder)
   in `params`, never inside `sql`.
 - The SQL must return an `id` column, which becomes the document id that ratings attach to.
-  Alias another key with `AS id` if needed. Every other column can be named in the case's
-  field spec (`title:title, overview`).
-- Quepid caps the rows at the try's **Number of Results to Show** (sent as `limit`, at most
-  1000), so the SQL needs no `LIMIT` of its own.
+  Alias another key with `AS id` if needed. List any other column you want to see in the
+  **Displayed Fields** setting (`title:title, overview`).
+- Quepid returns at most **Number of Results to Show** rows (up to 1000), so the SQL needs no
+  `LIMIT` of its own.
 - A result carries no total, so "Peek at the next page of results" is not offered. The
   "Already Rated Documents" lookup is also not offered, because it would need to know the
   table name.

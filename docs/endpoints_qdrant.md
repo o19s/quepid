@@ -14,8 +14,9 @@ the most common setup mistake — the root does not answer `/points/query`, so t
 validation step reports "we're not getting any search results from your Search API" even
 though the cluster is healthy.
 
-Qdrant authenticates with its own `api-key` header rather than HTTP Basic, which is why the
-preset ships `supports_basic_auth: false` and pre-fills a read-only demo key in Custom Headers.
+Qdrant authenticates with its own `api-key` header rather than HTTP Basic, so the Qdrant preset
+has no Basic Auth option. Instead it pre-fills a read-only demo key in **Custom Headers**, which you
+replace with your own.
 
 ## Prerequisites
 
@@ -254,28 +255,27 @@ straightforward way to measure lexical against semantic retrieval on your own ju
 
 ### Things to know
 
-- **No result count.** Qdrant's response envelope (`{status, time, result: {points: [...]}}`)
-  carries no total, so `numberOfResultsMapper` can only report the documents already on
-  screen. That is why the preset sets `supports_pagination: false` and why "Peek at the next
-  page of results" does not appear — both call sites gate on `numFound > docs.length`, which
-  a self-reported count can never satisfy.
+- **No result count.** Qdrant's response (`{status, time, result: {points: [...]}}`) doesn't
+  say how many documents matched in total, so Quepid can only count the documents it shows.
+  That means you can't page through results: "Peek at the next page of results" doesn't
+  appear for a Qdrant case.
 - **Page size stays in sync with "Number of Results to Show".** A top-level numeric `limit`
-  in the Query Sandbox sets the result count without changing the query. Editing "Number
-  of Results to Show" updates that `limit` only when already present. Qdrant supports positive
-  integer counts above 100 in both places. Without an explicit `limit`, requests use the
-  try's result-count setting. `limit` must be a real JSON number — Qdrant's API rejects a
-  string like `"10"` with a deserialization error. Incomplete JSON stays intact while editing.
-- **The id field drives rated-document lookup.** With the case's id field left at `id`, the
-  mapper filters already-rated documents with `has_id`; point it at a payload key instead and
-  it matches string and canonical safe integer values with separate `match`/`any`
-  conditions on that key. Leading-zero keys such as `"007"` stay string-only. Both paths are handled by
-  `ratedDocsQueryParamsMapper` in `db/mapper_based_search_engines/qdrant.js`.
-- **Requests are proxied.** The preset sets `proxy_requests: true`, so Quepid calls the
-  cluster server-side. A self-hosted cluster on plain `http://` therefore works from an
-  `https://` Quepid, provided its address passes the proxy’s SSRF guard (private and
-  loopback addresses are blocked). CORS is not involved. Custom headers, including
-  the API key, remain visible in the wizard and browser requests; use a read-only key
-  scoped to the intended collection.
+  in the Query Sandbox sets the number of results. Changing "Number of Results to Show"
+  updates that `limit` if your query has one. Without a `limit`, Quepid uses "Number of
+  Results to Show". Both accept any positive whole number, including values above 100.
+  `limit` must be a JSON number: Qdrant rejects a string such as `"10"`.
+- **The id field decides how rated documents are looked up.** "Already Rated Documents" and
+  "Show only rated" find your rated documents by id. With the case's id field left at `id`,
+  Quepid matches Qdrant point ids. Point it at a payload key such as `movie_id` and Quepid
+  matches that key's values instead, as text or as whole numbers. An id with leading zeros,
+  such as `"007"`, only matches as text.
+- **Requests are proxied.** The Qdrant preset always sends requests through the Quepid
+  server, so CORS doesn't apply, and a self-hosted cluster on plain `http://` works from an
+  `https://` Quepid. Quepid blocks private and loopback addresses, such as `localhost` or
+  `10.x.x.x`. If your Quepid lets administrators manage the proxy allowlist, an administrator
+  can allow your cluster's address on the admin **Proxy Allowlist** page. Custom
+  Headers, including the API key, are still visible in the wizard and in your browser's
+  requests, so use a read-only key scoped to the one collection.
 
 ## 6. Give Quepid a read-only key
 
@@ -308,12 +308,10 @@ file as compromised and rotate it in the Qdrant Cloud console. Keys belong in th
 environment, never in a file you commit — the examples here read `$QDRANT_API_KEY` for
 exactly that reason. Delete local scratch files holding a key once you are done with them.
 
-Quepid stores what you paste into Custom Headers on the search endpoint record, and it does
-not hide it again: the endpoint page renders it in a read-only editor
-(`app/views/search_endpoints/_search_endpoint.html.erb`) and
-`GET /api/search_endpoints` serves it verbatim. Search endpoints are shared with Teams, so
-everyone on the team holds whatever that key can do — one more reason to scope it to read
-access on one collection.
+Quepid saves what you paste into Custom Headers with the search endpoint and doesn't hide it:
+the endpoint's page shows it, and Quepid's API returns it. Search endpoints are shared with
+Teams, so everyone on the team holds whatever that key can do. That is one more reason to scope
+it to read access on one collection.
 
 ## Cleaning up
 
