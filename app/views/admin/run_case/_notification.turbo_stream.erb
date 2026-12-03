@@ -1,13 +1,7 @@
-<% failure = local_assigns[:failure] %>
-<% errored_count = local_assigns.fetch(:errored_count, 0) %>
 <%= turbo_stream.replace "notification" do %>
   <span id="notification">
 
-    <% if failure %>
-      <div class="alert alert-danger" role="alert">
-        Run Case Job failed: <%= failure %>
-      </div>
-    <% elsif counter > -1 %>
+    <% if counter > -1 %>
       <div class="alert alert-warning" role="alert">
         <% unless query.nil? %>
         <div class="text-truncate">
@@ -17,14 +11,8 @@
         <br>
         Iterations Remaining: <code><%= query_count - counter %></code>.
       </div>
-    <% elsif errored_count.positive? %>
-      <div class="alert alert-warning" role="alert">
-        Run Case Job has completed, but <code><%= errored_count %></code> of <code><%= query_count %></code> queries failed and were left out of the score.
-      </div>
     <% else %>
-      <div class="alert alert-info" role="alert">
-        Run Case Job has completed.
-      </div>
+      <%= render 'admin/run_case/outcome', query_count: query_count, **local_assigns.slice(:failure, :errored_count) %>
     <% end %>
   </span>
 <% end %>

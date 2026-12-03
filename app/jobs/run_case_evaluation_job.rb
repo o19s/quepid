@@ -20,22 +20,30 @@ class RunCaseEvaluationJob < ApplicationJob
   # out its own timeout.
   CONNECTION_FAILURES_BEFORE_SKIPPING = 3
 
+  # Error pages are often HTML; their text, not their markup, goes in the query's error.
+  HTML_SANITIZER = Rails::HTML5::FullSanitizer.new
+
+  # How a run's queries failed: how many, the first error, and whether all of them did
+  # (as FetchService decided when it chose between a score and a scoreless row).
+  RunFailures = Data.define(:errored, :first_error, :all)
+
   def perform acase, atry, user: nil
     @case = acase
+    query_count = acase.queries.count
     @fetch_service = initialize_fetch_service
     @fetch_service.begin(acase, atry)
 
-    process_case_queries(acase, atry)
+    process_case_queries(acase, atry, query_count)
 
     score = @fetch_service.score_run(user)
-    query_count = acase.queries.count
-    errored_queries = @fetch_service.errored_queries.to_a
-    annotate_failed_queries(score, errored_queries, query_count, user)
+    failures = run_failures
+    annotate_failed_queries(score, failures, query_count, user)
 
     @fetch_service.complete
 
-    raise_if_every_query_failed(errored_queries, query_count)
-    broadcast_completion_notifications(acase, query_count, errored_queries.size)
+    raise EvaluationFailed, failure_summary(failures, query_count) if failures.all
+
+    broadcast_notifications(acase, nil, query_count, -1, errored_count: failures.errored)
   rescue StandardError => e
     broadcast_failure_notifications(acase, query_count, e)
     raise
@@ -43,12 +51,17 @@ class RunCaseEvaluationJob < ApplicationJob
 
   private
 
+  def run_failures
+    errored = @fetch_service.errored_queries
+    RunFailures.new(errored: errored.count, first_error: errored.pick(:error), all: @fetch_service.every_query_errored?)
+  end
+
   # Failed queries shouldn't pass for a clean run. Mark the run's score with an
   # annotation, which stays on the case's score history (and the dashboard sparkline) for
   # runs nobody watched, like the nightly ones. When every query failed, the score is the
   # scoreless row FetchService#score_run keeps for exactly this.
-  def annotate_failed_queries score, errored_queries, query_count, user
-    return if score.nil? || errored_queries.empty? || score.annotation.present?
+  def annotate_failed_queries score, failures, query_count, user
+    return if score.nil? || failures.errored.zero? || score.annotation.present?
 
     author = user || @case.owner
     return if author.nil?
@@ -56,25 +69,19 @@ class RunCaseEvaluationJob < ApplicationJob
     annotation = Annotation.create!(
       user:    author,
       source:  ANNOTATION_SOURCE,
-      message: failure_summary(errored_queries, query_count)
+      message: failure_summary(failures, query_count)
     )
     score.update!(annotation: annotation)
   end
 
-  def failure_summary errored_queries, query_count
-    first_error = errored_queries.first.error.truncate(200)
-    if errored_queries.size < query_count
-      "#{errored_queries.size} of #{query_count} queries failed and were left out of this score. " \
-        "First error: #{first_error}"
+  def failure_summary failures, query_count
+    first_error = failures.first_error.truncate(200)
+    if failures.all
+      "All #{failures.errored} queries failed, so this run has no score. First error: #{first_error}"
     else
-      "All #{query_count} queries failed, so this run has no score. First error: #{first_error}"
+      "#{failures.errored} of #{query_count} queries failed and were left out of this score. " \
+        "First error: #{first_error}"
     end
-  end
-
-  def raise_if_every_query_failed errored_queries, query_count
-    return if errored_queries.empty? || errored_queries.size < query_count
-
-    raise EvaluationFailed, failure_summary(errored_queries, query_count)
   end
 
   def initialize_fetch_service
@@ -87,13 +94,12 @@ class RunCaseEvaluationJob < ApplicationJob
     FetchService.new(options)
   end
 
-  def process_case_queries acase, atry
-    query_count = acase.queries.count
+  def process_case_queries acase, atry, query_count
     @consecutive_connection_failures = 0
 
     acase.queries.each_with_index do |query, counter|
       process_single_query(query, atry)
-      broadcast_progress_notifications(acase, query, query_count, counter)
+      broadcast_notifications(acase, query, query_count, counter)
     end
   end
 
@@ -135,8 +141,8 @@ class RunCaseEvaluationJob < ApplicationJob
   end
 
   def http_error response_code, response_body
-    # Error pages are often HTML; keep their text, not their markup.
-    detail = Rails::HTML5::FullSanitizer.new.sanitize(response_body.to_s).squish.truncate(150)
+    # Only the start is kept, so don't parse a whole error page to get it.
+    detail = HTML_SANITIZER.sanitize(response_body.to_s[0, 2_000]).squish.truncate(150)
     "Search engine returned HTTP #{response_code}#{": #{detail}" if detail.present?}"
   end
 
@@ -174,41 +180,25 @@ class RunCaseEvaluationJob < ApplicationJob
     [ [], e.message ]
   end
 
-  def broadcast_progress_notifications acase, query, query_count, counter
-    broadcast_general_notification(query, query_count, counter)
-    broadcast_case_specific_notification(acase, query, query_count, counter)
-  end
-
-  def broadcast_completion_notifications acase, query_count, errored_count
-    outcome = { errored_count: errored_count }
-    broadcast_general_notification(nil, query_count, -1, **outcome)
-    broadcast_case_specific_notification(acase, nil, query_count, -1, **outcome)
-  end
-
   # Best effort: a failure to broadcast must not hide the error that ended the run.
   def broadcast_failure_notifications acase, query_count, error
-    outcome = { failure: error.message.truncate(300) }
-    broadcast_general_notification(nil, query_count, -1, **outcome)
-    broadcast_case_specific_notification(acase, nil, query_count, -1, **outcome)
+    broadcast_notifications(acase, nil, query_count, -1, failure: error.message.truncate(300))
   rescue StandardError => e
     Rails.logger.error("RunCaseEvaluationJob could not broadcast its failure: #{e.message}")
   end
 
-  def broadcast_general_notification query, query_count, counter, **outcome
+  # counter is the query's index while running, -1 once the run is over; outcome adds
+  # errored_count: on completion or failure: when the run fails.
+  def broadcast_notifications acase, query, query_count, counter, **outcome
+    locals = { query: query, query_count: query_count, counter: counter, **outcome }
     ProgressBroadcaster.render(
-      @case,
-      target:  'notifications',
-      partial: 'admin/run_case/notification',
-      locals:  { query: query, query_count: query_count, counter: counter, **outcome }
+      @case, target: 'notifications', partial: 'admin/run_case/notification', locals: locals
     )
-  end
-
-  def broadcast_case_specific_notification acase, query, query_count, counter, **outcome
     ProgressBroadcaster.render(
       @case,
       target:  "notifications-case-#{acase.id}",
       partial: 'admin/run_case/notification_case',
-      locals:  { acase: acase, query: query, query_count: query_count, counter: counter, **outcome }
+      locals:  locals.merge(acase: acase)
     )
   end
 end

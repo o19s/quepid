@@ -176,7 +176,7 @@ class HomeControllerTest < ActionDispatch::IntegrationTest
       add_score 0.5, 3.days.ago
       add_score 0.6, 2.days.ago
       add_score 0.7, 1.day.ago
-      failed_run = Annotation.create!(user: user, source: 'Case evaluation', message: 'All 3 queries failed')
+      failed_run = Annotation.create!(user: user, source: RunCaseEvaluationJob::ANNOTATION_SOURCE, message: 'All 3 queries failed')
       add_score nil, Time.zone.now, annotation: failed_run
 
       get home_case_prophet_url(case_id: kase.id)

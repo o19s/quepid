@@ -88,11 +88,7 @@ class RunCaseEvaluationJobTest < ActiveJob::TestCase
       end
     end
 
-    failed_run = acase.scores.reorder(:id).last
-    assert_nil failed_run.score
-    assert_equal RunCaseEvaluationJob::ANNOTATION_SOURCE, failed_run.annotation.source
-    assert_includes failed_run.annotation.message, 'All 2 queries failed, so this run has no score'
-    assert_includes failed_run.annotation.message, 'JavaScript execution error'
+    assert_scoreless_failed_run acase, 'All 2 queries failed, so this run has no score', 'JavaScript execution error'
 
     snapshot_queries = acase.snapshots.last.snapshot_queries
     assert_equal 2, snapshot_queries.count
@@ -153,9 +149,7 @@ class RunCaseEvaluationJobTest < ActiveJob::TestCase
         assert_includes snapshot_query.error, 'not valid JSON', engine.to_s
       end
 
-      failed_run = acase.scores.reorder(:id).last
-      assert_nil failed_run.score, engine.to_s
-      assert_includes failed_run.annotation.message, 'All 2 queries failed', engine.to_s
+      assert_scoreless_failed_run acase, 'All 2 queries failed', 'not valid JSON'
     end
   end
 
@@ -225,9 +219,7 @@ class RunCaseEvaluationJobTest < ActiveJob::TestCase
     skipped = errors.count { |error| error.start_with?('Skipped: search endpoint unreachable') }
     assert_equal [ 3, 2 ], [ failed, skipped ]
 
-    failed_run = acase.scores.reorder(:id).last
-    assert_nil failed_run.score
-    assert_includes failed_run.annotation.message, 'All 5 queries failed, so this run has no score. First error: Request failed'
+    assert_scoreless_failed_run acase, 'All 5 queries failed, so this run has no score. First error: Request failed'
   end
 
   test 'an HTTP error on one query is recorded on it instead of scoring it as zero' do
@@ -276,6 +268,14 @@ class RunCaseEvaluationJobTest < ActiveJob::TestCase
   end
 
   private
+
+  # The newest score is the scoreless row of a run where every query failed, annotated by the job.
+  def assert_scoreless_failed_run acase, *message_parts
+    failed_run = acase.scores.reorder(:id).last
+    assert_nil failed_run.score
+    assert_equal RunCaseEvaluationJob::ANNOTATION_SOURCE, failed_run.annotation.source
+    message_parts.each { |part| assert_includes failed_run.annotation.message, part }
+  end
 
   def use_solr_endpoint atry, url
     atry.update!(
