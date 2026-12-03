@@ -1155,7 +1155,7 @@ Yes, Jupyterlite works in localhost. After running `./bin/setup_jupyterlite`, yo
 
 See this great blog post: https://keygen.sh/blog/how-to-implement-api-key-authentication-in-rails-without-devise/.
 
-The same keys authenticate the optional MCP server (off unless `MCP_SERVER=true`), see [docs/mcp_server.md](docs/mcp_server.md).
+The same keys authenticate the MCP server at `/mcp`, see [docs/mcp_server.md](docs/mcp_server.md).
 
 # Troubleshooting
 

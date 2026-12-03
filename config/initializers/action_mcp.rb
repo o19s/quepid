@@ -2,10 +2,6 @@
 
 # MCP server (gem actionmcp) for AI agents and MCP clients. Tools, prompts and the
 # API-key gateway live in app/mcp/. See docs/mcp_server.md.
-#
-# Disabled unless MCP_SERVER=true: the endpoint is only mounted (config/routes.rb)
-# and ApplicationGateway only authenticates requests when the flag is set.
-Rails.application.config.x.mcp_server_enabled = 'true'.casecmp?(ENV.fetch('MCP_SERVER', 'false').strip)
 
 Rails.application.config.action_mcp.tap do |c|
   c.name = 'quepid'

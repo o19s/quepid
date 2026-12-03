@@ -4,16 +4,9 @@ Quepid can serve an [MCP](https://modelcontextprotocol.io) endpoint so AI agents
 (Claude Code, MCP Inspector, the MCP SDKs) can read and change Quepid data. It is built on
 [Action MCP](https://github.com/seuros/action_mcp) (gem `actionmcp`), a Rails engine.
 
-## Enabling it
+## Endpoint
 
-The server is **off by default**. Set `MCP_SERVER=true` to mount it at `/mcp`:
-
-```sh
-MCP_SERVER=true bin/docker s
-```
-
-`docker-compose.yml` passes `MCP_SERVER` through to the app container. Any other value, or no
-value, leaves `/mcp` unrouted (404).
+The server is always mounted at `/mcp`. Every request needs an API key (below).
 
 ## Authentication
 
@@ -140,7 +133,7 @@ from the answers. A few things worth knowing:
 
 ## Code
 
-- `config/initializers/action_mcp.rb`: the `MCP_SERVER` flag, server instructions, session store
+- `config/initializers/action_mcp.rb`: server instructions, session store
 - `config/routes.rb`: the conditional `mount ActionMCP::Engine, at: '/mcp'`
 - `app/mcp/application_gateway.rb`: API-key authentication
 - `app/mcp/application_mcp_tool.rb`: scoped lookups, JSON shapes and analytics shared by the tools

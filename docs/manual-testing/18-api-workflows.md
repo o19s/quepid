@@ -107,7 +107,7 @@ Rails tests now check most of the request/response rules below, so a manual pass
 ### 18.9 MCP prompts: diagnose a case and run an experiment from Claude Code
 
 - [ ] **Steps:**
-  1. Start the app with `MCP_SERVER=true` and the job worker running. Create an API key on Profile and add the server to Claude Code at `http://localhost:3000/mcp` with `Authorization: Bearer <key>`. In `/mcp`, confirm the server connects; typing `/` lists `/mcp__quepid__diagnose-case` and `/mcp__quepid__run-experiment`.
+  1. Start the app with the job worker running. Create an API key on Profile and add the server to Claude Code at `http://localhost:3000/mcp` with `Authorization: Bearer <key>`. In `/mcp`, confirm the server connects; typing `/` lists `/mcp__quepid__diagnose-case` and `/mcp__quepid__run-experiment`.
   2. On a disposable case with several queries, some ratings and at least one server run, run `/mcp__quepid__diagnose-case`. Compare the case score, worst queries, failed/zero-result queries and unrated top-k doc ids with the case page in Quepid.
   3. Run `/mcp__quepid__run-experiment` for one iteration: confirm it asks before creating the try, the new try copies the parent's endpoint, fields, rows and tuning variables with only the proposed change, a `Fetch [COMPLETED]` snapshot appears for it, and the per-query comparison matches the case's score history.
 - **Expected:** Both skills only read and orchestrate: no ratings are created or changed (compare the case's rating count before and after). The new try is the case's latest try in the workspace.

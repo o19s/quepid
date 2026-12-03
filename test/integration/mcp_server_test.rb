@@ -2,23 +2,13 @@
 
 require 'test_helper'
 
-# Drives the MCP endpoint (ActionMCP::Engine, tools in app/mcp/) as a Rack app, so it runs
-# whether or not MCP_SERVER mounted it in config/routes.rb.
+# Drives the MCP endpoint (ActionMCP::Engine, tools in app/mcp/) as a Rack app.
 class McpServerTest < ActionDispatch::IntegrationTest
   PROTOCOL = '2025-11-25'
 
   let(:doug) { users(:doug) }
   let(:matt) { users(:matt) }
   let(:joey) { users(:joey) }
-
-  def setup
-    @enabled = Rails.application.config.x.mcp_server_enabled
-    Rails.application.config.x.mcp_server_enabled = true
-  end
-
-  def teardown
-    Rails.application.config.x.mcp_server_enabled = @enabled
-  end
 
   def token_for user
     user.api_keys.create!(token: SecureRandom.hex).token_digest
@@ -79,14 +69,6 @@ class McpServerTest < ActionDispatch::IntegrationTest
       doug.update!(locked: true)
 
       assert_equal 401, post_mcp({ jsonrpc: '2.0', id: 0, method: 'initialize', params: {} }, token: token).status
-    end
-
-    test 'rejects everything while MCP_SERVER is off' do
-      token = token_for(doug)
-      session = open_session(token)
-      Rails.application.config.x.mcp_server_enabled = false
-
-      assert_equal 401, post_mcp({ jsonrpc: '2.0', id: 1, method: 'tools/list' }, token: token, session: session).status
     end
 
     test 'rejects a cross-origin browser request' do

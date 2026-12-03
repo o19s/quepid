@@ -9,9 +9,6 @@ class ApplicationGateway < ActionMCP::Gateway
     authenticates :api_key
 
     def resolve
-      # The endpoint is only mounted when the flag is on; this also covers a flag turned off at runtime.
-      raise Unauthorized, 'MCP server is disabled' unless Rails.application.config.x.mcp_server_enabled
-
       token = extract_bearer_token.to_s.strip
       user = token.present? && ApiKey.find_by(token_digest: token)&.user
       raise Unauthorized, 'Invalid API key' if !user || user.locked?
