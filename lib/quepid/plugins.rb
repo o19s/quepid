@@ -62,7 +62,9 @@ module Quepid
         fail_for name, "repository #{repository.inspect} is not an http(s) URL" if repository.present? && !repository.match?(%r{\Ahttps?://\S+\z})
         fail_for name, 'ships migrations; plugins may not have database tables' if engine.respond_to?(:root) && engine.root&.join('db/migrate')&.exist?
 
-        search_engines = search_engines.map { |definition| resolve_search_engine(name, engine, definition) }
+        search_engines = search_engines.each_with_object([]) do |definition, resolved|
+          resolved << resolve_search_engine(name, engine, definition, resolved)
+        end
         serve_public_images(name, engine)
 
         spec = gem_spec_for(engine)
@@ -147,12 +149,14 @@ module Quepid
         plugins.reject { |p| disabled.include?(p.name) }
       end
 
-      def resolve_search_engine name, engine, definition
+      # listed: this plugin's presets resolved so far, so it cannot list an id twice.
+      def resolve_search_engine name, engine, definition, listed
         definition = definition.to_h.symbolize_keys
         id = definition[:id].to_s
         fail_for name, "search engine id #{id.inspect} is not valid (lowercase letters, digits and _)" unless NAME_FORMAT.match?(id)
         taken = installed.flat_map(&:search_engines).pluck(:id)
         fail_for name, "search engine #{id.inspect} is already contributed by another plugin" if taken.include?(id)
+        fail_for name, "lists search engine #{id.inspect} twice" if listed.pluck(:id).include?(id)
 
         fail_for name, 'contributes a search engine but its engine has no root' unless engine.respond_to?(:root) && engine.root
         mapper_file = engine.root.join(definition[:mapper_file].to_s)

@@ -163,6 +163,17 @@ module Quepid
       assert_match(/another plugin/, error.message)
     end
 
+    test 'refuses a search engine id listed twice by one plugin, and keeps distinct ones' do
+      @engine.root.join('sample.js').write('')
+      error = assert_raises(Quepid::Plugins::Error) do
+        register(search_engines: [ { id: 'sample_engine', mapper_file: 'sample.js' }, { id: 'sample_engine', mapper_file: 'sample.js' } ])
+      end
+      assert_match(/lists search engine "sample_engine" twice/, error.message)
+
+      plugin = register(search_engines: [ { id: 'sample_one', mapper_file: 'sample.js' }, { id: 'sample_two', mapper_file: 'sample.js' } ])
+      assert_equal %w[sample_one sample_two], plugin.search_engines.pluck(:id)
+    end
+
     test 'check_contributions! refuses a search engine id Quepid already has, and unknown attributes' do
       @engine.root.join('sample.js').write('')
       register(search_engines: [ { id: 'vespa', mapper_file: 'sample.js' } ])
