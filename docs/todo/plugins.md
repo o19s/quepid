@@ -195,10 +195,7 @@ made with them are kept.
   `LlmJudgeAdapters.for` already constantizes the `adapter` name, so a plugin class works once
   it subclasses `LlmJudgeAdapters::Base`. A judge whose provider is disabled fails its run with
   an error naming the plugin.
-- **Batch 11, search backend** (`search_backends:`): `HttpClientService` asks registered
-  backends (`handles?(uri)`) after `PostgresSearchService`; the proxy allowlist check applies to
-  them as it does to PostgreSQL. Test through the proxy, a background run and the mapper wizard.
-- **Batch 12, scorer** (`scorers:`): `bin/rails quepid:plugins:sync_scorers` creates or updates
+- **Batch 11, scorer** (`scorers:`): `bin/rails quepid:plugins:sync_scorers` creates or updates
   communal `Scorer` rows from the plugin's files, keyed by plugin and name; disabling leaves them
   in place. No writes at boot.
 

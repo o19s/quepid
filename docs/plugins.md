@@ -15,7 +15,7 @@ and its reasons are in [ADR 0011](adr/0011-plugins.md).
 ## Types of plugins
 
 A plugin contributes one or more of these. They combine: a plugin can add a page and a scorer,
-or a search engine together with the backend that runs its queries.
+or a search engine together with a page about it.
 
 | Type | What it adds | Quepid's extension point | Status |
 | --- | --- | --- | --- |
@@ -23,7 +23,6 @@ or a search engine together with the backend that runs its queries.
 | **Headless** | An endpoint with no pages (an API, an MCP server, a webhook) | Rack app mounted at `/plugins/<name>`, `Quepid::Plugins.user_for` for API keys | Available |
 | **Search engine** | A preset in the search endpoint wizard: request settings plus a JavaScript mapper | `MapperBasedSearchEngine::DEFINITIONS` and `db/mapper_based_search_engines/*.js` | Available |
 | **Judge** | An LLM provider for AI judges: its defaults and how to talk to its API | `LlmProvider::DEFINITIONS` and an `LlmJudgeAdapters::Base` subclass | Proposed |
-| **Search backend** | A non-HTTP way to run a search, picked by URL scheme (like `postgres://`) | `HttpClientService` handing a URL to a service with `handles?(uri)` / `search(body)`, as it does `PostgresSearchService` | Proposed |
 | **Scorer** | Communal scorers (JavaScript) every user can pick | `Scorer` records with `communal: true`, like `db/scorers/*.js` | Proposed |
 
 "Proposed" types need a registration hook in Quepid first; see

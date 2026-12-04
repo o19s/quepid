@@ -13,12 +13,11 @@ module Quepid
     NAME_FORMAT = /\A[a-z][a-z0-9_]*\z/
     # What a plugin can be (docs/plugins.md, ADR 0011 §2.9). A plugin states one or more.
     TYPES = {
-      page:           'Page',
-      headless:       'Headless',
-      search_engine:  'Search engine',
-      judge:          'Judge',
-      search_backend: 'Search backend',
-      scorer:         'Scorer',
+      page:          'Page',
+      headless:      'Headless',
+      search_engine: 'Search engine',
+      judge:         'Judge',
+      scorer:        'Scorer',
     }.freeze
     # The types this Quepid has hooks for; the others are proposed.
     SUPPORTED_TYPES = [ :page, :headless, :search_engine ].freeze

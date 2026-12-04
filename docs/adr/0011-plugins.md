@@ -244,20 +244,23 @@ plugin's code, uninstall it (§2.3).
 
 ### 2.9 Plugin types
 
-A plugin contributes one or more of six things. Page and headless plugins are what §2.1–2.8
-describe. The other four plug into lists Quepid already keeps in code; each needs those lists to
-accept entries from registered, enabled plugins. They are proposed here and built later, one at a
-time, each when a real plugin needs it.
+A plugin contributes one or more of five things. Page and headless plugins are what §2.1–2.8
+describe. The other three plug into lists Quepid already keeps in code; each needs those lists to
+accept entries from registered, enabled plugins. Search engines are built; judges and scorers are
+proposed here and built later, one at a time, each when a real plugin needs it.
+
+Search engines are HTTP only: a plugin adds presets for engines Quepid calls over HTTP. A
+non-HTTP way to run searches, like the `postgres://` support of
+[ADR 0010](./0010-postgresql-search-backend.md), stays in core.
 
 Each is a further keyword of the same `register` call, so one plugin can contribute several:
 
 ```ruby
 Quepid::Plugins.register(
-  name: 'duckdb', types: %i[search_engine search_backend scorer judge], engine: self, quepid_api: 1,
-  search_engines:  [ { id: 'duckdb', name: 'DuckDB', mapper_file: 'mappers/duckdb.js', … } ],
-  search_backends: [ DuckdbSearch::Backend ],
-  scorers:         [ { name: 'nDCG@20 (graded)', file: 'scorers/ndcg20.js', scale: [ 0, 1, 2, 3 ] } ],
-  llm_providers:   [ { key: 'acme', name: 'Acme LLM', adapter: 'DuckdbSearch::AcmeAdapter', … } ]
+  name: 'acme', types: %i[search_engine scorer judge], engine: self, quepid_api: 1,
+  search_engines: [ { id: 'acme_search', name: 'Acme Search', mapper_file: 'mappers/acme.js', … } ],
+  scorers:        [ { name: 'nDCG@20 (graded)', file: 'scorers/ndcg20.js', scale: [ 0, 1, 2, 3 ] } ],
+  llm_providers:  [ { key: 'acme', name: 'Acme LLM', adapter: 'Acme::JudgeAdapter', … } ]
 )
 ```
 
@@ -267,19 +270,18 @@ Quepid::Plugins.register(
 | **Headless** | — | §2.7. Available. |
 | **Search engine** (built: WarpSearch, o19s/quepid#1870, as the first) | `MapperBasedSearchEngine::DEFINITIONS` (Vespa, Qdrant, PostgreSQL), mapper JavaScript in `db/mapper_based_search_engines/` | `search_engines:`, entries of the same shape, `mapper_file` relative to the plugin's root. `MapperBasedSearchEngine.all` appends those of enabled plugins, so the wizard tile, endpoint form and Query Sandbox need no change. |
 | **Judge** | `LlmProvider::DEFINITIONS`, each naming an `LlmJudgeAdapters` class (`OpenAi`, `Anthropic`, `Jev`) | `llm_providers:`, entries of the same shape whose `adapter` is a plugin class subclassing `LlmJudgeAdapters::Base`. `LlmProvider.all` appends them. Builds on [ADR 0001](./0001-llm-judge-provider-architecture.md)'s adapter seam. |
-| **Search backend** | `HttpClientService` hands `postgres://` URLs to `PostgresSearchService` ([ADR 0010](./0010-postgresql-search-backend.md)) | `search_backends:`, classes answering `handles?(uri)` and `new(uri, credentials:).search(body)` with a `Faraday::Response`. `HttpClientService` asks them, after PostgreSQL, before treating a URL as HTTP. The proxy, background runs and the mapper wizard all go through that seam. Usually paired with a search engine preset, as PostgreSQL is. |
 | **Scorer** | `Scorer` rows; the defaults seeded from `db/scorers/*.js` | `scorers:`, JavaScript files in the plugin. A rake task (`quepid:plugins:sync_scorers`) creates or updates them as communal scorers, named for the plugin; they are Quepid records, not plugin tables. Nothing is written at boot. |
 
-Rules for the four proposed types:
+Rules for the contributed types:
 
 - **Disabling** a plugin removes what it contributes from every list (the wizard no longer
   offers its engine, the AI judge form its provider), but does not touch records already made
   with them: a search endpoint keeps its settings, a case keeps its scorer. Where using such a
-  record needs the plugin's code (a backend, a judge adapter), the error names the disabled
-  plugin.
-- **Security stays with Quepid's checks.** A search backend reaches other systems with users'
-  credentials: it must refuse what Quepid's proxy allowlist refuses, as `PostgresSearchService`
-  does. A judge adapter only shapes requests; `LlmService` still sends them.
+  record needs the plugin's code (a judge adapter), the error names the disabled plugin.
+- **Security stays with Quepid's checks.** A search engine preset is settings and a mapper, not
+  code that makes requests: Quepid sends them as for its own presets, through its proxy and
+  allowlist when the preset proxies. A judge adapter only shapes requests; `LlmService` still
+  sends them.
 - **Ids are namespaced:** a contributed engine id, provider key or scorer name must not collide
   with Quepid's or another plugin's; `register` raises if it does.
 
@@ -388,7 +390,8 @@ it: registration without UI, mounting a third-party engine, API-key auth, enable
 
 ## 7. Open questions
 
-- The four proposed types (§2.9): each gets its hook when the first real plugin needs it.
+- The two proposed types (§2.9), judge and scorer: each gets its hook when the first real plugin
+  needs it.
 - Should plugins be able to add items to existing pages (a button on the case page, a tab on a
   book) rather than only a sidebar section? Not in this version.
 - Per-team or per-user enabling, rather than per installation.
