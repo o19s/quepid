@@ -35,6 +35,9 @@ coverage/
 .database_consistency.yml
 .deepsource.toml
 
+# The build makes its own plugin lock (Dockerfile.prod); a host copy would overwrite it at COPY . .
+/Gemfile.plugins.lock
+
 # Ignore bundler config.
 /.bundle
 /vendor/bundle

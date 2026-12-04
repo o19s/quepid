@@ -62,6 +62,8 @@ RUN gem install foreman
 # its lock is rebuilt from Gemfile.lock (Quepid's gems keep their versions, the plugins are
 # added) and it becomes the bundle's Gemfile (Bundler config, kept in the runtime stage).
 COPY Gemfile* vendor ./
+# Resolving the plugin bundle reads every path: gem, the test group's dummy plugin included.
+COPY test/plugins ./test/plugins
 RUN if [ -f Gemfile.plugins ]; then \
       cp Gemfile.lock Gemfile.plugins.lock && \
       BUNDLE_DEPLOYMENT=false BUNDLE_FROZEN=false bundle lock --gemfile Gemfile.plugins && \
