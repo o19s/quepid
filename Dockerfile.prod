@@ -58,8 +58,16 @@ RUN curl -sL https://github.com/nodenv/node-build/archive/master.tar.gz | tar xz
 
 # Install application gems
 RUN gem install foreman
-COPY Gemfile Gemfile.lock vendor ./
-RUN bundle install --jobs=4 --retry=3 && \
+# Gemfile* also picks up an installation's Gemfile.plugins, see docs/plugins.md. When present,
+# its lock is rebuilt from Gemfile.lock (Quepid's gems keep their versions, the plugins are
+# added) and it becomes the bundle's Gemfile (Bundler config, kept in the runtime stage).
+COPY Gemfile* vendor ./
+RUN if [ -f Gemfile.plugins ]; then \
+      cp Gemfile.lock Gemfile.plugins.lock && \
+      BUNDLE_DEPLOYMENT=false BUNDLE_FROZEN=false bundle lock --gemfile Gemfile.plugins && \
+      bundle config set --local gemfile /rails/Gemfile.plugins; \
+    fi && \
+    bundle install --jobs=4 --retry=3 && \
     rm -rf ~/.bundle/ "${BUNDLE_PATH}"/ruby/*/cache "${BUNDLE_PATH}"/ruby/*/bundler/gems/*/.git && \
     bundle exec bootsnap precompile --gemfile
 

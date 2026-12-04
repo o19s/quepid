@@ -29,10 +29,13 @@ module Quepid
     # Please, add to the `ignore` list any other `lib` subdirectories that do
     # not contain `.rb` files, or that should not be reloaded or eager loaded.
     # Common ones are `templates`, `generators`, or `middleware`, for example.
-    config.autoload_lib(ignore: %w[assets tasks])
+    config.autoload_lib(ignore: %w[assets tasks quepid])
 
     # lib is only guaranteed to be on the load path once autoload_lib above has run.
     require 'db_adapter_env'
+    # Plugin registry: plugin engines register from their initializers (docs/plugins.md).
+    require 'quepid/plugins'
+    config.after_initialize { Quepid::Plugins.check_contributions! }
 
     # Configuration for the application, engines, and railties goes here.
     #

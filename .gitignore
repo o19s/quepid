@@ -114,3 +114,8 @@ yarn-error.log
 # local for now. The OpenSpec output under /openspec stays committed.
 /.claude/commands/opsx/
 /.agents/skills/openspec-*/
+
+# An installation's plugins (docs/plugins.md): its Gemfile, lock and local plugin checkouts.
+/Gemfile.plugins
+/Gemfile.plugins.lock
+/plugins/

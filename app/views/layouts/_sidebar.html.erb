@@ -13,33 +13,38 @@
     layouts/_header_navigation.html.erb's d-lg-none items. %>
 <div class="sidebar d-none d-lg-flex flex-column flex-shrink-0 bg-body-tertiary" style="width: 3.5rem;">
     <ul class="nav nav-pills flex-column mb-auto text-center">
-      <%= render "layouts/sidebar_item", url: root_path, label: "Dashboard", icon: "bi-speedometer2",
+      <%= render "layouts/sidebar_item", url: main_app.root_path, label: "Dashboard", icon: "bi-speedometer2",
                  active: make_active?({controller: 'home'}) %>
-      <%= render "layouts/sidebar_item", url: cases_path, label: "Relevancy Cases", icon: "bi-briefcase",
+      <%= render "layouts/sidebar_item", url: main_app.cases_path, label: "Relevancy Cases", icon: "bi-briefcase",
                  active: make_active?({path: 'case'}), data: { turbo_prefetch: false } %>
-      <%= render "layouts/sidebar_item", url: books_path, label: "Judgements", icon: "bi-book",
+      <%= render "layouts/sidebar_item", url: main_app.books_path, label: "Judgements", icon: "bi-book",
                  icon_label: "Judgement Books", active: make_active?({path: 'book'}) %>
-      <%= render "layouts/sidebar_item", url: scorers_path, label: "Scorers", icon: "bi-list-task",
+      <%= render "layouts/sidebar_item", url: main_app.scorers_path, label: "Scorers", icon: "bi-list-task",
                  active: make_active?({path: 'scorers'}), data: { turbo_prefetch: false } %>
-      <%= render "layouts/sidebar_item", url: "#{root_path}notebooks/lab/index.html", label: "Notebooks",
+      <%= render "layouts/sidebar_item", url: "#{main_app.root_path}notebooks/lab/index.html", label: "Notebooks",
                  icon: "bi-journal-medical", active: false, icon_active: make_active?({path: 'case'}),
                  link_class: "nav-link py-3 border-bottom rounded-0",
                  target: "_blank", rel: "noopener noreferrer", data: { turbo: false } %>
-      <%= render "layouts/sidebar_item", url: search_endpoints_path, label: "Search Endpoints", icon: "bi-send-fill",
+      <%= render "layouts/sidebar_item", url: main_app.search_endpoints_path, label: "Search Endpoints", icon: "bi-send-fill",
                  active: make_active?({path: 'search_endpoint'}) %>
-      <%= render "layouts/sidebar_item", url: ai_judges_path, label: "AI Judges", icon: "bi-robot",
+      <%= render "layouts/sidebar_item", url: main_app.ai_judges_path, label: "AI Judges", icon: "bi-robot",
                  active: make_active?({path: 'ai_judge'}), data: { turbo_prefetch: false } %>
       <%# Not _sidebar_item: the [::] mark is an SVG, not a bi-* icon. %>
       <li>
-        <%= link_to embedders_path, data: { turbo_prefetch: false, controller: 'bs-tooltip', 'bs-tooltip-placement-value': 'right', 'bs-tooltip-title-value': 'Embedders β' }, class: "nav-link #{make_active?({path: 'embedder'}) ? 'active' : ''} py-3 border-bottom rounded-0", 'aria-label':'Embedders' do %>
+        <%= link_to main_app.embedders_path, data: { turbo_prefetch: false, controller: 'bs-tooltip', 'bs-tooltip-placement-value': 'right', 'bs-tooltip-title-value': 'Embedders β' }, class: "nav-link #{make_active?({path: 'embedder'}) ? 'active' : ''} py-3 border-bottom rounded-0", 'aria-label':'Embedders' do %>
           <%= render 'embedders/icon', size: '1.5rem', style: "color: #{make_active?({path: 'embedder'}) ? 'white' : 'cornflowerblue'};" %>
         <% end %>
       </li>
-      <%= render "layouts/sidebar_item", url: connections_path, label: "Connections", icon: "bi-plug-fill",
+      <%= render "layouts/sidebar_item", url: main_app.connections_path, label: "Connections", icon: "bi-plug-fill",
                  active: make_active?({path: 'connection'}), data: { turbo_prefetch: false } %>
       <% unless desktop_mode? %>
-        <%= render "layouts/sidebar_item", url: teams_path, label: "Teams", icon: "bi-people-fill",
+        <%= render "layouts/sidebar_item", url: main_app.teams_path, label: "Teams", icon: "bi-people-fill",
                    active: make_active?({path: 'teams'}), data: { turbo_prefetch: false } %>
+      <% end %>
+      <%# Installed, enabled plugins with pages (docs/plugins.md). %>
+      <% Quepid::Plugins.enabled_with_pages.each do |plugin| %>
+        <%= render "layouts/sidebar_item", url: "#{main_app.root_path}#{plugin.path}", label: plugin.label,
+                   icon: plugin.icon, active: make_active?({path: plugin.path}), data: { turbo_prefetch: false } %>
       <% end %>
     </ul>
     <div class="dropdown border-top">
@@ -47,10 +52,10 @@
         <%= image_tag current_user.avatar_url, size: '24x24', class: 'rounded-circle', alt:'Current user avatar' %>
       </button>
       <ul class="dropdown-menu shadow">
-        <li><%= link_to "Create case...", case_new_path, class:'dropdown-item', data: { turbo: false } %></li>
-        <li><%= link_to "Profile", profile_path, class:'dropdown-item' %></li>
+        <li><%= link_to "Create case...", main_app.case_new_path, class:'dropdown-item', data: { turbo: false } %></li>
+        <li><%= link_to "Profile", main_app.profile_path, class:'dropdown-item' %></li>
         <li><hr class="dropdown-divider"></li>
-        <li><%= button_to "Log out", logout_path, method: :delete, class: 'dropdown-item', form: { data: { turbo: false } } %></li>
+        <li><%= button_to "Log out", main_app.logout_path, method: :delete, class: 'dropdown-item', form: { data: { turbo: false } } %></li>
       </ul>
     </div>
   </div>

@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_11_29_120000) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_04_120000) do
   create_table "active_storage_attachments", charset: "utf8mb4", collation: "utf8mb4_bin", force: :cascade do |t|
     t.bigint "blob_id", null: false
     t.datetime "created_at", null: false
@@ -340,6 +340,14 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_29_120000) do
     t.integer "user_id", null: false
     t.index ["created_at"], name: "index_mapper_wizard_states_on_created_at"
     t.index ["user_id"], name: "index_mapper_wizard_states_on_user_id"
+  end
+
+  create_table "plugin_settings", charset: "utf8mb4", collation: "utf8mb4_bin", force: :cascade do |t|
+    t.string "name", limit: 191, null: false
+    t.boolean "enabled", default: true, null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["name"], name: "index_plugin_settings_on_name", unique: true
   end
 
   create_table "proxy_allowlist_entries", charset: "utf8mb4", collation: "utf8mb4_bin", force: :cascade do |t|

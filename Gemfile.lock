@@ -1,3 +1,8 @@
+PATH
+  remote: test/plugins/quepid-dummy_plugin
+  specs:
+    quepid-dummy_plugin (0.1.0)
+
 GEM
   remote: https://rubygems.org/
   specs:
@@ -693,6 +698,7 @@ DEPENDENCIES
   prophet-rb
   propshaft
   puma
+  quepid-dummy_plugin!
   rack-cors
   rails
   rails-controller-testing

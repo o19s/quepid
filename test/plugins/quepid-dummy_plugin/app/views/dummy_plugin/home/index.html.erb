@@ -1,0 +1,7 @@
+<%= page_header 'Dummy Plugin' %>
+<ul id="dummy-plugin-cases">
+  <% @case_names.each do |name| %>
+    <li><%= name %></li>
+  <% end %>
+</ul>
+<%= link_to 'Plugin home', root_path, id: 'dummy-plugin-home' %>
