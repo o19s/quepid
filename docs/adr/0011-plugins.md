@@ -10,7 +10,7 @@
   `docs/plugins.md` (new)
 - **Example plugins:** QueryAtlas (sibling repo `../QueryAtlas`), ported to Ruby as
   `quepid-query_atlas`, with pages; the MCP server (branch `mcp-server-actionmcp`,
-  o19s/quepid#1953), with no pages, as a fit check
+  o19s/quepid#1953), with no pages, which stays in core (§4)
 
 ---
 

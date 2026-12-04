@@ -3,8 +3,9 @@
 Implements [ADR 0011](../adr/0011-plugins.md). Section numbers like §2.4 refer to the ADR.
 
 **Scope:** the plugin system in core (batches 1–6), then the two example plugins in their own
-repositories (batch 7), and a fit check of the MCP server against the contract (batch 8). Each batch is one reviewable PR and leaves Quepid working with no
-plugins installed. Batches 1–6 are in order; 7 and 8 need 1–6 and are independent of each other.
+repositories (batch 7). Each batch is one reviewable PR and leaves Quepid working with no
+plugins installed. Batches 1–6 are in order; 7 needs 1–6. The MCP server stays in core
+(ADR 0011 §4), so there is no batch for it.
 
 > **Decision needed before batch 1:** does this land in o19s/quepid, or on the fork only? Batch 1
 > is useful upstream on its own either way.
@@ -155,40 +156,26 @@ Behaviour-preserving; no plugin code yet. Without it, no plugin page can use Que
 - Both image builds succeed and behave as described.
 - A plugin cloned into `plugins/` installs and appears in dev following `docs/plugins.md` alone.
 
-### Batch 7 — QueryAtlas plugin (repository `quepid-query_atlas`)
+### Batch 7 — QueryAtlas plugin (folder `quepid-query_atlas/` in frutik/QueryAtlas) — **done**
+
+On branch `quepid-plugin` of [frutik/QueryAtlas](https://github.com/frutik/QueryAtlas):
 
 - Gem skeleton: engine `QueryAtlas::Engine`, `isolate_namespace`, registration per §2.4.
-- `QueryAtlas::Sampler`: port of `../QueryAtlas/app/core.py` for CSV input — column guessing,
+- `QueryAtlas::Population`: port of `app/core.py` for CSV/TSV input — column guessing,
   junk filter (`length < 2`), head/torso/tail cuts by cumulative traffic, the four methods,
-  md5(`"<seed>:<query>"`) ordering so a recipe gives the same rows as the Python app. Port
-  `tests/test_core.py` to Minitest, plus one cross-check: a fixture CSV and recipe whose output
-  is compared with the Python app's CSV for the same recipe.
-- Pages (`SamplesController < ::ApplicationController`): upload (parsed in the request, not
-  stored; size limit), strata summary and judging budget, sample form, preview, then
-  "Create case" (owner `current_user`, one `Query` per sampled query, through the models),
-  "Download CSV", "Download recipe".
-- Out: Parquet input, adding to an existing case.
+  md5(`"<seed>:<query>"`) ordering so a recipe gives the same rows as the Python app. The
+  `tests/test_core.py` checks are ported to Minitest, plus a cross-check against the Python app's
+  CSVs for the same recipes.
+- Pages (`SamplesController < ::ApplicationController`): upload (kept as an Active Storage blob
+  for a day; 50 MB limit; an optional recipe restores settings) and a sample data popup with
+  the repository's `example/` set; then the analysis of the traffic (strata, distribution) and
+  the sample (candidates by stratum, judging budget), and "Create case" (owner `current_user`,
+  one `Query` per proposed query, through the models). A UBI source is shown as coming soon.
+- Out: Parquet input, the adult-query filter the Python app added later, adding to an existing
+  case, downloading the sample or its recipe.
 
 **Acceptance:** its tests pass inside the Quepid container; a case created from the plugin opens
 in the case workspace with the sampled queries; outputs match the Python app on the fixture.
-
-### Batch 8 — MCP server fit check (branch `mcp-server-actionmcp`, no PR)
-
-The MCP server stays in core (o19s/quepid#1953); ADR 0011 §4 explains why: it needs tables and
-a recurring job, which plugins may not bring yet. This batch checks the rest of the contract
-against it, on a scratch branch off `mcp-server-actionmcp` with batches 1–6 merged in:
-
-- Move `gem 'actionmcp'`, `app/mcp/` and `config/initializers/action_mcp.rb` into a local gem
-  under `plugins/quepid-mcp/`; register `ActionMCP::Engine` as `mcp` with no label.
-- Replace `ApplicationGateway::ApiKeyIdentifier#resolve`'s lookup with
-  `Quepid::Plugins.user_for(request)`.
-- Keep the session migration and `mcp_session_cleanup` in core for the check; note each place
-  the plugin needed core to hold something for it.
-- Find out whether `actionmcp` 0.204.1 has an in-memory session store, and what breaks with it.
-
-**Output:** a short findings section appended to this plan (what fitted, what needed core,
-`test/integration/mcp_server_test.rb` results at `/plugins/mcp`) as input to the plugin-tables
-ADR. Nothing from the scratch branch is merged.
 
 ### Batches 9–12 — the proposed plugin types (ADR 0011 §2.9)
 
