@@ -211,6 +211,20 @@ class FetchServiceTest < ActiveSupport::TestCase
       assert_equal 200, response.status
     end
 
+    it "still runs the saved mapper's requestArgsMapper when its preset is gone, e.g. a disabled plugin" do
+      fetch_service = FetchService.new options
+      atry.search_endpoint.mapper_based_search_engine_id = 'disabled_plugin_engine'
+      atry.number_of_rows = 5
+      atry.query_params = '{"query": {"nearest": {"text": "#$query##"}}}'
+
+      stub_request(:post, 'http://test.com/solr/tmdb/select')
+        .with(body: hash_including('limit' => 5))
+        .to_return(status: 200, body: '{}')
+
+      response = fetch_service.make_request(atry, first_query)
+      assert_equal 200, response.status
+    end
+
     it 'does not inject limit for a mapper with no requestArgsMapper, e.g. Vespa' do
       fetch_service = FetchService.new options
       atry.search_endpoint.mapper_based_search_engine_id = 'vespa'
