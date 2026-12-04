@@ -5,7 +5,9 @@ A Quepid plugin is a Ruby gem containing a Rails engine. Once installed it gets 
 it can read and create cases, queries, books, scorers and the rest. Plugins have no database
 tables of their own.
 
-The decision and its reasons are in [ADR 0011](adr/0011-plugins.md).
+Plugins are how new functionality reaches users quickly: built and released outside Quepid's core,
+installed only where it is wanted, and adopted into core once it has proved itself. The decision
+and its reasons are in [ADR 0011](adr/0011-plugins.md).
 
 > **Plugins are trusted code.** A plugin runs inside Quepid with full access to its database.
 > Install only plugins you would add to Quepid's own `Gemfile`.

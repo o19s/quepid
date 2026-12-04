@@ -16,20 +16,33 @@
 
 ## 1. Context
 
-Some tools sit next to relevance testing without belonging in Quepid's core. QueryAtlas is the
-first one: it reads a query log (CSV or Parquet with a query column and an optional frequency
-column), splits it into head / torso / tail by traffic share, draws a seeded sample (stratified,
-traffic-weighted PPS, uniform, Top N) and exports the candidate queries. The step after that is
-always the same: make a Quepid case from those queries and start rating. Today that means a CSV
-export from one app and an import into another.
+New functionality reaches Quepid users slowly. A feature has to fit core's design, get through
+upstream review and wait for a release before anyone can use it, and many ideas are only worth
+that cost once real users have tried them. WarpSearch support (o19s/quepid#1870) is an example: a
+small, self-contained search engine preset that waits on core review like any change to Quepid.
 
-A second kind needs no pages at all. An MCP server lets agents read and change Quepid data; it is
-an HTTP endpoint that clients authenticate to with an API key, and not every installation wants to
-run one.
+Plugins let new functionality be built, shipped and tried without that wait. Anyone can write one
+in their own repository and release it on their own schedule. Each installation picks the plugins
+it wants, so users get the most flexible Quepid, while core stays as it is for everyone else.
+After evaluation, a plugin that proves useful can be adopted into core; one that doesn't is
+dropped without core ever carrying it.
 
-Putting each such tool into Quepid's core grows the codebase, the test suite and the review load
-for features only some installations want. Running each as a separate service means a second
-login, a second deployment and copying data through files.
+Some examples:
+
+- **QueryAtlas** reads a query log, splits it into head / torso / tail by traffic share and draws a
+  seeded sample of queries. The step after that is always the same: make a Quepid case from those
+  queries and start rating. As a separate app that means a CSV export from one and an import into
+  the other; as a plugin it is one page in Quepid.
+- **WarpSearch** adds a search engine to the case wizard: settings plus a JavaScript mapper, with
+  no change to Quepid's code.
+- **An MCP server** lets agents read and change Quepid data. It needs no pages: it is an HTTP
+  endpoint that clients authenticate to with an API key, and not every installation wants to run
+  one. (The MCP server in o19s/quepid#1953 still stays in core for now; see §4.)
+
+The alternatives are both worse for trying things out. Putting each tool into core grows the
+codebase, the test suite and the review load for features only some installations want. Running
+each as a separate service means a second login, a second deployment and copying data through
+files.
 
 What these tools need from Quepid is small: a place in the navigation (or just a URL), pages that
 look like the rest of Quepid, the signed-in user or the user behind an API key, and the models
@@ -359,6 +372,9 @@ it: registration without UI, mounting a third-party engine, API-key auth, enable
 
 ## 6. Consequences
 
+- New functionality can reach users as a plugin first, on its author's schedule. Adopting a
+  proven plugin into core is an ordinary change to Quepid: the engine's code moves in, with
+  `main_app.` and the `/plugins/<name>` URLs as the only plugin-specific parts to undo.
 - Installing or removing a plugin needs a bundle change and a restart or image rebuild; enabling
   and disabling does not.
 - Core gains one table (`plugin_settings`), the registry, the mount and sidebar loops, the admin
