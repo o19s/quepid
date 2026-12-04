@@ -226,7 +226,7 @@ describe("buildQueryDocPairsPayload", () => {
     runtime.configure({ caseId: 42, bookId: 7, autoPopulate: true })
 
     await expect(runtime.sync([query])).rejects.toThrow(
-      "Book auto-sync could not submit all new results"
+      "Book auto-sync could not accept new case results"
     )
     expect(runtime.getSyncCacheStats(7).syncedPairsCount).toBe(0)
     await runtime.sync([query])
