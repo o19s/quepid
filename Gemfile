@@ -97,4 +97,6 @@ group :test do
   gem 'mutant-minitest', '~> 0.17', require: false # Ruby mutation testing, config/mutant.yml
   gem 'webmock'
   gem 'rails-controller-testing' # bring back compatibility with rails 4 assigns in controller tests.
+  # A minimal plugin that tests the plugin contract (docs/plugins.md).
+  gem 'quepid-dummy_plugin', path: 'test/plugins/quepid-dummy_plugin', require: 'quepid_dummy_plugin'
 end

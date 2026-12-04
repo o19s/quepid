@@ -49,7 +49,7 @@ module Authentication
         # check if we are redirected from the case page, and if so support unfurling
         # by populating the flash so it renders in the start.html.erb layout.
         flash[:unfurl] = Case.find_by(id: params[:id]) if 'core' == params[:controller] && 'index' == params[:action] && params[:id]
-        redirect_to new_session_path
+        redirect_to main_app.new_session_path # main_app: also runs in plugin engines
       end
     end
 

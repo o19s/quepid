@@ -50,7 +50,8 @@ class MapperBasedSearchEngineTest < ActiveSupport::TestCase
       engines = MapperBasedSearchEngine.all
 
       engines.each do |engine|
-        assert_path_exists Rails.root.join("app/assets/images/#{engine.id}-icon.png"), "#{engine.id} has no icon"
+        # The asset load path, not app/assets: a plugin's engine ships its icon in its own gem.
+        assert Rails.application.assets.load_path.find("#{engine.id}-icon.png"), "#{engine.id} has no icon"
       end
     end
   end
