@@ -61,7 +61,8 @@ bin/dev                                              # or however you start Quep
 `bundle config` makes every `bundle` and `bin/rails` command in this checkout use
 `Gemfile.plugins`; `config/boot.rb` also prefers it when it exists. After any change to
 `Gemfile.plugins`, run `bundle install` and restart Quepid. To go back to plain Quepid, run
-`bundle config unset --local gemfile`.
+`bundle config unset --local gemfile` and move `Gemfile.plugins` aside (`config/boot.rb` uses it
+while it exists).
 
 A plugin you are working on can be listed with `path:` pointing at its checkout anywhere on your
 machine, e.g. `path: '../QueryAtlas/quepid-query_atlas'`.
@@ -112,7 +113,9 @@ host) at that image and roll it out as for any Quepid upgrade.
 - The build rebuilds `Gemfile.plugins.lock` from `Gemfile.lock` (Quepid's gems keep their
   versions; the plugins are resolved and added), installs from it, and records
   `Gemfile.plugins` as the bundle's Gemfile. You do not ship a lock; pin each plugin with a
-  `tag:` or a version requirement so rebuilds are repeatable.
+  `tag:` or a version requirement. The plugins' own dependencies are resolved afresh on every
+  build, so a rebuild can pick newer versions of them: pin those in `Gemfile.plugins` too when a
+  rebuild must match, or redeploy the image you already built.
 - Use `git:` or released-gem sources. `path:` plugins do not work: the build installs gems
   before it copies the rest of the checkout. The build has no credentials, so `git:` sources
   must be public repositories (or use a gem server).
