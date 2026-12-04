@@ -31,54 +31,101 @@ or a search engine together with the backend that runs its queries.
 
 ## Installing a plugin
 
-1. Copy `Gemfile.plugins.example` to `Gemfile.plugins` (git-ignored) and add the plugin:
+Every installation starts the same way, then follows one of three paths.
 
-   ```ruby
-   eval_gemfile 'Gemfile'
-   gem 'quepid-query_atlas', git: 'https://github.com/example/quepid-query_atlas', tag: 'v0.1.0'
-   ```
+**First, list the plugins.** Copy `Gemfile.plugins.example` to `Gemfile.plugins` (git-ignored)
+and add each plugin, pinned to a version:
 
-   `Gemfile.plugins` loads Quepid's `Gemfile` and has its own `Gemfile.plugins.lock`, so the
-   tracked `Gemfile.lock` never changes. **Start that lock as a copy of `Gemfile.lock`**
-   (`cp Gemfile.lock Gemfile.plugins.lock`), and copy it again after a Quepid update changes
-   `Gemfile.lock`. Without it Bundler resolves every gem afresh and can pick versions of
-   Quepid's own gems that Quepid was not built with.
+```ruby
+eval_gemfile 'Gemfile'
+gem 'quepid-query_atlas', git: 'https://github.com/frutik/QueryAtlas', glob: 'quepid-query_atlas/*.gemspec', tag: 'v0.1.0'
+```
 
-2. **Development (Docker):** put `BUNDLE_GEMFILE=/srv/app/Gemfile.plugins` in `.env`, then
+`Gemfile.plugins` loads Quepid's `Gemfile` and has its own `Gemfile.plugins.lock`, so the tracked
+`Gemfile.lock` never changes. **Start that lock as a copy of `Gemfile.lock`**
+(`cp Gemfile.lock Gemfile.plugins.lock`), and copy it again after a Quepid update changes
+`Gemfile.lock`. Without it Bundler resolves every gem afresh and can pick versions of Quepid's own
+gems that Quepid was not built with.
 
-   ```sh
-   cp Gemfile.lock Gemfile.plugins.lock
-   docker compose exec app env BUNDLE_GEMFILE=/srv/app/Gemfile.plugins bundle install
-   docker compose up -d --no-deps app   # recreates the app container so it reads .env
-   ```
+Rails loads plugins at boot; there is no install button. Adding or removing a plugin always
+means a bundle change and a restart, or, in production, a new image.
 
-   A plugin you are working on can be cloned into `plugins/` (git-ignored) and listed with
-   `path: 'plugins/<repo>'`. A checkout next to Quepid works too, once the container can see it:
-   mount it in a `docker-compose.override.yml` (git-ignored) and recreate the container.
+### Path 1: without Docker (Ruby on your machine)
 
-   ```yaml
-   services:
-     app:
-       volumes:
-         - ../QueryAtlas:/srv/QueryAtlas   # then path: '../QueryAtlas/quepid-query_atlas'
-   ```
+```sh
+cp Gemfile.lock Gemfile.plugins.lock
+bundle config set --local gemfile Gemfile.plugins   # .bundle/config, git-ignored
+bundle install
+bin/dev                                              # or however you start Quepid
+```
 
-   Symlinks out of the checkout do not resolve in the container.
+`bundle config` makes every `bundle` and `bin/rails` command in this checkout use
+`Gemfile.plugins`; `config/boot.rb` also prefers it when it exists. After any change to
+`Gemfile.plugins`, run `bundle install` and restart Quepid. To go back to plain Quepid, run
+`bundle config unset --local gemfile`.
 
-3. **Production (`Dockerfile.prod`):** with `Gemfile.plugins` next to the `Dockerfile`, the image
-   build rebuilds `Gemfile.plugins.lock` from `Gemfile.lock` (Quepid's gems keep their versions;
-   the plugins are resolved and added), installs from it, and records `Gemfile.plugins` as the
-   bundle's Gemfile. Pin plugin versions (a `tag:` or a version requirement) in
-   `Gemfile.plugins`, since their lock is not kept between builds. Use `git:` or released-gem
-   sources: the build installs gems before it copies the rest of the checkout, so `path:`
-   plugins are not available there.
+A plugin you are working on can be listed with `path:` pointing at its checkout anywhere on your
+machine, e.g. `path: '../QueryAtlas/quepid-query_atlas'`.
 
-   `config/boot.rb` also prefers `Gemfile.plugins` when it exists, for commands started without
-   `bundle exec`.
+### Path 2: local Docker with docker compose
 
-After any change to `Gemfile.plugins`, restart Quepid in development; in production, rebuild the
-image and deploy it, since the plugins are installed into the image. Rails loads plugins at boot;
-there is no install button.
+Put `BUNDLE_GEMFILE=/srv/app/Gemfile.plugins` in `.env`, then
+
+```sh
+cp Gemfile.lock Gemfile.plugins.lock
+docker compose exec app env BUNDLE_GEMFILE=/srv/app/Gemfile.plugins bundle install
+docker compose up -d --no-deps app   # recreates the app container so it reads .env
+```
+
+After any later change to `Gemfile.plugins`, run the `bundle install` line again and
+`docker compose restart app`.
+
+The container only sees this checkout (mounted at `/srv/app`). A plugin you are working on can
+be cloned into `plugins/` (git-ignored) and listed with `path: 'plugins/<repo>'`. A checkout next
+to Quepid works too, once the container can see it: mount it in a `docker-compose.override.yml`
+(git-ignored) and recreate the container with `docker compose up -d --no-deps app`.
+
+```yaml
+services:
+  app:
+    volumes:
+      - ../QueryAtlas:/srv/QueryAtlas   # then path: '../QueryAtlas/quepid-query_atlas'
+```
+
+Symlinks out of the checkout do not resolve in the container.
+
+### Path 3: production images (Kubernetes, ECS, a remote Docker host…)
+
+The published `o19s/quepid` image has no plugins, and plugins cannot be added to a running
+container. Build your own image from a Quepid checkout with `Dockerfile.prod`, with your
+`Gemfile.plugins` in the build context:
+
+```sh
+git checkout <the Quepid release you run>
+cp /path/to/your/Gemfile.plugins .          # kept wherever your deployment config lives
+docker build -f Dockerfile.prod -t registry.example.com/quepid:<release>-plugins .
+docker push registry.example.com/quepid:<release>-plugins
+```
+
+Then point your deployment (Kubernetes manifest or Helm values, ECS task, compose file on the
+host) at that image and roll it out as for any Quepid upgrade.
+
+- The build rebuilds `Gemfile.plugins.lock` from `Gemfile.lock` (Quepid's gems keep their
+  versions; the plugins are resolved and added), installs from it, and records
+  `Gemfile.plugins` as the bundle's Gemfile. You do not ship a lock; pin each plugin with a
+  `tag:` or a version requirement so rebuilds are repeatable.
+- Use `git:` or released-gem sources. `path:` plugins do not work: the build installs gems
+  before it copies the rest of the checkout. The build has no credentials, so `git:` sources
+  must be public repositories (or use a gem server).
+- `Gemfile.plugins` is git-ignored in Quepid, so a CI pipeline that builds the image must put it
+  in the build context: keep it in your deployment repository and copy it in, or generate it in
+  the pipeline.
+- The container's entrypoint runs `db:migrate` on start, which creates the `plugin_settings` table
+  the first time. Plugins themselves add no tables.
+- Enabling and disabling (below) is stored in the database, so it applies to every replica at
+  once, with no rollout.
+- **Adding, upgrading or removing a plugin needs a new image.** Restarting pods or containers of
+  the existing image changes nothing: the plugins are installed in it.
 
 ## Switching plugins on and off
 
@@ -87,9 +134,8 @@ vendor and repository link, gem and version, and whether it is enabled. **Disabl
 next request, without a restart: the plugin's URLs answer 404 and it leaves the sidebar.
 
 Disabling does not unload the plugin's code. Its initializers have run, and jobs it already
-enqueued still run. To remove a plugin, take it out of `Gemfile.plugins`, then restart in
-development or rebuild and deploy the image in production. Restarting the existing production
-image leaves the plugin installed.
+enqueued still run. To remove a plugin, take it out of `Gemfile.plugins` and follow your
+installation path above: `bundle install` and restart, or build and roll out a new image.
 
 A newly installed plugin starts enabled. The switch is stored in the `plugin_settings` table;
 settings of plugins that are no longer installed are listed on the same page and can be deleted.
