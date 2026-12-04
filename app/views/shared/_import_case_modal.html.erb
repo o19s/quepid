@@ -25,6 +25,17 @@
           data: { import_case_target: 'fileInput', action: 'change->import-case#fileSelected' } %>
     </div>
 
+    <div class="mb-3">
+      <div class="form-check form-switch">
+        <%= check_box_tag :force_create_users, '1', false,
+            class: 'form-check-input',
+            id: 'importCaseForceCreateUsers',
+            data: { import_case_target: 'forceCreateUsers' } %>
+        <label for="importCaseForceCreateUsers" class="form-check-label">Force create users</label>
+      </div>
+      <div class="form-text">Create user records for any raters that don't already exist in this instance of Quepid.</div>
+    </div>
+
     <div id="import-case-alert" data-import-case-target="alert" class="alert d-none" role="alert"></div>
   <% end %>
 <% end %>
