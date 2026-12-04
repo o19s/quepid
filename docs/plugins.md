@@ -76,8 +76,9 @@ or a search engine together with the backend that runs its queries.
    `config/boot.rb` also prefers `Gemfile.plugins` when it exists, for commands started without
    `bundle exec`.
 
-Restart Quepid after any change to `Gemfile.plugins`. Rails loads plugins at boot; there is no
-install button.
+After any change to `Gemfile.plugins`, restart Quepid in development; in production, rebuild the
+image and deploy it, since the plugins are installed into the image. Rails loads plugins at boot;
+there is no install button.
 
 ## Switching plugins on and off
 
@@ -86,7 +87,9 @@ vendor and repository link, gem and version, and whether it is enabled. **Disabl
 next request, without a restart: the plugin's URLs answer 404 and it leaves the sidebar.
 
 Disabling does not unload the plugin's code. Its initializers have run, and jobs it already
-enqueued still run. To remove a plugin, take it out of `Gemfile.plugins` and restart.
+enqueued still run. To remove a plugin, take it out of `Gemfile.plugins`, then restart in
+development or rebuild and deploy the image in production. Restarting the existing production
+image leaves the plugin installed.
 
 A newly installed plugin starts enabled. The switch is stored in the `plugin_settings` table;
 settings of plugins that are no longer installed are listed on the same page and can be deleted.
