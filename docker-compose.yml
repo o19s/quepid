@@ -62,7 +62,7 @@ services:
 
   postgres:
     container_name: quepid_postgres
-    image: postgres:18-alpine
+    image: postgres:19-alpine
     ports:
       - 35432:5432
     environment:
@@ -122,7 +122,7 @@ services:
       OLLAMA_HOST: "0.0.0.0:31434"
 
   nginx:
-    image: nginx:1.31.8-alpine-slim
+    image: nginx:1.31.10-alpine-slim
     container_name: quepid_nginx
     ports:
       - "443:8443"

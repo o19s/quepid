@@ -3,7 +3,15 @@ import { postJson } from "api/json"
 import { HttpError } from "api/http_error"
 
 export default class extends ImportFormControllerBase {
-  static targets = ["form", "fileInput", "alert", "submitButton", "submitText", "spinner"]
+  static targets = [
+    "form",
+    "fileInput",
+    "forceCreateUsers",
+    "alert",
+    "submitButton",
+    "submitText",
+    "spinner"
+  ]
 
   fileSelected(event) {
     const file = event.target.files[0]
@@ -45,8 +53,12 @@ export default class extends ImportFormControllerBase {
         return
       }
 
-      // Send to API - wrap in 'case' key as expected by API
-      const result = await postJson(this.formTarget.action, { case: caseData })
+      // Send to API - wrap in 'case' key as expected by API. force_create_users creates
+      // accounts for raters not yet in this Quepid, as the book import does for judges.
+      const result = await postJson(this.formTarget.action, {
+        case: caseData,
+        force_create_users: this.forceCreateUsersTarget.checked
+      })
       this.showAlert("Case imported successfully! Redirecting...", "success")
       setTimeout(() => {
         if (result.redirect_url) {

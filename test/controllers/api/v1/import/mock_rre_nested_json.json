@@ -1,0 +1,58 @@
+{
+  "index": "basses",
+  "corpora_file": "electric_basses.bulk",
+  "id_field": "_id",
+  "topics": [
+    {
+      "description": "Fender basses",
+      "query_groups": [
+        {
+          "name": "Brand search",
+          "description": "The group tests several searches on the Fender brand",
+          "queries": [
+            {
+              "template": "no_filtered_query_shape.json",
+              "placeholders": {
+                "$query": "fender"
+              }
+            },
+            {
+              "template": "no_filtered_query_shape.json",
+              "placeholders": {
+                "$query": "Fender bass"
+              },
+              "relevant_documents": {
+                "3": {
+                  "rating": 2
+                }
+              }
+            }
+          ],
+          "relevant_documents": {
+            "1": {
+              "gain": 3
+            },
+            "2": {
+              "gain": 1
+            }
+          }
+        },
+        {
+          "name": "Jazz bass search",
+          "description": "Several searches on a given model (Jazz bass)",
+          "queries": [
+            {
+              "template": "no_filtered_query_shape.json",
+              "placeholders": {
+                "$query": "jazz"
+              }
+            }
+          ],
+          "relevant_documents": {
+            "3": ["1"]
+          }
+        }
+      ]
+    }
+  ]
+}

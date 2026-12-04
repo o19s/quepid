@@ -164,6 +164,44 @@ class ProxyControllerTest < ActionDispatch::IntegrationTest
     assert_response :success
   end
 
+  # Runs against the test database's own server, so only when the suite runs on PostgreSQL.
+  test 'answers a postgresql URL with rows, using the endpoint credentials and the sslmode split off the URL' do
+    url = postgres_test_url
+    endpoint = SearchEndpoint.create!(
+      endpoint_url:          url,
+      search_engine:         'searchapi',
+      api_method:            'POST',
+      basic_auth_credential: postgres_search_credentials || skip('needs a database user that can create roles'),
+      proxy_requests:        true,
+      owner:                 user
+    )
+
+    # The browser appends the search URL to the proxy URL unencoded, as here.
+    allowing_every_address do
+      post "/proxy/fetch?search_endpoint_id=#{endpoint.id}&url=#{url}?sslmode=disable",
+           params:  { sql: 'SELECT $1::text AS id', params: [ 'trek' ], limit: 5 }.to_json,
+           headers: { 'Content-Type' => 'application/json' }
+    end
+
+    assert_response :success
+    assert_equal [ { 'id' => 'trek' } ], response.parsed_body['rows']
+  end
+
+  # The wizard validates before the endpoint exists, so the credential arrives as a header.
+  test 'answers a postgresql URL using a forwarded Basic Auth header' do
+    url = postgres_test_url
+    credentials = postgres_search_credentials || skip('needs a database user that can create roles')
+    allowing_every_address do
+      post "/proxy/fetch?url=#{url}?sslmode=disable",
+           params:  { sql: 'SELECT 1 AS id' }.to_json,
+           headers: { 'Content-Type'  => 'application/json',
+                      'Authorization' => "Basic #{Base64.strict_encode64(credentials)}" }
+    end
+
+    assert_response :success
+    assert_equal [ { 'id' => 1 } ], response.parsed_body['rows']
+  end
+
   describe 'should follow 302 redirects' do
     test 'on a get' do
       old_url = 'https://example.com/old-url'
@@ -255,6 +293,12 @@ class ProxyControllerTest < ActionDispatch::IntegrationTest
       assert_response :bad_request
     ensure
       Addrinfo.define_singleton_method(:getaddrinfo, &original) if original
+    end
+
+    test 'applies the same address checks to a postgresql URL' do
+      post proxy_fetch_url(url: 'postgresql://127.0.0.1:5432/movies'), params: { sql: 'SELECT 1 AS id' }, as: :json
+      assert_response :bad_request
+      assert_equal 'Proxy URL resolves to a disallowed address', response.parsed_body['proxy_error']
     end
 
     test 'rejects non-http(s) schemes' do

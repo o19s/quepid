@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_11_14_120100) do
+ActiveRecord::Schema[8.1].define(version: 2026_11_29_120000) do
   create_table "active_storage_attachments", charset: "utf8mb4", collation: "utf8mb4_bin", force: :cascade do |t|
     t.bigint "blob_id", null: false
     t.datetime "created_at", null: false
@@ -191,11 +191,10 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_14_120100) do
   create_table "books", charset: "utf8mb3", collation: "utf8mb3_unicode_ci", force: :cascade do |t|
     t.boolean "archived", default: false, null: false
     t.datetime "created_at", null: false
-    t.string "export_job"
-    t.string "import_job"
+    t.string "judgement_merge_rule", default: "quepid_classic", null: false
+    t.text "judgement_merge_tiers"
     t.string "name"
     t.integer "owner_id"
-    t.string "populate_job"
     t.integer "rank_depth"
     t.string "scale"
     t.text "scale_with_labels"
@@ -909,7 +908,6 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_14_120100) do
     t.string "invitation_token"
     t.integer "invitations_count", default: 0
     t.integer "invited_by_id"
-    t.string "llm_key", limit: 4000
     t.boolean "locked"
     t.datetime "locked_at", precision: nil
     t.string "name"

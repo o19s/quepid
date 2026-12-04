@@ -269,9 +269,11 @@ class FetchService
   def delete_extra_snapshots kase
     # Keep the first snapshot, and the most recents, deleting the ones out of the middle.
     # Not the best sampling!
-    if kase.snapshots.count > @options[:snapshot_limit]
+    # The snapshot being built by this fetch is never a candidate: it is still in use by #complete.
+    others = kase.snapshots.where.not(id: @snapshot.id).order(:created_at, :id).to_a
 
-      snapshots_to_delete = kase.snapshots[1..((@options[:snapshot_limit] * -1) + kase.snapshots.count)]
+    if others.size + 1 > @options[:snapshot_limit]
+      snapshots_to_delete = others[1..(others.size - @options[:snapshot_limit] + 1)]
       snapshots_to_delete = filter_haystack_special_snapshot(snapshots_to_delete)
       snapshots_to_delete.each(&:destroy!)
     end

@@ -226,7 +226,7 @@ describe("buildQueryDocPairsPayload", () => {
     runtime.configure({ caseId: 42, bookId: 7, autoPopulate: true })
 
     await expect(runtime.sync([query])).rejects.toThrow(
-      "Book auto-sync could not submit all new results"
+      "Book auto-sync could not accept new case results"
     )
     expect(runtime.getSyncCacheStats(7).syncedPairsCount).toBe(0)
     await runtime.sync([query])
@@ -242,7 +242,8 @@ describe("buildQueryDocPairsPayload", () => {
       return { ok: true, status: 204 }
     })
     vi.stubGlobal("fetch", fetcher)
-    const runtime = createBookSyncRuntime({ logger: { error: vi.fn() } })
+    const logger = { error: vi.fn(), info: vi.fn() }
+    const runtime = createBookSyncRuntime({ logger })
     runtime.configure({ caseId: 42, bookId: 7, autoPopulate: true })
     const queries = Array.from({ length: 101 }, (_, i) => ({
       queryText: `q${i}`,
@@ -251,6 +252,9 @@ describe("buildQueryDocPairsPayload", () => {
 
     await expect(runtime.sync(queries)).rejects.toThrow("Book auto-sync")
     expect(runtime.getSyncCacheStats().syncedPairsCount).toBe(0)
+    // A busy book is expected contention, logged as info rather than an error.
+    expect(logger.error).not.toHaveBeenCalled()
+    expect(logger.info).toHaveBeenCalledOnce()
     busy = false // The previous job finished; retry the same search.
     await runtime.sync(queries)
     expect(fetcher).toHaveBeenCalledTimes(2)

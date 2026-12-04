@@ -428,6 +428,20 @@ class FetchServiceTest < ActiveSupport::TestCase
       assert_equal options[:snapshot_limit], acase.snapshots.count
     end
 
+    it 'does not delete the snapshot in progress when other snapshots were created after it' do
+      fetch_service = FetchService.new options
+      fetch_service.begin(acase, atry)
+      3.times { FetchService.new(options).begin(acase, atry) }
+      mine = fetch_service.begin(acase, atry)
+      4.times { FetchService.new(options).begin(acase, atry) }
+
+      fetch_service.complete
+
+      assert Snapshot.exists?(mine.id)
+      assert mine.reload.name.starts_with?('Fetch [COMPLETED]')
+      assert_equal options[:snapshot_limit], acase.snapshots.count
+    end
+
     it 'filters out special Haystack Rating Party snapshots used by Jupyterlite notebooks' do
       fetch_service = FetchService.new options
 
