@@ -8,7 +8,7 @@ module Api
           params_to_use = case_params.to_h.deep_symbolize_keys
 
           @case = Case.new
-          options = {}
+          options = { force_create_users: deserialize_bool_param(params[:force_create_users]) }
           case_importer = ::CaseImporter.new @case, @current_user, params_to_use, options
 
           case_importer.validate

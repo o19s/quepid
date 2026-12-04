@@ -65,7 +65,7 @@ test("a persistent wrapped search error leaves Rerun reachable", async ({ page }
           type: "error",
           target: "search-error",
           message:
-            "Book auto-sync could not submit all new results. Retry the search after the book's current job finishes."
+            "Book auto-sync could not accept new case results. Retry the search after the book's current case book sync finishes."
         }
       })
     )
