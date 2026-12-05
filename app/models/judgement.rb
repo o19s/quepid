@@ -74,6 +74,16 @@ class Judgement < ApplicationRecord
   # failed, as opposed to the judge declining to rate.
   FAILED_CALL_PREFIX = 'BOOM'
 
+  # RunJudgeJudyJob opens an on-call judge's explanation with a note that starts with this and
+  # ends with a blank line.
+  ESCALATION_NOTE_PREFIX = 'Escalated from'
+
+  # LIKE patterns for the explanation of a failed call, without or with an escalation note before it.
+  FAILED_CALL_PATTERNS = [
+    "#{FAILED_CALL_PREFIX}%",
+    "#{ESCALATION_NOTE_PREFIX} %\n\n#{FAILED_CALL_PREFIX}%"
+  ].freeze
+
   # `from`'s unrateable judgements in `book` that nobody has escalated yet,
   # skipping pairs `to` has already judged (it can't judge a pair twice).
   # A judge marking a pair "judge later" is a person deferring, not a judge

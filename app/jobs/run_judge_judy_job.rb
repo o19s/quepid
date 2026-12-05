@@ -181,7 +181,7 @@ class RunJudgeJudyJob < ApplicationJob
 
   def escalation_note source
     why = source.explanation.presence&.squish&.truncate(ESCALATION_NOTE_REASON_LENGTH) || 'it gave no rating'
-    "Escalated from #{source.user.name}, whose answer was unrateable: #{why}\n\n"
+    "#{Judgement::ESCALATION_NOTE_PREFIX} #{source.user.name}, whose answer was unrateable: #{why}\n\n"
   end
 
   def broadcast_judging_detail book, judge, counter, total_pairs, judgement
