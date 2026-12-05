@@ -58,11 +58,13 @@ class HomeController < ApplicationController
 
       puts "we have decided we are stale for case #{@case.id} at #{@case.updated_at}"
 
-      scores = @case.scores.where(scorer: @case.scorer)
+      # Scoreless rows (runs where every query failed) have nothing to plot or fit; their
+      # annotations still show through @annotation_data below.
+      scores = @case.scores.where(scorer: @case.scorer).where.not(score: nil)
 
       unless scores.empty?
         @for_single_day = scores.first.updated_at.all_day.overlaps?(scores.last.updated_at.all_day)
-        @final = @case.scores.last_one.score
+        @final = scores.last_one.score
       end
 
       data = scores.collect do |score|

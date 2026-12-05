@@ -61,6 +61,8 @@ class CaseScoreManager
 
   def same_score_source? last_score, score_data
     return false if last_score.blank?
+    # A scoreless row records a failed run; never update it in place or treat it as a match.
+    return false if last_score.score.nil?
     # return false if last_score.try_id.blank?
 
     # we have an issue where the case_score.try_id table references tries.id and

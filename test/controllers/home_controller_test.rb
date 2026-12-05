@@ -172,6 +172,31 @@ class HomeControllerTest < ActionDispatch::IntegrationTest
       assert_includes response.body, 'no scores yet'
     end
 
+    test 'a failed latest run shows No score, leaves the trend to real scores, and plots its annotation' do
+      add_score 0.5, 3.days.ago
+      add_score 0.6, 2.days.ago
+      add_score 0.7, 1.day.ago
+      failed_run = Annotation.create!(user: user, source: RunCaseEvaluationJob::ANNOTATION_SOURCE, message: 'All 3 queries failed')
+      add_score nil, Time.zone.now, annotation: failed_run
+
+      get home_case_prophet_url(case_id: kase.id)
+
+      assert_response :success
+      assert_includes response.body, 'No score'
+      assert_includes response.body, 'All 3 queries failed'
+      assert_not_includes response.body, '"y":null'
+    end
+
+    test 'a case whose only run failed shows No score' do
+      add_score nil, Time.zone.now
+
+      get home_case_prophet_url(case_id: kase.id)
+
+      assert_response :success
+      assert_includes response.body, 'No score'
+      assert_not_includes response.body, 'no scores yet'
+    end
+
     test 'renders with fewer than three scores without computing a changepoint' do
       add_score 0.5, 2.days.ago
       add_score 0.6, 1.day.ago
