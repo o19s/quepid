@@ -1,7 +1,8 @@
 import { test, expect } from "@playwright/test"
-import { apiHeaders, deleteCaseViaApi } from "./case_helpers"
+import { apiHeaders, caseIdByName, deleteCaseViaApi } from "./case_helpers"
 
-const SOURCE_CASE_ID = Number(process.env.QUEPID_E2E_SOLR_CASE_ID || 6)
+// A Solr case to clone: the test appends a Solr query-string parameter to its query params.
+const SOLR_CASE_ID = Number(process.env.QUEPID_E2E_SOLR_CASE_ID) || undefined
 
 test.describe("Workspace tuning drafts and saved tries", () => {
   let caseId: number
@@ -10,6 +11,7 @@ test.describe("Workspace tuning drafts and saved tries", () => {
     const page = await browser.newPage()
     try {
       await page.goto("cases")
+      const SOURCE_CASE_ID = SOLR_CASE_ID ?? (await caseIdByName(page, "SOLR CASE"))
       const sourceResponse = await page.request.get(`api/cases/${SOURCE_CASE_ID}`)
       expect(sourceResponse.ok()).toBeTruthy()
       const source = await sourceResponse.json()
@@ -51,7 +53,8 @@ test.describe("Workspace tuning drafts and saved tries", () => {
     await page.getByRole("button", { name: "Tune Relevance", exact: true }).click()
     const editor = page.locator("#query-params-editor .cm-content")
     const original = await editor.innerText()
-    const draft = `${original}&testBoost=##draftBoost##`
+    // The editor shows query params one per line.
+    const draft = `${original}\n&testBoost=##draftBoost##`
     await editor.fill(draft)
     await page.getByRole("button", { name: "Tuning Knobs", exact: true }).click()
     await page
