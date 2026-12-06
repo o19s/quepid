@@ -5,6 +5,9 @@ require 'faraday/follow_redirects'
 require 'addressable/uri'
 
 class FetchService
+  # A 200 whose JSON lacks the documents list the engine's format promises.
+  class UnexpectedResponseShape < StandardError; end
+
   # include ProgressIndicator
 
   attr_reader :logger, :options
@@ -51,10 +54,13 @@ class FetchService
     docs = []
     response = JSON.parse(response_body)
 
+    docs_json = response.is_a?(Hash) ? response.dig('response', 'docs') : nil
+    raise UnexpectedResponseShape, "Response has no 'response.docs' list" unless docs_json.is_a?(Array)
+
     explain_json = nil
     explain_json = response['debug']['explain'] if response['debug'] && response['debug']['explain']
 
-    response['response']['docs'].each_with_index do |doc_json, index|
+    docs_json.each_with_index do |doc_json, index|
       doc = {}
       doc[:id] = doc_json['id']
       unless explain_json.nil?
@@ -79,7 +85,10 @@ class FetchService
     explain_json = nil
     # explain_json = response['debug']['explain'] if response['debug'] && response['debug']['explain']
 
-    response['hits']['hits'].each_with_index do |doc_json, index|
+    hits_json = response.is_a?(Hash) ? response.dig('hits', 'hits') : nil
+    raise UnexpectedResponseShape, "Response has no 'hits.hits' list" unless hits_json.is_a?(Array)
+
+    hits_json.each_with_index do |doc_json, index|
       doc = {}
       doc[:id] = doc_json['_id']
       unless explain_json.nil?

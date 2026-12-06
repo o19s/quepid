@@ -153,6 +153,49 @@ class RunCaseEvaluationJobTest < ActiveJob::TestCase
     end
   end
 
+  # Same idea for valid JSON of the wrong shape (e.g. {} or {"error":...} from a proxy):
+  # it used to raise NoMethodError out of the extractors and abort the whole run.
+  test 'a Solr, Elasticsearch, or OpenSearch response of unexpected shape records an error instead of aborting the run' do
+    WebMock.disable_net_connect!(allow_localhost: true)
+
+    acase = cases(:one)
+    atry = tries(:one)
+    acase.update!(scorer: scorers(:'p@10'))
+
+    engines = {
+      solr:       { verb: :get, query_params: 'q=#$query##', body: '{}' },
+      solr_array: { engine: :solr, verb: :get, query_params: 'q=#$query##', body: '[]' },
+      es:   { verb: :post, query_params: '{ "query": { "match": { "text": "#$query##" } } }', body: '{"error":"bad gateway"}' },
+      os:   { verb: :post, query_params: '{ "query": { "match": { "text": "#$query##" } } }', body: '[]' },
+    }
+
+    engines.each do |name, spec|
+      engine = spec.fetch(:engine, name)
+      stub_request(spec[:verb], %r{\Ahttp://test\.com/#{name}/bad-shape})
+        .to_return(status: 200, body: spec[:body], headers: { 'Content-Type' => 'application/json' })
+
+      atry.search_endpoint = SearchEndpoint.create!(
+        name:          "Bad shape #{name}",
+        search_engine: engine.to_s,
+        endpoint_url:  "http://test.com/#{name}/bad-shape",
+        api_method:    'GET'
+      )
+      atry.query_params = spec[:query_params]
+      atry.save!
+
+      assert_raises(RunCaseEvaluationJob::EvaluationFailed, engine.to_s) do
+        RunCaseEvaluationJob.perform_now(acase, atry)
+      end
+
+      snapshot_queries = acase.snapshots.last.snapshot_queries
+      assert_equal 2, snapshot_queries.count, engine.to_s
+      snapshot_queries.each do |snapshot_query|
+        assert_equal 0, snapshot_query.number_of_results, engine.to_s
+        assert_includes snapshot_query.error, 'Response has no', engine.to_s
+      end
+    end
+  end
+
   test 'a run where only some queries fail scores the rest and annotates the score' do
     WebMock.disable_net_connect!(allow_localhost: true)
 
@@ -252,13 +295,12 @@ class RunCaseEvaluationJobTest < ActiveJob::TestCase
     acase = cases(:one)
     atry = tries(:one)
 
-    # Valid JSON in a shape the Solr extractor doesn't know still raises out of the run.
-    stub_request(:get, %r{\Ahttp://test\.com/solr/crash})
-      .to_return(status: 200, body: '{"unexpected":"shape"}', headers: { 'Content-Type' => 'application/json' })
+    # A crash that is not a per-query problem (here an engine with no support) still raises out of the run.
     use_solr_endpoint(atry, 'http://test.com/solr/crash')
+    atry.search_endpoint.update_column(:search_engine, 'unsupported') # rubocop:disable Rails/SkipsModelValidations
 
     broadcasts = capture_turbo_stream_broadcasts([ acase.owner, :notifications ]) do
-      assert_raises(NoMethodError) { RunCaseEvaluationJob.perform_now(acase, atry) }
+      assert_raises(StandardError) { RunCaseEvaluationJob.perform_now(acase, atry) }
     end
 
     failures = broadcasts.select { |stream| stream.text.include?('Run Case Job failed') }
