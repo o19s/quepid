@@ -291,8 +291,14 @@ class FetchService
     # The snapshot being built by this fetch is never a candidate: it is still in use by #complete.
     others = kase.snapshots.where.not(id: @snapshot.id).order(:created_at, :id).to_a
 
-    if others.size + 1 > @options[:snapshot_limit]
-      snapshots_to_delete = others[1..(others.size - @options[:snapshot_limit] + 1)]
+    excess = others.size + 1 - @options[:snapshot_limit]
+
+    if excess.positive?
+      # Failed runs are dropped first, so they never push completed snapshots out.
+      failed, kept = others.partition { |snapshot| snapshot.name == 'Fetch [FAILED]' }
+      snapshots_to_delete = failed.first(excess)
+      remaining = excess - snapshots_to_delete.size
+      snapshots_to_delete += kept[1..remaining] if remaining.positive?
       snapshots_to_delete = filter_haystack_special_snapshot(snapshots_to_delete)
       snapshots_to_delete.each(&:destroy!)
     end

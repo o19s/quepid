@@ -76,6 +76,27 @@ class RunCaseEvaluationJobTest < ActiveJob::TestCase
     assert_equal 7, names.count('Fetch [FAILED]')
   end
 
+  test 'completing a run prunes failed snapshots before completed ones' do
+    acase = cases(:one)
+    atry = tries(:one)
+    acase.scorer = scorers(:'p@10')
+    acase.save!
+    acase.snapshots.destroy_all
+    3.times { |i| acase.snapshots.create!(name: "Fetch [COMPLETED] #{i}", scorer: acase.scorer, try: atry) }
+    9.times { acase.snapshots.create!(name: 'Fetch [FAILED]', scorer: acase.scorer, try: atry) }
+
+    service = FetchService.new
+    service.instance_variable_set(:@case, acase)
+    service.instance_variable_set(:@snapshot, acase.snapshots.create!(name: 'Fetch [BEGUN]', scorer: acase.scorer, try: atry))
+    service.complete
+
+    names = acase.snapshots.reload.pluck(:name)
+    assert_equal 10, names.size
+    assert_equal 3, names.count { |n| n.start_with?('Fetch [COMPLETED] ') }
+    assert_equal 1, names.count('Fetch [COMPLETED]')
+    assert_equal 6, names.count('Fetch [FAILED]')
+  end
+
   test 'job is configured with bulk_processing queue' do
     assert_equal 'bulk_processing', RunCaseEvaluationJob.queue_name
   end
