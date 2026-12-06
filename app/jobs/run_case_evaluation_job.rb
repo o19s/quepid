@@ -160,6 +160,9 @@ class RunCaseEvaluationJob < ApplicationJob
     else
       raise "Search engine #{search_endpoint.search_engine} is not supported."
     end
+  rescue FetchService::UnexpectedResponseShape => e
+    # A 200 with JSON of another shape (an empty object, an {"error":...} from a proxy).
+    [ [], e.message ]
   rescue JSON::ParserError => e
     # A 200 that is not JSON (an HTML gateway page, a truncated or empty body)
     # used to abort the whole run. Record it on this query, the way a mapper
