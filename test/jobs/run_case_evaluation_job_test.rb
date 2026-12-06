@@ -54,6 +54,13 @@ class RunCaseEvaluationJobTest < ActiveJob::TestCase
     assert_equal ['Fetch [FAILED]'], acase.snapshots.reload.pluck(:name)
   end
 
+  test 'mark_failed does nothing when the snapshot was never saved' do
+    service = FetchService.new(snapshot_limit: 3)
+    service.instance_variable_set(:@snapshot, Snapshot.new(name: 'Fetch [BEGUN]'))
+
+    assert_nothing_raised { service.mark_failed }
+  end
+
   test 'repeated failed runs keep the snapshot count bounded and do not evict completed snapshots' do
     acase = cases(:one)
     atry = tries(:one)

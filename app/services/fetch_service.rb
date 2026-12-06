@@ -48,7 +48,7 @@ class FetchService
 
   # Marks the snapshot of a run that raised, so it doesn't look like it's still in progress.
   def mark_failed
-    return if @snapshot.nil? || @snapshot.destroyed?
+    return unless @snapshot&.persisted? # never saved (or already destroyed): nothing to mark
 
     @snapshot.update_columns(name: 'Fetch [FAILED]') # rubocop:disable Rails/SkipsModelValidations
 
