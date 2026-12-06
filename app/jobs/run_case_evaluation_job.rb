@@ -21,6 +21,10 @@ class RunCaseEvaluationJob < ApplicationJob
     broadcast_completion_notifications(acase, acase.queries.count)
 
     @fetch_service.complete
+  rescue StandardError
+    # Don't leave the snapshot stuck as 'Fetch [BEGUN]' when the run blows up.
+    @fetch_service&.mark_failed
+    raise
   end
 
   private

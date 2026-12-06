@@ -38,6 +38,44 @@ class RunCaseEvaluationJobTest < ActiveJob::TestCase
     end
   end
 
+  test 'a run that raises does not leave its snapshot as Fetch [BEGUN]' do
+    acase = cases(:one)
+    atry = tries(:one)
+    acase.scorer = scorers(:'p@10')
+    acase.save!
+    atry.search_endpoint = search_endpoints(:edinburgh_uni_search_api)
+    atry.save!
+
+    job = RunCaseEvaluationJob.new
+    job.define_singleton_method(:process_case_queries) { |*| raise 'boom' }
+
+    assert_raises(RuntimeError) { job.perform(acase, atry) }
+
+    assert_equal ['Fetch [FAILED]'], acase.snapshots.reload.pluck(:name)
+  end
+
+  test 'repeated failed runs keep the snapshot count bounded and do not evict completed snapshots' do
+    acase = cases(:one)
+    atry = tries(:one)
+    acase.scorer = scorers(:'p@10')
+    acase.save!
+    atry.search_endpoint = search_endpoints(:edinburgh_uni_search_api)
+    atry.save!
+    acase.snapshots.destroy_all
+    3.times { |i| acase.snapshots.create!(name: "Fetch [COMPLETED] #{i}", scorer: acase.scorer, try: atry) }
+
+    14.times do
+      job = RunCaseEvaluationJob.new
+      job.define_singleton_method(:process_case_queries) { |*| raise 'boom' }
+      assert_raises(RuntimeError) { job.perform(acase, atry) }
+    end
+
+    names = acase.snapshots.reload.pluck(:name)
+    assert_equal 10, names.size
+    assert_equal 3, names.count { |n| n.start_with?('Fetch [COMPLETED]') }
+    assert_equal 7, names.count('Fetch [FAILED]')
+  end
+
   test 'job is configured with bulk_processing queue' do
     assert_equal 'bulk_processing', RunCaseEvaluationJob.queue_name
   end

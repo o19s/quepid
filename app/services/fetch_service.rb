@@ -46,6 +46,25 @@ class FetchService
     @snapshot
   end
 
+  # Marks the snapshot of a run that raised, so it doesn't look like it's still in progress.
+  def mark_failed
+    return if @snapshot.nil? || @snapshot.destroyed?
+
+    @snapshot.update_columns(name: 'Fetch [FAILED]') # rubocop:disable Rails/SkipsModelValidations
+
+    delete_extra_failed_snapshots @case
+  end
+
+  # Failed runs never evict completed snapshots: only older 'Fetch [FAILED]' ones are pruned,
+  # keeping at most snapshot_limit of the case's snapshots when there are failed ones to drop.
+  def delete_extra_failed_snapshots kase
+    excess = kase.snapshots.count - @options[:snapshot_limit]
+    return unless excess.positive?
+
+    failed = kase.snapshots.where(name: 'Fetch [FAILED]').where.not(id: @snapshot.id).order(:created_at, :id).to_a
+    filter_haystack_special_snapshot(failed.first(excess)).each(&:destroy!)
+  end
+
   # should be in some other service!
   def extract_docs_from_response_body_for_solr response_body
     docs = []
