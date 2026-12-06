@@ -82,7 +82,9 @@ test.describe("Case creation wizard", () => {
         timeout: 15_000
       })
       await modal.locator("summary", { hasText: "Use an existing Search Endpoint" }).click()
-      await modal.getByLabel("Use an existing Search Endpoint").selectOption({ label: "TMDB Solr" })
+      // Tom Select labels its combobox and listbox with the same text, so name the
+      // underlying <select> (Tom Select mirrors its value) instead of going by label.
+      await modal.locator("select#wizardEndpoint").selectOption({ label: "TMDB Solr" })
       // validate() makes a real search request to confirm the endpoint works
       // before advancing — give it real network time.
       await continueButton().click()
@@ -94,8 +96,8 @@ test.describe("Case creation wizard", () => {
       ).toBeVisible({
         timeout: 20_000
       })
-      await modal.getByLabel("Title Field").fill("title")
-      await modal.getByLabel("ID Field").fill("id")
+      await expect(modal.locator("#wizardTitleField")).toHaveValue("title")
+      await expect(modal.locator("#wizardIdField")).toHaveValue("id")
       await continueButton().click()
 
       // --- Query step ---
