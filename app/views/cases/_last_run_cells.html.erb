@@ -2,7 +2,7 @@
 <%# A case table's Last Score, Last Run On and Last Run By cells, shared by the case listing and the team page. %>
 <% if last_score.present? %>
   <td>
-    <%= number_with_precision(last_score.score || 0, precision: 3) %>
+    <%= render 'shared/case_score_value', score: last_score, precision: 3 %>
     <% if last_score.all_rated == false %>
       <span title="Hop to it! There are unrated results!"><span aria-hidden="true">🐸</span><span class="visually-hidden">Unrated results</span></span>
     <% end %>
