@@ -9,7 +9,7 @@ ENV NODE_ENV=development
 # Install all system dependencies first to leverage Docker caching
 RUN apt-get update -qq && \
     apt-get install -y --no-install-recommends \
-    curl wget netcat-traditional graphviz chromium \
+    curl wget netcat-traditional graphviz \
     ca-certificates gnupg && \
     mkdir -p /etc/apt/keyrings && \
     curl -fsSL https://deb.nodesource.com/gpgkey/nodesource-repo.gpg.key | gpg --dearmor -o /etc/apt/keyrings/nodesource.gpg && \
@@ -18,6 +18,9 @@ RUN apt-get update -qq && \
     apt-get update -qq && \
     apt-get install --no-install-recommends -y nodejs && \
     npm install --global yarn@1.22.22 && \
+    # System libraries for the Chromium that Playwright downloads (bin/setup_docker runs
+    # `npx playwright install chromium`). Keep the version in step with playwright in yarn.lock.
+    npx -y playwright@1.65.1 install-deps chromium && \
     apt-get clean all && \
     rm -rf /var/lib/apt/lists/*
 
