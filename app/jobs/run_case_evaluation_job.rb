@@ -45,6 +45,8 @@ class RunCaseEvaluationJob < ApplicationJob
 
     broadcast_notifications(acase, nil, query_count, -1, errored_count: failures.errored)
   rescue StandardError => e
+    # Don't leave the snapshot stuck as 'Fetch [BEGUN]' when the run blows up.
+    @fetch_service&.mark_failed
     broadcast_failure_notifications(acase, query_count, e)
     raise
   end

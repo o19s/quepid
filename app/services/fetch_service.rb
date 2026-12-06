@@ -46,6 +46,25 @@ class FetchService
     @snapshot
   end
 
+  # Marks the snapshot of a run that raised, so it doesn't look like it's still in progress.
+  def mark_failed
+    return unless @snapshot&.persisted? # never saved (or already destroyed): nothing to mark
+
+    @snapshot.update_columns(name: 'Fetch [FAILED]') # rubocop:disable Rails/SkipsModelValidations
+
+    delete_extra_failed_snapshots @case
+  end
+
+  # Failed runs never evict completed snapshots: only older 'Fetch [FAILED]' ones are pruned,
+  # keeping at most snapshot_limit of the case's snapshots when there are failed ones to drop.
+  def delete_extra_failed_snapshots kase
+    excess = kase.snapshots.count - @options[:snapshot_limit]
+    return unless excess.positive?
+
+    failed = kase.snapshots.where(name: 'Fetch [FAILED]').where.not(id: @snapshot.id).order(:created_at, :id).to_a
+    filter_haystack_special_snapshot(failed.first(excess)).each(&:destroy!)
+  end
+
   # should be in some other service!
   def extract_docs_from_response_body_for_solr response_body
     docs = []
@@ -293,8 +312,14 @@ class FetchService
     # The snapshot being built by this fetch is never a candidate: it is still in use by #complete.
     others = kase.snapshots.where.not(id: @snapshot.id).order(:created_at, :id).to_a
 
-    if others.size + 1 > @options[:snapshot_limit]
-      snapshots_to_delete = others[1..(others.size - @options[:snapshot_limit] + 1)]
+    excess = others.size + 1 - @options[:snapshot_limit]
+
+    if excess.positive?
+      # Failed runs are dropped first, so they never push completed snapshots out.
+      failed, kept = others.partition { |snapshot| snapshot.name == 'Fetch [FAILED]' }
+      snapshots_to_delete = failed.first(excess)
+      remaining = excess - snapshots_to_delete.size
+      snapshots_to_delete += kept[1..remaining] if remaining.positive?
       snapshots_to_delete = filter_haystack_special_snapshot(snapshots_to_delete)
       snapshots_to_delete.each(&:destroy!)
     end
