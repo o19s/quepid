@@ -187,6 +187,21 @@ class HomeControllerTest < ActionDispatch::IntegrationTest
       assert_not_includes response.body, '"y":null'
     end
 
+    test 'a failed latest run hides the trend instead of comparing the last good score' do
+      add_score 0.1, 5.days.ago
+      add_score 0.2, 4.days.ago
+      add_score 0.4, 3.days.ago
+      add_score 0.8, 2.days.ago
+      add_score nil, 1.day.ago
+
+      get home_case_prophet_url(case_id: kase.id)
+
+      assert_response :success
+      assert_includes response.body, 'No score'
+      assert_not_includes response.body, 'increase since'
+      assert_not_includes response.body, 'decrease since'
+    end
+
     test 'a case whose only run failed shows No score' do
       add_score nil, Time.zone.now
 

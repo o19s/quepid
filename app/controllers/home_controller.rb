@@ -64,7 +64,9 @@ class HomeController < ApplicationController
 
       unless scores.empty?
         @for_single_day = scores.first.updated_at.all_day.overlaps?(scores.last.updated_at.all_day)
-        @final = scores.last_one.score
+        # When the latest run failed there is no current score to compare, so no trend
+        # either: the card shows "No score" instead of a change since the last good run.
+        @final = @case.scores.where(scorer: @case.scorer).last_one.score
       end
 
       data = scores.collect do |score|
@@ -100,7 +102,7 @@ class HomeController < ApplicationController
         # (case had 0.0 then; common for new cases) the percentage delta is
         # mathematically undefined. Returning 0 means the template just hides
         # the arrow/badge entirely — better than "↓ NaN%".
-        changepoint = initial.zero? ? 0 : (100 * (@final - initial) / initial)
+        changepoint = initial.zero? || @final.nil? ? 0 : (100 * (@final - initial) / initial)
 
       end
 
