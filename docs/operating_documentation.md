@@ -20,6 +20,7 @@ This document explains how Quepid can be operated and configured.   You may also
 - [Using Personal Access Tokens](#using-personal-access-tokens)
 - [Scripting Users Cases Ratings](#scripting-users-cases-ratings)
 - [Posting Announcements to Users](#posting-announcements-to-users)
+- [Installing Plugins](#installing-plugins)
 - [ActiveRecord Encryption Setup](#activerecord-encryption-setup)
 - [Integrating External Eval Pipeline](#integrating-external-eval-pipeline)
 
@@ -307,6 +308,14 @@ Sometimes you need to communicate to your users, like the fact that a scorer has
 ```
 
 Once they see it, they won't see it again.
+
+## Installing Plugins
+
+Plugins add a section to the sidebar, or an endpoint, to Quepid. They are gems listed in a
+git-ignored `Gemfile.plugins`; the Admin's Plugins page lists them and switches them on and off
+without a restart. See [plugins.md](plugins.md#installing-a-plugin) for installing them without
+Docker, with local docker compose, or in a production image (Kubernetes, ECS…): the published
+`o19s/quepid` image has no plugins, so installations with plugins build their own.
 
 ## ActiveRecord Encryption Setup
 

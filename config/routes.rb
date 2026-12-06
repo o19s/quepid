@@ -12,6 +12,13 @@ Rails.application.routes.draw do
   mount ActiveStorageDB::Engine => '/active_storage_db'
   mount OasRails::Engine => '/api/docs'
 
+  # Installed plugins (docs/plugins.md). A disabled plugin's routes answer 404.
+  Quepid::Plugins.installed.each do |plugin|
+    constraints(->(_request) { Quepid::Plugins.enabled?(plugin.name) }) do
+      mount plugin.engine, at: plugin.path
+    end
+  end
+
   # Render dynamic PWA files from app/views/pwa/*
   # get 'service-worker' => 'rails/pwa#service_worker', as: :pwa_service_worker
   # get 'manifest' => 'rails/pwa#manifest', as: :pwa_manifest
@@ -235,6 +242,7 @@ Rails.application.routes.draw do
 
   namespace :admin do
     get '/' => 'home#index'
+    resources :plugins, only: [ :index, :update, :destroy ], param: :name
     resources :users do
       resource :lock, only: [ :update ], module: :users
       resource :pulse, only: [ :show ], module: :users

@@ -1,0 +1,102 @@
+<%= page_header "Plugins" %>
+
+<div class="alert alert-warning" role="alert">
+  Plugins run inside Quepid with full access to its data. Installing or removing one is a change to
+  <code>Gemfile.plugins</code> and a restart; here you can only switch installed plugins on and off.
+  See <code>docs/plugins.md</code>.
+</div>
+
+<div class="card" id="installed-plugins">
+  <div class="card-header">Installed plugins</div>
+  <div class="card-body">
+    <% if @plugins.empty? %>
+      <p class="text-muted mb-0">No plugins are installed.</p>
+    <% else %>
+      <div class="table-responsive">
+        <table class="table table-hover table-sm mb-0">
+          <thead>
+            <tr>
+              <th>Plugin</th>
+              <th>Type</th>
+              <th>Description</th>
+              <th>Vendor</th>
+              <th>Gem</th>
+              <th>Status</th>
+              <th></th>
+            </tr>
+          </thead>
+          <tbody>
+            <% @plugins.each do |plugin| %>
+              <% enabled = @settings[plugin.name]&.enabled != false %>
+              <tr id="plugin_<%= plugin.name %>" class="<%= 'table-secondary' unless enabled %>">
+                <td>
+                  <% if plugin.icon %><i class="bi <%= plugin.icon %>" aria-hidden="true"></i><% end %>
+                  <% if plugin.label %>
+                    <%= plugin.label %>
+                    <div class="text-muted small"><code><%= plugin.name %></code></div>
+                  <% else %>
+                    <code><%= plugin.name %></code>
+                  <% end %>
+                </td>
+                <td>
+                  <% plugin.type_labels.each do |type| %>
+                    <span class="badge text-bg-light border"><%= type %></span>
+                  <% end %>
+                  <% plugin.search_engines.each do |engine| %>
+                    <div class="text-muted small"><%= engine[:name] %></div>
+                  <% end %>
+                </td>
+                <td><%= plugin.description %></td>
+                <td>
+                  <%= plugin.vendor %>
+                  <% if plugin.repository %>
+                    <div class="small"><%= link_to 'Repository', plugin.repository, target: '_blank', rel: 'noopener noreferrer' %></div>
+                  <% end %>
+                </td>
+                <td>
+                  <% if plugin.gem_name %>
+                    <%= plugin.gem_name %> <span class="text-muted small"><%= plugin.gem_version %></span>
+                  <% else %>
+                    <span class="text-muted">not a gem</span>
+                  <% end %>
+                </td>
+                <td>
+                  <span class="badge <%= enabled ? 'bg-success' : 'bg-secondary' %>"><%= enabled ? 'Enabled' : 'Disabled' %></span>
+                </td>
+                <td class="text-nowrap">
+                  <%= button_to enabled ? 'Disable' : 'Enable', admin_plugin_path(plugin.name),
+                                method: :patch, params: { enabled: !enabled },
+                                class: "btn btn-sm #{enabled ? 'btn-outline-danger' : 'btn-outline-success'}",
+                                form: enabled ? { data: { turbo_confirm: "Disable #{plugin.label || plugin.name}? Its pages and endpoints will answer 404." } } : {} %>
+                </td>
+              </tr>
+            <% end %>
+          </tbody>
+        </table>
+      </div>
+    <% end %>
+  </div>
+</div>
+
+<% if @uninstalled.any? %>
+  <div class="card mt-3" id="uninstalled-plugins">
+    <div class="card-header">Settings of plugins that are no longer installed</div>
+    <div class="card-body">
+      <table class="table table-sm mb-0">
+        <tbody>
+          <% @uninstalled.each do |setting| %>
+            <tr id="plugin_setting_<%= setting.name %>">
+              <td><code><%= setting.name %></code></td>
+              <td><%= setting.enabled ? 'Enabled' : 'Disabled' %></td>
+              <td class="text-nowrap">
+                <%= button_to 'Delete', admin_plugin_path(setting.name), method: :delete,
+                              class: 'btn btn-sm btn-outline-danger',
+                              form: { data: { turbo_confirm: "Delete the setting of #{setting.name}?" } } %>
+              </td>
+            </tr>
+          <% end %>
+        </tbody>
+      </table>
+    </div>
+  </div>
+<% end %>

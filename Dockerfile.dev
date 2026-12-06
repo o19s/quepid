@@ -29,6 +29,8 @@ WORKDIR /srv/app
 
 # Install Ruby gems (these can be cached separately from system dependencies)
 COPY Gemfile* ./
+# The test-only plugin gem (Gemfile's test group) is a path: gem, so it must be here to bundle.
+COPY test/plugins ./test/plugins
 RUN gem install foreman && \
     gem install bundler:4.1.1 && \
     bundle install
