@@ -5,6 +5,9 @@ require 'faraday/follow_redirects'
 require 'addressable/uri'
 
 class FetchService
+  # A 200 whose JSON lacks the documents list the engine's format promises.
+  class UnexpectedResponseShape < StandardError; end
+
   # include ProgressIndicator
 
   attr_reader :logger, :options
@@ -51,10 +54,12 @@ class FetchService
     docs = []
     response = JSON.parse(response_body)
 
+    docs_json = docs_list(response, 'response', 'docs')
+
     explain_json = nil
     explain_json = response['debug']['explain'] if response['debug'] && response['debug']['explain']
 
-    response['response']['docs'].each_with_index do |doc_json, index|
+    docs_json.each_with_index do |doc_json, index|
       doc = {}
       doc[:id] = doc_json['id']
       unless explain_json.nil?
@@ -79,7 +84,9 @@ class FetchService
     explain_json = nil
     # explain_json = response['debug']['explain'] if response['debug'] && response['debug']['explain']
 
-    response['hits']['hits'].each_with_index do |doc_json, index|
+    hits_json = docs_list(response, 'hits', 'hits')
+
+    hits_json.each_with_index do |doc_json, index|
       doc = {}
       doc[:id] = doc_json['_id']
       unless explain_json.nil?
@@ -407,6 +414,14 @@ class FetchService
   end
 
   private
+
+  # The documents list at path in a parsed response, which a 200 of another shape lacks.
+  def docs_list response, *path
+    list = response.dig(*path) if response.is_a?(Hash)
+    return list if list.is_a?(Array)
+
+    raise UnexpectedResponseShape, "Response has no '#{path.join('.')}' list"
+  end
 
   # Bypasses CaseScoreManager, which (rightly) drops an empty score: this row exists to
   # record that the run happened and failed, not to report a value.
