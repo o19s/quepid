@@ -109,24 +109,29 @@ class RatingsImporter
     ratings_to_update = []
     print_step 'Importing ratings'
 
-    block_with_progress_bar(normalized_rows.length) do |i|
-      row         = normalized_rows[i]
+    # insert_all skips the existence check below for rows repeated within one import,
+    # so keep only the last rated row for each query and document.
+    rated_rows = normalized_rows
+      .select { |row| row[:doc_id].present? && row[:rating].present? } # queries are always created.
+      .index_by { |row| [ row[:query_text], row[:doc_id].to_s ] }
+      .values
+
+    block_with_progress_bar(rated_rows.length) do |i|
+      row         = rated_rows[i]
       query_text  = row[:query_text]
       doc_id      = row[:doc_id]
       rating      = row[:rating]
 
-      if doc_id.present? && rating.present? # queries are always created.
-        print_step "Importing rating: #{rating} for query: #{query_text} and doc: #{doc_id}"
+      print_step "Importing rating: #{rating} for query: #{query_text} and doc: #{doc_id}"
 
-        query   = @queries[query_text]
-        exists  = query.ratings.where(doc_id: doc_id).first
+      query   = @queries[query_text]
+      exists  = query.ratings.where(doc_id: doc_id).first
 
-        if exists.present? && @options[:force]
-          exists.rating = rating
-          ratings_to_update << exists
-        elsif exists.blank?
-          ratings_to_import << query.ratings.build(doc_id: doc_id, rating: rating)
-        end
+      if exists.present? && @options[:force]
+        exists.rating = rating
+        ratings_to_update << exists
+      elsif exists.blank?
+        ratings_to_import << query.ratings.build(doc_id: doc_id, rating: rating)
       end
     end
 
