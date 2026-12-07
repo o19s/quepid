@@ -103,97 +103,28 @@ class RunCaseEvaluationJobTest < ActiveJob::TestCase
   # Sibling of the searchapi mapper rescue: a 200 that is not JSON used to raise
   # JSON::ParserError out of the Solr/ES/OS extractors and abort the whole run.
   test 'a non-JSON Solr, Elasticsearch, or OpenSearch response records an error instead of aborting the run' do
-    WebMock.disable_net_connect!(allow_localhost: true)
-
-    acase = cases(:one)
-    atry = tries(:one)
-    scorer = scorers(:'p@10')
-
-    # Solr authors a query string (GET). Elasticsearch and OpenSearch author JSON,
-    # which this batch path always sends as POST.
-    engines = {
-      solr: { verb: :get, query_params: 'q=#$query##', body: '<html><body>gateway timeout</body></html>' },
-      es:   { verb: :post, query_params: '{ "query": { "match": { "text": "#$query##" } } }', body: '{"hits":' },
-      os:   { verb: :post, query_params: '{ "query": { "match": { "text": "#$query##" } } }', body: '' },
-    }
-
-    assert_equal 2, acase.queries.count
-
-    engines.each do |engine, spec|
-      stub_request(spec[:verb], %r{\Ahttp://test\.com/#{engine}/bad-json})
-        .to_return(status: 200, body: spec[:body], headers: { 'Content-Type' => 'text/html' })
-
-      search_endpoint = SearchEndpoint.create!(
-        name:          "Bad JSON #{engine}",
-        search_engine: engine.to_s,
-        endpoint_url:  "http://test.com/#{engine}/bad-json",
-        api_method:    'GET'
-      )
-
-      acase.scorer = scorer
-      acase.save!
-
-      atry.query_params = spec[:query_params]
-      atry.search_endpoint = search_endpoint
-      atry.save!
-
-      assert_raises(RunCaseEvaluationJob::EvaluationFailed, engine.to_s) do
-        RunCaseEvaluationJob.perform_now(acase, atry)
-      end
-
-      snapshot_queries = acase.snapshots.last.snapshot_queries
-      assert_equal 2, snapshot_queries.count, engine.to_s
-
-      snapshot_queries.each do |snapshot_query|
-        assert_equal 0, snapshot_query.number_of_results, engine.to_s
-        assert_includes snapshot_query.error, 'not valid JSON', engine.to_s
-      end
-
-      assert_scoreless_failed_run acase, 'All 2 queries failed', 'not valid JSON'
-    end
+    assert_each_response_records_query_error(
+      [
+        [ :solr, '<html><body>gateway timeout</body></html>' ],
+        [ :es, '{"hits":' ],
+        [ :os, '' ]
+      ],
+      'not valid JSON'
+    )
   end
 
   # Same idea for valid JSON of the wrong shape (e.g. {} or {"error":...} from a proxy):
   # it used to raise NoMethodError out of the extractors and abort the whole run.
   test 'a Solr, Elasticsearch, or OpenSearch response of unexpected shape records an error instead of aborting the run' do
-    WebMock.disable_net_connect!(allow_localhost: true)
-
-    acase = cases(:one)
-    atry = tries(:one)
-    acase.update!(scorer: scorers(:'p@10'))
-
-    engines = {
-      solr:       { verb: :get, query_params: 'q=#$query##', body: '{}' },
-      solr_array: { engine: :solr, verb: :get, query_params: 'q=#$query##', body: '[]' },
-      es:   { verb: :post, query_params: '{ "query": { "match": { "text": "#$query##" } } }', body: '{"error":"bad gateway"}' },
-      os:   { verb: :post, query_params: '{ "query": { "match": { "text": "#$query##" } } }', body: '[]' },
-    }
-
-    engines.each do |name, spec|
-      engine = spec.fetch(:engine, name)
-      stub_request(spec[:verb], %r{\Ahttp://test\.com/#{name}/bad-shape})
-        .to_return(status: 200, body: spec[:body], headers: { 'Content-Type' => 'application/json' })
-
-      atry.search_endpoint = SearchEndpoint.create!(
-        name:          "Bad shape #{name}",
-        search_engine: engine.to_s,
-        endpoint_url:  "http://test.com/#{name}/bad-shape",
-        api_method:    'GET'
-      )
-      atry.query_params = spec[:query_params]
-      atry.save!
-
-      assert_raises(RunCaseEvaluationJob::EvaluationFailed, engine.to_s) do
-        RunCaseEvaluationJob.perform_now(acase, atry)
-      end
-
-      snapshot_queries = acase.snapshots.last.snapshot_queries
-      assert_equal 2, snapshot_queries.count, engine.to_s
-      snapshot_queries.each do |snapshot_query|
-        assert_equal 0, snapshot_query.number_of_results, engine.to_s
-        assert_includes snapshot_query.error, 'Response has no', engine.to_s
-      end
-    end
+    assert_each_response_records_query_error(
+      [
+        [ :solr, '{}', "Response has no 'response.docs' list: {}" ],
+        [ :solr, '[]', "Response has no 'response.docs' list: []" ],
+        [ :es, '{"error":"bad gateway"}', %(Response has no 'hits.hits' list: {"error":"bad gateway"}) ],
+        [ :os, '[]', "Response has no 'hits.hits' list: []" ]
+      ],
+      'Response has no'
+    )
   end
 
   test 'a run where only some queries fail scores the rest and annotates the score' do
@@ -295,12 +226,19 @@ class RunCaseEvaluationJobTest < ActiveJob::TestCase
     acase = cases(:one)
     atry = tries(:one)
 
-    # A crash that is not a per-query problem (here an engine with no support) still raises out of the run.
+    stub_request(:get, %r{\Ahttp://test\.com/solr/crash})
+      .to_return(status: 200, body: '{"response":{"docs":[]}}', headers: { 'Content-Type' => 'application/json' })
     use_solr_endpoint(atry, 'http://test.com/solr/crash')
-    atry.search_endpoint.update_column(:search_engine, 'unsupported') # rubocop:disable Rails/SkipsModelValidations
+
+    # A crash that is not a per-query problem (here, scoring the run) still raises out of the run.
+    fetch_service = FetchService.new(fake_mode: false, debug_mode: false, snapshot_limit: 10)
+    fetch_service.define_singleton_method(:score_run) { |_user| raise 'scoring blew up' }
+    job = RunCaseEvaluationJob.new(acase, atry)
+    job.define_singleton_method(:initialize_fetch_service) { fetch_service }
 
     broadcasts = capture_turbo_stream_broadcasts([ acase.owner, :notifications ]) do
-      assert_raises(StandardError) { RunCaseEvaluationJob.perform_now(acase, atry) }
+      error = assert_raises(RuntimeError) { job.perform_now }
+      assert_equal 'scoring blew up', error.message
     end
 
     failures = broadcasts.select { |stream| stream.text.include?('Run Case Job failed') }
@@ -309,7 +247,48 @@ class RunCaseEvaluationJobTest < ActiveJob::TestCase
     failures.each { |stream| assert_includes stream.to_html, 'alert-danger' }
   end
 
+  # Solr authors a query string (GET). Elasticsearch and OpenSearch author JSON,
+  # which this batch path always sends as POST.
+  ENGINE_REQUESTS = {
+    solr: { verb: :get, query_params: 'q=#$query##' },
+    es:   { verb: :post, query_params: '{ "query": { "match": { "text": "#$query##" } } }' },
+    os:   { verb: :post, query_params: '{ "query": { "match": { "text": "#$query##" } } }' },
+  }.freeze
+
   private
+
+  # Runs the case once per [engine, 200 body, expected error] and checks every query records
+  # the error (expected, or else the shared one) and the run is a scoreless failure.
+  def assert_each_response_records_query_error responses, shared_error
+    WebMock.disable_net_connect!(allow_localhost: true)
+
+    acase = cases(:one)
+    atry = tries(:one)
+    acase.update!(scorer: scorers(:'p@10'))
+    assert_equal 2, acase.queries.count
+
+    responses.each_with_index do |(engine, body, expected_error), index|
+      label = "#{engine}: #{body}"
+      request = ENGINE_REQUESTS.fetch(engine)
+      url = "http://test.com/#{engine}/bad-response-#{index}"
+      stub_request(request[:verb], /\A#{Regexp.escape(url)}/).to_return(status: 200, body: body)
+
+      atry.update!(
+        query_params:    request[:query_params],
+        search_endpoint: SearchEndpoint.create!(name: "Bad #{label}", search_engine: engine.to_s, endpoint_url: url, api_method: 'GET')
+      )
+
+      assert_raises(RunCaseEvaluationJob::EvaluationFailed, label) { RunCaseEvaluationJob.perform_now(acase, atry) }
+
+      snapshot_queries = acase.snapshots.last.snapshot_queries
+      assert_equal 2, snapshot_queries.count, label
+      snapshot_queries.each do |snapshot_query|
+        assert_equal 0, snapshot_query.number_of_results, label
+        assert_includes snapshot_query.error, expected_error || shared_error, label
+      end
+      assert_scoreless_failed_run acase, 'All 2 queries failed', shared_error
+    end
+  end
 
   # The newest score is the scoreless row of a run where every query failed, annotated by the job.
   def assert_scoreless_failed_run acase, *message_parts
