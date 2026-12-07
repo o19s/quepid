@@ -53,7 +53,7 @@ class RunCaseEvaluationJobTest < ActiveJob::TestCase
 
     assert_raises(RuntimeError) { job.perform(acase, atry) }
 
-    assert_equal ['Fetch [FAILED]'], acase.snapshots.reload.pluck(:name)
+    assert_equal [ 'Fetch [FAILED]' ], acase.snapshots.reload.pluck(:name)
   end
 
   test 'mark_failed does nothing when the snapshot was never saved' do
@@ -81,7 +81,7 @@ class RunCaseEvaluationJobTest < ActiveJob::TestCase
 
     names = acase.snapshots.reload.pluck(:name)
     assert_equal 10, names.size
-    assert_equal 3, names.count { |n| n.start_with?('Fetch [COMPLETED]') }
+    assert_equal(3, names.count { |n| n.start_with?('Fetch [COMPLETED]') })
     assert_equal 7, names.count('Fetch [FAILED]')
   end
 
@@ -101,7 +101,7 @@ class RunCaseEvaluationJobTest < ActiveJob::TestCase
 
     names = acase.snapshots.reload.pluck(:name)
     assert_equal 10, names.size
-    assert_equal 3, names.count { |n| n.start_with?('Fetch [COMPLETED] ') }
+    assert_equal(3, names.count { |n| n.start_with?('Fetch [COMPLETED] ') })
     assert_equal 1, names.count('Fetch [COMPLETED]')
     assert_equal 6, names.count('Fetch [FAILED]')
   end

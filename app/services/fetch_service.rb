@@ -53,7 +53,7 @@ class FetchService
   def mark_failed
     return unless @snapshot&.persisted? # never saved (or already destroyed): nothing to mark
 
-    @snapshot.update_columns(name: 'Fetch [FAILED]') # rubocop:disable Rails/SkipsModelValidations
+    @snapshot.update_columns(name: 'Fetch [FAILED]')
 
     delete_extra_failed_snapshots @case
   end
@@ -323,7 +323,7 @@ class FetchService
 
     if excess.positive?
       # Failed runs are dropped first, so they never push completed snapshots out.
-      failed, kept = others.partition { |snapshot| snapshot.name == 'Fetch [FAILED]' }
+      failed, kept = others.partition { |snapshot| 'Fetch [FAILED]' == snapshot.name }
       snapshots_to_delete = failed.first(excess)
       remaining = excess - snapshots_to_delete.size
       snapshots_to_delete += kept[1..remaining] if remaining.positive?
