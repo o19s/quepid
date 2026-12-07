@@ -2,7 +2,7 @@
   <%# The icon sidebar already covers these at lg and up (navbar-expand-lg keeps this
       menu permanently inline there, not just inside the collapse); only mobile needs
       them repeated here. %>
-  <li class="nav-item d-lg-none"><%= link_to "Dashboard", root_path, class: "nav-link" %></li>
+  <li class="nav-item d-lg-none"><%= link_to "Dashboard", main_app.root_path, class: "nav-link" %></li>
   <% %i[cases books].each do |section| %>
     <% cases_menu = section == :cases %>
     <% toggle_id = cases_menu ? 'dropdownCases' : 'dropdownBooks' %>
@@ -21,9 +21,9 @@
         <li><hr class="dropdown-divider"></li>
 
         <% dropdown_url = if cases_menu
-             case_page ? dropdown_cases_core_path : dropdown_cases_path
+             case_page ? main_app.dropdown_cases_core_path : main_app.dropdown_cases_path
            else
-             case_page ? dropdown_books_core_path : dropdown_books_path
+             case_page ? main_app.dropdown_books_core_path : main_app.dropdown_books_path
            end %>
         <turbo-frame id="dropdown_<%= section %>" src="<%= dropdown_url %>" loading="lazy">
         </turbo-frame>
@@ -31,20 +31,23 @@
         <li class="actions"><div class="d-grid gap-2">
           <% navigation_options = case_page ? { data: { turbo: false }, target: '_self' } : {} %>
           <% new_book_params = kase.present? ? { scorer_id: kase.scorer_id, team_ids: kase.teams.map(&:id), origin_case_id: kase.id } : {} %>
-          <%= link_to "View all #{section}", cases_menu ? cases_path : books_path,
+          <%= link_to "View all #{section}", cases_menu ? main_app.cases_path : main_app.books_path,
                       **navigation_options, class: 'btn btn-outline-secondary' %>
-          <%= link_to "Create a #{cases_menu ? 'case' : 'book'}", cases_menu ? case_new_path : new_book_path(new_book_params),
+          <%= link_to "Create a #{cases_menu ? 'case' : 'book'}", cases_menu ? main_app.case_new_path : main_app.new_book_path(new_book_params),
                       **navigation_options, class: 'btn btn-success' %>
         </div></li>
       <% end %>
     </li>
   <% end %>
 
-  <li class="nav-item d-lg-none"><%= link_to "Search Endpoints", search_endpoints_path, class: "nav-link" %></li>
+  <li class="nav-item d-lg-none"><%= link_to "Search Endpoints", main_app.search_endpoints_path, class: "nav-link" %></li>
   <% unless desktop_mode? %>
-    <li class="nav-item"><%= link_to "Teams", teams_path, class: "nav-link" %></li>
+    <li class="nav-item"><%= link_to "Teams", main_app.teams_path, class: "nav-link" %></li>
   <% end %>
-  <li class="nav-item"><%= link_to "AI Judges", ai_judges_path, class: "nav-link" %></li>
-  <li class="nav-item"><%= link_to "Scorers", scorers_path, class: "nav-link" %></li>
-  <li class="nav-item"><a class="nav-link" href="<%= root_path %>notebooks/lab/index.html" target="_blank" rel="noopener noreferrer">Notebooks</a></li>
+  <li class="nav-item"><%= link_to "AI Judges", main_app.ai_judges_path, class: "nav-link" %></li>
+  <li class="nav-item"><%= link_to "Scorers", main_app.scorers_path, class: "nav-link" %></li>
+  <li class="nav-item"><a class="nav-link" href="<%= main_app.root_path %>notebooks/lab/index.html" target="_blank" rel="noopener noreferrer">Notebooks</a></li>
+  <% Quepid::Plugins.enabled_with_pages.each do |plugin| %>
+    <li class="nav-item d-lg-none"><%= link_to plugin.label, "#{main_app.root_path}#{plugin.path}", class: "nav-link" %></li>
+  <% end %>
 </ul>

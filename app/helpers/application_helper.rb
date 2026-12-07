@@ -6,7 +6,9 @@ module ApplicationHelper
   # Respects RAILS_RELATIVE_URL_ROOT so deployment under a subpath works.
   # Exposed on <body> as data-quepid-root-url for Stimulus/JS navigation fallbacks.
   def quepid_root_url
-    "#{request.base_url}#{request.script_name}".chomp('/')
+    # Quepid's own script name: inside a plugin engine request.script_name includes its mount path.
+    script_name = request.engine_script_name(Rails.application.routes) || request.script_name
+    "#{request.base_url}#{script_name}".chomp('/')
   end
 
   # <body> attributes for the application layout. The core case page boots its

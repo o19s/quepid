@@ -20,6 +20,7 @@
 | [`todo/optimizing_llm_as_judge_query_based_on_golden_dataset.md`](./todo/optimizing_llm_as_judge_query_based_on_golden_dataset.md) | How-to and plan: build a golden dataset from expert judgements, tune an AI judge's prompt against it (DSPy for chat judges), and re-validate inside Quepid |
 | [`todo/backlog.md`](./todo/backlog.md) | Outstanding work: behaviour to revisit, frontend consolidation, bugs, security and backend hardening |
 | [`operating_documentation.md`](./operating_documentation.md) | Deployment, configuration, health checks, integrations, and operational runbooks |
+| [`plugins.md`](./plugins.md) | Installing, switching off and writing plugins (Rails engines with a sidebar section or endpoint) |
 | [`manual-testing/README.md`](./manual-testing/README.md) | Manual-test guide, scenario index, and execution policy |
 
 ## Operations and integrations

@@ -1,0 +1,16 @@
+# frozen_string_literal: true
+
+# Copy to Gemfile.plugins (git-ignored) to install Quepid plugins. See docs/plugins.md.
+# It loads Quepid's own Gemfile and adds the plugins, and gets its own Gemfile.plugins.lock,
+# so the tracked Gemfile.lock never changes.
+
+eval_gemfile 'Gemfile'
+
+# A plugin checked out into plugins/ (git-ignored) - development only:
+# gem 'quepid-query_atlas', path: 'plugins/quepid-query_atlas'
+
+# From a git repository:
+# gem 'quepid-query_atlas', git: 'https://github.com/example/quepid-query_atlas', tag: 'v0.1.0'
+
+# A released gem:
+# gem 'quepid-query_atlas', '~> 0.1'

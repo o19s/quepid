@@ -490,12 +490,15 @@ class FetchService
   # every query only to find out requestArgsMapper is undefined. A preset-linked endpoint
   # says so declaratively (MapperBasedSearchEngine#supports_request_args_mapper, the same
   # pattern as supports_pagination/supports_rated_docs_lookup); a custom endpoint not based
-  # on a preset has no such declaration to consult, so its mapper_code is sniffed instead.
+  # on a preset has no such declaration to consult, so its mapper_code is sniffed instead -
+  # as is one whose preset is gone (e.g. its plugin was disabled), since it keeps its saved mapper.
   def mapper_based_endpoint? endpoint
     return false unless 'searchapi' == endpoint&.search_engine
-    return true if endpoint.mapper_based_search_engine&.supports_request_args_mapper
 
-    endpoint.mapper_based_search_engine_id.blank? && endpoint.mapper_code.to_s.include?('requestArgsMapper')
+    preset = endpoint.mapper_based_search_engine
+    return preset.supports_request_args_mapper if preset
+
+    endpoint.mapper_code.to_s.include?('requestArgsMapper')
   end
 
   def normalize_http_verb verb

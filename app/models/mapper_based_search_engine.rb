@@ -227,8 +227,9 @@ class MapperBasedSearchEngine
     }
   ].freeze
 
+  # Quepid's own presets, then those of enabled plugins (Quepid::Plugins, docs/plugins.md).
   def self.all
-    DEFINITIONS
+    (DEFINITIONS + Quepid::Plugins.search_engines)
       .reject { |definition| 'postgresql' == definition[:id] && !PostgresSearchService.enabled? }
       .map { |definition| new(definition) }
   end

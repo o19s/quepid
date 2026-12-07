@@ -24,6 +24,9 @@ docker-compose*.yml
 # Development and testing
 spec/
 test/
+# Except the test-only plugin gem: the Gemfile's test group names it with path:, and
+# Dockerfile.dev bundles that group.
+!test/plugins/
 coverage/
 .rspec
 .rubocop.yml
@@ -31,6 +34,9 @@ coverage/
 .database_consistency.todo.yml
 .database_consistency.yml
 .deepsource.toml
+
+# The build makes its own plugin lock (Dockerfile.prod); a host copy would overwrite it at COPY . .
+/Gemfile.plugins.lock
 
 # Ignore bundler config.
 /.bundle

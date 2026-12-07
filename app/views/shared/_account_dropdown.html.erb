@@ -2,14 +2,14 @@
     rendered inside each surface's own dropdown toggle/wrapper. `divider` is
     supplied per-surface via ApplicationHelper#account_dropdown_divider --
     see that method for why the two surfaces can't share one divider style. %>
-<li><%= link_to 'My profile', profile_path, class: 'dropdown-item' %></li>
-<li><%= button_to 'Log out', logout_path, method: :delete, class: 'dropdown-item', form: { data: { turbo: false } } %></li>
+<li><%= link_to 'My profile', main_app.profile_path, class: 'dropdown-item' %></li>
+<li><%= button_to 'Log out', main_app.logout_path, method: :delete, class: 'dropdown-item', form: { data: { turbo: false } } %></li>
 <%= divider %>
-<li><%= link_to 'API Docs', oas_rails_path, class: 'dropdown-item', data: { turbo: false } %></li>
+<li><%= link_to 'API Docs', main_app.oas_rails_path, class: 'dropdown-item', data: { turbo: false } %></li>
 <% if current_user.administrator? %>
   <%= divider %>
-  <li><%= link_to 'Admin Settings', admin_path, class: 'dropdown-item' %></li>
-  <li><%= link_to 'Users', admin_users_path, class: 'dropdown-item' %></li>
-  <li><%= link_to 'Announcements', admin_announcements_path, class: 'dropdown-item' %></li>
-  <li><%= link_to 'Job Manager', mission_control_jobs_path, class: 'dropdown-item', data: { turbo: false } %></li>
+  <li><%= link_to 'Admin Settings', main_app.admin_path, class: 'dropdown-item' %></li>
+  <li><%= link_to 'Users', main_app.admin_users_path, class: 'dropdown-item' %></li>
+  <li><%= link_to 'Announcements', main_app.admin_announcements_path, class: 'dropdown-item' %></li>
+  <li><%= link_to 'Job Manager', main_app.mission_control_jobs_path, class: 'dropdown-item', data: { turbo: false } %></li>
 <% end %>
