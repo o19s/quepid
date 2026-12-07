@@ -48,8 +48,14 @@ test.describe("Vespa wizard validation", () => {
     const wizard = page.locator("#wizardModal")
     const next = () =>
       wizard.getByRole("button", { name: "Continue", exact: true }).filter({ visible: true })
-    if (await wizard.getByRole("heading", { name: /Welcome/i }).isVisible()) await next().click()
-    await wizard.getByLabel("New Case Name:").fill("Vespa wizard validation")
+    // The steps render once the wizard has loaded; Welcome only shows until it has been completed.
+    const welcome = wizard.getByRole("heading", { name: /Welcome/i })
+    const caseName = wizard.getByLabel("New Case Name:")
+    await expect(welcome.or(caseName).filter({ visible: true }).first()).toBeVisible({
+      timeout: 15_000
+    })
+    if (await welcome.isVisible()) await next().click()
+    await caseName.fill("Vespa wizard validation")
     await next().click()
     await wizard.getByText("Create a new Search Endpoint", { exact: true }).click()
     await wizard.getByRole("radio", { name: "Vespa", exact: true }).check()

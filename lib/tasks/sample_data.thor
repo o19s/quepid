@@ -467,6 +467,7 @@ class SampleData < Thor
     osc.members << osc_ai_judge unless osc.members.include?(osc_ai_judge)
     osc.cases << tens_of_queries_case unless osc.cases.include?(tens_of_queries_case)
     osc.search_endpoints << statedecoded_solr_endpoint unless osc.search_endpoints.include?(statedecoded_solr_endpoint)
+    osc.embedders << minilm_embedder unless osc.embedders.include?(minilm_embedder)
     print_step 'End of seeding teams................'
 
     # Books

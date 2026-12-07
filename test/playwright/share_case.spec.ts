@@ -3,7 +3,8 @@ import {
   apiHeaders,
   dynamicRegions,
   stubEmptyBookCatalog,
-  waitForSearchSettled
+  waitForSearchSettled,
+  waitForStimulusController
 } from "./case_helpers"
 
 /**
@@ -96,6 +97,7 @@ async function unshareAllTeamsFromCase(page: Page, caseId: number) {
 
 async function openCasesIndexShareModalForCase(page: Page, caseId: number) {
   await gotoCasesIndex(page, caseId)
+  await waitForStimulusController(page, "#shareCaseModal", "share-case")
   const shareBtn = page.locator(`button[data-share-case-id-value="${caseId}"]`)
   await expect(shareBtn).toBeVisible({ timeout: 15_000 })
   await shareBtn.click()
@@ -311,6 +313,8 @@ test.describe("cases index: share-case modal (Rails select + form POST)", () => 
     const modal = await openCasesIndexShareModalForCase(page, SHARE_CASE_ID)
 
     const teamSelect = modal.locator("#share-case-team")
+    // The team <select> arrives with the modal's Turbo Frame; count its options once it's there.
+    await expect(teamSelect).toBeVisible()
     const options = teamSelect.locator("option")
     expect(await options.count()).toBeGreaterThan(1)
     const value = await options.nth(1).getAttribute("value")
@@ -329,11 +333,12 @@ test.describe("cases index: share-case modal (Rails select + form POST)", () => 
     await page.setViewportSize({ width: 900, height: 900 })
     const modal = await openCasesIndexShareModalForCase(page, SHARE_CASE_ID)
 
+    // The shared-team list arrives with the modal's Turbo Frame, so wait for it rather than counting.
     const shared = modal.locator("#share-case-shared-list [data-team-id]").first()
-    expect(
-      await shared.count(),
+    await expect(
+      shared,
       "seed data must include at least one team already sharing this case for the unshare-selected flow"
-    ).toBeGreaterThan(0)
+    ).toBeVisible()
 
     await shared.click()
     await expect(modal.locator("#unshare-case-submit")).toBeEnabled()

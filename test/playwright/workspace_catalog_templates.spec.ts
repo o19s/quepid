@@ -1,6 +1,6 @@
 import { test, expect, type Page } from "@playwright/test"
 import { playwrightBaseURL } from "./env"
-import { CASE_ID, apiHeaders, deleteCaseViaApi } from "./case_helpers"
+import { CASE_ID, apiHeaders, deleteCaseViaApi, waitForStimulusController } from "./case_helpers"
 
 // Both flows mutate only disposable clones; cleanup also runs after a failed test.
 const caseIds: number[] = []
@@ -197,6 +197,7 @@ test("core sharing preserves selections, errors, persistence and empty states", 
   await cancel()
   // Management pages retain their select/form UI on the same disposable case.
   await page.goto(`cases?q=${id}`)
+  await waitForStimulusController(page, "#shareCaseModal", "share-case")
   await page.locator(`button[data-share-case-id-value="${id}"]`).click()
   await expect(page.locator("#shareCaseModal select#share-case-team")).toBeVisible()
   await expect(page.locator("#share-case-submit")).toBeDisabled()

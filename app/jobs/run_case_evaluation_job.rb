@@ -143,9 +143,14 @@ class RunCaseEvaluationJob < ApplicationJob
   end
 
   def http_error response_code, response_body
-    # Only the start is kept, so don't parse a whole error page to get it.
-    detail = HTML_SANITIZER.sanitize(response_body.to_s[0, 2_000]).squish.truncate(150)
+    detail = body_snippet(response_body)
     "Search engine returned HTTP #{response_code}#{": #{detail}" if detail.present?}"
+  end
+
+  # The start of a response body as text, the clue to what an error page or a proxy's
+  # {"error":...} was. Only the start is kept, so don't parse or squish a whole body to get it.
+  def body_snippet response_body
+    HTML_SANITIZER.sanitize(response_body.to_s[0, 2_000]).squish.truncate(150)
   end
 
   def extract_docs_based_on_engine search_endpoint, response_body
@@ -162,6 +167,9 @@ class RunCaseEvaluationJob < ApplicationJob
     else
       raise "Search engine #{search_endpoint.search_engine} is not supported."
     end
+  rescue FetchService::UnexpectedResponseShape => e
+    # A 200 with JSON of another shape (an empty object, an {"error":...} from a proxy).
+    [ [], "#{e.message}: #{body_snippet(response_body)}" ]
   rescue JSON::ParserError => e
     # A 200 that is not JSON (an HTML gateway page, a truncated or empty body)
     # used to abort the whole run. Record it on this query, the way a mapper
