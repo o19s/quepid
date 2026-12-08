@@ -50,8 +50,11 @@ class FetchService
   end
 
   # Marks the snapshot of a run that raised, so it doesn't look like it's still in progress.
+  # A run that got as far as #complete keeps its snapshot: an error raised after that (every
+  # query errored, a failed broadcast) doesn't undo the snapshot it already saved and pruned for.
   def mark_failed
     return unless @snapshot&.persisted? # never saved (or already destroyed): nothing to mark
+    return if 'Fetch [COMPLETED]' == @snapshot.name
 
     @snapshot.update_columns(name: 'Fetch [FAILED]')
 
@@ -326,7 +329,7 @@ class FetchService
       failed, kept = others.partition { |snapshot| 'Fetch [FAILED]' == snapshot.name }
       snapshots_to_delete = failed.first(excess)
       remaining = excess - snapshots_to_delete.size
-      snapshots_to_delete += kept[1..remaining] if remaining.positive?
+      snapshots_to_delete += kept.drop(1).first(remaining) if remaining.positive?
       snapshots_to_delete = filter_haystack_special_snapshot(snapshots_to_delete)
       snapshots_to_delete.each(&:destroy!)
     end

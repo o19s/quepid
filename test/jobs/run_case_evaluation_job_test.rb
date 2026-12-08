@@ -56,6 +56,60 @@ class RunCaseEvaluationJobTest < ActiveJob::TestCase
     assert_equal [ 'Fetch [FAILED]' ], acase.snapshots.reload.pluck(:name)
   end
 
+  test 'an error raised after the run completed keeps its snapshot as Fetch [COMPLETED]' do
+    acase = cases(:one)
+    atry = tries(:one)
+    acase.scorer = scorers(:'p@10')
+    acase.save!
+    atry.search_endpoint = search_endpoints(:edinburgh_uni_search_api)
+    atry.save!
+    acase.snapshots.destroy_all
+
+    job = RunCaseEvaluationJob.new
+    job.define_singleton_method(:process_case_queries) { |*| nil }
+    job.define_singleton_method(:broadcast_notifications) { |*, **| raise 'broadcast down' }
+
+    assert_raises(RuntimeError) { job.perform(acase, atry) }
+
+    assert_equal [ 'Fetch [COMPLETED]' ], acase.snapshots.reload.pluck(:name)
+  end
+
+  test 'a failure to mark the snapshot failed does not hide the error that ended the run' do
+    acase = cases(:one)
+    atry = tries(:one)
+    acase.scorer = scorers(:'p@10')
+    acase.save!
+    atry.search_endpoint = search_endpoints(:edinburgh_uni_search_api)
+    atry.save!
+
+    job = RunCaseEvaluationJob.new
+    job.define_singleton_method(:process_case_queries) { |*| raise 'boom' }
+    job.define_singleton_method(:initialize_fetch_service) do
+      service = FetchService.new(snapshot_limit: 10)
+      service.define_singleton_method(:mark_failed) { raise ActiveRecord::ConnectionNotEstablished }
+      service
+    end
+
+    error = assert_raises(RuntimeError) { job.perform(acase, atry) }
+    assert_equal 'boom', error.message
+  end
+
+  test 'completing a run under a snapshot limit below one does not raise when only failed snapshots remain' do
+    acase = cases(:one)
+    atry = tries(:one)
+    acase.scorer = scorers(:'p@10')
+    acase.save!
+    acase.snapshots.destroy_all
+    2.times { acase.snapshots.create!(name: 'Fetch [FAILED]', scorer: acase.scorer, try: atry) }
+
+    service = FetchService.new(snapshot_limit: 0)
+    service.instance_variable_set(:@case, acase)
+    service.instance_variable_set(:@snapshot, acase.snapshots.create!(name: 'Fetch [BEGUN]', scorer: acase.scorer, try: atry))
+
+    assert_nothing_raised { service.complete }
+    assert_equal [ 'Fetch [COMPLETED]' ], acase.snapshots.reload.pluck(:name)
+  end
+
   test 'mark_failed does nothing when the snapshot was never saved' do
     service = FetchService.new(snapshot_limit: 3)
     service.instance_variable_set(:@snapshot, Snapshot.new(name: 'Fetch [BEGUN]'))
@@ -259,6 +313,7 @@ class RunCaseEvaluationJobTest < ActiveJob::TestCase
     skipped = errors.count { |error| error.start_with?('Skipped: search endpoint unreachable') }
     assert_equal [ 3, 2 ], [ failed, skipped ]
 
+    assert_equal 'Fetch [COMPLETED]', acase.snapshots.last.name
     assert_scoreless_failed_run acase, 'All 5 queries failed, so this run has no score. First error: Request failed'
   end
 
