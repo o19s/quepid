@@ -45,11 +45,20 @@ class RunCaseEvaluationJob < ApplicationJob
 
     broadcast_notifications(acase, nil, query_count, -1, errored_count: failures.errored)
   rescue StandardError => e
+    mark_snapshot_failed
     broadcast_failure_notifications(acase, query_count, e)
     raise
   end
 
   private
+
+  # Don't leave the snapshot stuck as 'Fetch [BEGUN]' when the run blows up. Best effort:
+  # the database may be what failed, and a cleanup error must not hide the one that ended the run.
+  def mark_snapshot_failed
+    @fetch_service&.mark_failed
+  rescue StandardError => e
+    Rails.logger.error("RunCaseEvaluationJob could not mark its snapshot failed: #{e.message}")
+  end
 
   def run_failures
     errored = @fetch_service.errored_queries
