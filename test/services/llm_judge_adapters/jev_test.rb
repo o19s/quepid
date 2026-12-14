@@ -80,6 +80,60 @@ module LlmJudgeAdapters
         assert_match(/run it from a book/, from_pair.message)
       end
 
+      def state_for document_fields
+        query_doc_pair.document_fields = document_fields
+        envelope(scale: JudgeScale.for(book))[:body][:state]
+      end
+
+      def fields name, count, value
+        (1..count).to_h { |i| [ "#{name}_#{i}", value ] }
+      end
+
+      # As close to the limit as cutting every long field by the same amount gets.
+      def assert_fills_state state
+        assert_includes (Jev::MAX_STATE_CHARS - 100)..Jev::MAX_STATE_CHARS, state.to_json.length
+      end
+
+      test 'a state over the limit is cut to it by shortening only the long fields' do
+        state = state_for(fields('body', 21, 'x' * 4_000).merge(fields('meta', 5, 'red')))
+
+        assert_fills_state state
+        assert_equal 1, state[:document].values_at(*fields('body', 21, nil).keys).uniq.size
+        assert state[:document]['body_1'].end_with?(Jev::TRUNCATION_MARKER)
+        assert_equal fields('meta', 5, 'red'), state[:document].slice(*fields('meta', 5, nil).keys)
+      end
+
+      test 'a state over the limit is cut to it when no field is over the field limit' do
+        assert_fills_state state_for(fields('body', 25, 'x' * 3_500).merge(fields('meta', 25, 'red')))
+      end
+
+      test 'text that JSON escaping doubles is not cut by more than the limit asks' do
+        state = state_for(fields('body', 20, '"' * 4_000).merge('id' => 'SKU-1'))
+
+        assert_fills_state state
+        assert_equal 'SKU-1', state[:document]['id']
+      end
+
+      test 'a state under the limit keeps its fields whole' do
+        document = fields('body', 19, 'x' * 4_000)
+
+        assert_equal document, state_for(document)[:document]
+      end
+
+      test 'a value is never cut to something longer than itself' do
+        document = fields('meta', 5_000, 'red')
+
+        assert_operator document.to_json.length, :>, Jev::MAX_STATE_CHARS
+        assert_equal document, state_for(document)[:document]
+      end
+
+      test 'a state the document cannot bring under the limit still shortens the document' do
+        query_doc_pair.information_need = 'x' * Jev::MAX_STATE_CHARS
+
+        assert_equal({ 'body' => Jev::TRUNCATION_MARKER, 'id' => 'SKU-1' }, state_for({ 'body' => 'x' * 4_000, 'id' => 'SKU-1' })[:document])
+        assert_empty state_for({})[:document]
+      end
+
       test 'an oversized document field is capped rather than left to 422' do
         query_doc_pair.document_fields = { 'body' => 'x' * 9_000 }
         state = envelope(scale: JudgeScale.for(book))[:body][:state]

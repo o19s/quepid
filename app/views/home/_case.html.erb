@@ -8,7 +8,7 @@
   <td><%= kase.queries_count %></td>
   <td>
     <% unless kase.last_score.blank? %>
-      <%= number_with_precision(kase.last_score.score, precision: 2) %>
+      <%= render 'shared/case_score_value', score: kase.last_score %>
     <% end %>
   </td>
   <td>

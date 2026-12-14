@@ -97,6 +97,31 @@ export async function gotoCase(
 }
 
 /**
+ * Waits until the Stimulus controller `identifier` is connected to the element matching
+ * `selector`. Rails pages lazy-load their controllers (`lazyLoadControllersFrom`), so a
+ * button can be visible and clickable before the controller that handles it has connected:
+ * a Bootstrap modal opened that early never runs the controller's `show.bs.modal` action.
+ */
+export async function waitForStimulusController(
+  page: Page,
+  selector: string,
+  identifier: string
+): Promise<void> {
+  await page.waitForFunction(
+    ([sel, id]) => {
+      const element = document.querySelector(sel)
+      const app = (
+        window as unknown as {
+          Stimulus?: { getControllerForElementAndIdentifier(e: Element, i: string): unknown }
+        }
+      ).Stimulus
+      return !!(element && app?.getControllerForElementAndIdentifier(element, id))
+    },
+    [selector, identifier] as const
+  )
+}
+
+/**
  * Wait until both `.search-feedback` elements are hidden (queries finished
  * running). Fails rather than continuing on a timeout, so later steps never
  * race an unsettled page.
