@@ -113,7 +113,7 @@ export function createBookSyncRuntime({ logger = console } = {}) {
         logger.error("Failed to sync book query_doc_pairs:", error)
       }
       throw new Error(
-        "Book auto-sync could not submit all new results. Retry the search after the book's current job finishes.",
+        "Book auto-sync could not accept new case results. Retry the search after the book's current case book sync finishes.",
         { cause: error }
       )
     }

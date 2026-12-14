@@ -110,6 +110,37 @@ class BookTest < ActiveSupport::TestCase
     end
   end
 
+  describe 'judge_activity_for' do
+    let(:book) { books(:james_bond_movies) }
+    let(:pairs) { book.query_doc_pairs.first(3) }
+
+    it "counts each day of a judge's sparkline" do
+      travel_to Time.utc(2026, 6, 15, 12) do
+        pairs[0].judgements.create!(user: users(:matt), rating: 1)
+        pairs[1].judgements.create!(user: users(:matt), rating: 0, updated_at: 2.days.ago)
+        pairs[2].judgements.create!(user: users(:matt), rating: 1, updated_at: 2.days.ago)
+        pairs[0].judgements.create!(user: users(:jane), rating: 1, updated_at: 6.days.ago)
+
+        activity = book.judge_activity_for([ users(:matt).id, users(:jane).id ], days: 7)
+
+        assert_equal [ 0, 0, 0, 0, 2, 0, 1 ], activity[users(:matt).id][:sparkline].pluck(:count)
+        assert_equal [ 1, 0, 0, 0, 0, 0, 0 ], activity[users(:jane).id][:sparkline].pluck(:count)
+      end
+    end
+
+    it 'leaves a judgement older than the window out of the sparkline but not the total' do
+      travel_to Time.utc(2026, 6, 15, 12) do
+        pairs[0].judgements.create!(user: users(:matt), rating: 1, updated_at: 7.days.ago)
+        pairs[1].judgements.create!(user: users(:matt), rating: 1, updated_at: 6.days.ago)
+
+        activity = book.judge_activity_for([ users(:matt).id ], days: 7)[users(:matt).id]
+
+        assert_equal [ 1, 0, 0, 0, 0, 0, 0 ], activity[:sparkline].pluck(:count)
+        assert_equal 2, activity[:count]
+      end
+    end
+  end
+
   describe 'judge_activity_rows' do
     let(:book) { books(:james_bond_movies) }
 

@@ -1,0 +1,15 @@
+<%# locals: (query_count:, failure: nil, errored_count: 0) %>
+<%# How a finished Run Case Job went, shared by the general and case-specific notifications. %>
+<% if failure %>
+  <div class="alert alert-danger" role="alert">
+    Run Case Job failed: <%= failure %>
+  </div>
+<% elsif errored_count.positive? %>
+  <div class="alert alert-warning" role="alert">
+    Run Case Job has completed, but <code><%= errored_count %></code> of <code><%= query_count %></code> queries failed and were left out of the score.
+  </div>
+<% else %>
+  <div class="alert alert-info" role="alert">
+    Run Case Job has completed.
+  </div>
+<% end %>

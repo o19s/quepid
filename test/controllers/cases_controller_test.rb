@@ -215,6 +215,18 @@ class CasesControllerTest < ActionDispatch::IntegrationTest
     assert_select 'tbody tr time[data-local="time-ago"][datetime=?]', run_at.utc.iso8601
   end
 
+  test 'index shows No score, not 0, when the latest run recorded no score' do
+    kase = Case.create!(case_name: 'Failed latest run', owner: user)
+    kase.scores.create!(try: kase.tries.first, score: 0.5, user: user, updated_at: 1.day.ago)
+    kase.scores.create!(try: kase.tries.first, score: nil, user: user)
+
+    get cases_url(q: 'Failed latest run')
+
+    assert_response :success
+    assert_select 'tbody tr td', text: 'No score'
+    assert_select 'tbody tr td', text: '0.000', count: 0
+  end
+
   test 'index archive confirmation says where archived cases go' do
     Case.create!(case_name: 'Archive hint', owner: user)
 
