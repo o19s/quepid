@@ -160,6 +160,28 @@ class RunCaseEvaluationJobTest < ActiveJob::TestCase
     assert_equal 6, names.count('Fetch [FAILED]')
   end
 
+  test 'a failed run prunes a run abandoned in progress before any completed snapshot, even the oldest' do
+    acase, service = case_at_snapshot_limit_with_in_progress_snapshot(created_at: 13.hours.ago)
+
+    service.mark_failed
+
+    names = acase.snapshots.reload.pluck(:name)
+    assert_equal 10, names.size
+    assert_equal 9, names.count('Fetch [COMPLETED]')
+    assert_equal [ 'Fetch [FAILED]' ], names - [ 'Fetch [COMPLETED]' ]
+  end
+
+  test 'pruning leaves a recent in-progress snapshot alone: another run of the case may still be going' do
+    acase, service = case_at_snapshot_limit_with_in_progress_snapshot(created_at: 1.hour.ago)
+
+    service.mark_failed
+
+    names = acase.snapshots.reload.pluck(:name)
+    assert_equal 11, names.size
+    assert_includes names, 'Fetch [BEGUN]'
+    assert_equal 9, names.count('Fetch [COMPLETED]')
+  end
+
   test 'job is configured with bulk_processing queue' do
     assert_equal 'bulk_processing', RunCaseEvaluationJob.queue_name
   end
@@ -417,6 +439,22 @@ class RunCaseEvaluationJobTest < ActiveJob::TestCase
     assert_nil failed_run.score
     assert_equal RunCaseEvaluationJob::ANNOTATION_SOURCE, failed_run.annotation.source
     message_parts.each { |part| assert_includes failed_run.annotation.message, part }
+  end
+
+  # A case whose oldest snapshot is an in-progress 'Fetch [BEGUN]' created at created_at, then nine
+  # completed ones, and a FetchService whose own run is under way (one over the default limit of 10).
+  def case_at_snapshot_limit_with_in_progress_snapshot created_at:
+    acase = cases(:one)
+    atry = tries(:one)
+    acase.update!(scorer: scorers(:'p@10'))
+    acase.snapshots.destroy_all
+    acase.snapshots.create!(name: 'Fetch [BEGUN]', scorer: acase.scorer, try: atry, created_at: created_at)
+    9.times { acase.snapshots.create!(name: 'Fetch [COMPLETED]', scorer: acase.scorer, try: atry) }
+
+    service = FetchService.new
+    service.instance_variable_set(:@case, acase)
+    service.instance_variable_set(:@snapshot, acase.snapshots.create!(name: 'Fetch [BEGUN]', scorer: acase.scorer, try: atry))
+    [ acase, service ]
   end
 
   def use_solr_endpoint atry, url

@@ -7,7 +7,7 @@ class RunCaseEvaluationJob < ApplicationJob
   queue_as :bulk_processing
 
   # for now let's minimize simultaneous jobs, but we can wait a long time before running them.
-  limits_concurrency to: 2, key: 'RunCaseEvaluationJob', duration: 12.hours
+  limits_concurrency to: 2, key: 'RunCaseEvaluationJob', duration: FetchService::ABANDONED_AFTER
 
   # Raised when no query got a usable response, so the run had nothing to score. Failing
   # the job records the run in Solid Queue (admin/jobs) rather than letting it pass as done.

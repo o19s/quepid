@@ -21,6 +21,13 @@ class FetchService
   # Snapshot names marking how a fetch run ended.
   COMPLETED_NAME = 'Fetch [COMPLETED]'
   FAILED_NAME = 'Fetch [FAILED]'
+  # Names a snapshot carries while its run is still going.
+  IN_PROGRESS_NAMES = [
+    'Fetch [BEGUN]', 'Fetch [PREPARE_SCORE]', 'Fetch [CHECKING SNAPSHOTS COUNT]', 'Fetch [CHECKING WEBREQUESTS COUNT]'
+  ].freeze
+  # A run still in progress after this long died without reaching its rescue (a killed worker,
+  # out of memory). RunCaseEvaluationJob's concurrency lock expires after the same duration.
+  ABANDONED_AFTER = 12.hours
 
   def initialize opts = {}
     # In late December 2025 we added a switch to disable tracking of web requests
@@ -313,18 +320,18 @@ class FetchService
   # Keep the first snapshot, and the most recents, deleting the ones out of the middle.
   # Not the best sampling!
   # The snapshot being built by this fetch is never a candidate: it is still in use.
-  # Failed runs are dropped first, so they never push completed snapshots out. With
-  # evict_completed: false only failed ones are pruned, so the case may briefly sit
-  # above snapshot_limit until the next completed run.
+  # Failed and abandoned runs are dropped first, so they never push completed snapshots out.
+  # With evict_completed: false only those are pruned, so the case may briefly sit above
+  # snapshot_limit until the next completed run.
   def delete_extra_snapshots kase, evict_completed: true
     others = kase.snapshots.where.not(id: @snapshot.id).order(:created_at, :id).to_a
 
     excess = others.size + 1 - @options[:snapshot_limit]
     return unless excess.positive?
 
-    failed, not_failed = others.partition { |snapshot| FAILED_NAME == snapshot.name }
-    snapshots_to_delete = failed.first(excess)
-    snapshots_to_delete += not_failed.drop(1).first(excess - snapshots_to_delete.size) if evict_completed
+    dead, live = others.partition { |snapshot| dead_run?(snapshot) }
+    snapshots_to_delete = dead.first(excess)
+    snapshots_to_delete += live.drop(1).first(excess - snapshots_to_delete.size) if evict_completed
     filter_haystack_special_snapshot(snapshots_to_delete).each(&:destroy!)
   end
 
@@ -435,6 +442,14 @@ class FetchService
   end
 
   private
+
+  # A run that failed, or that was left in progress long enough ago that it must have died.
+  # A younger in-progress snapshot may belong to another run of this case still going.
+  def dead_run? snapshot
+    return true if FAILED_NAME == snapshot.name
+
+    IN_PROGRESS_NAMES.include?(snapshot.name) && snapshot.created_at < ABANDONED_AFTER.ago
+  end
 
   # The documents list at path in a parsed response, which a 200 of another shape lacks.
   def docs_list response, *path
