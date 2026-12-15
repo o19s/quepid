@@ -36,6 +36,8 @@ Restate the request as a contract and show it before any write:
   Index-time and unsupported changes are out of scope; list them in the contract.
 - **Detectable effect**: the smallest case-score change these queries can show (Evidence rules).
   If the target is below it, say so now: the outcome can at best be "met on the point estimate".
+- **Query mix**: which kinds of search the queries cover (`list_queries`: brand or model number,
+  vague, misspelled, long). A result speaks only for the kinds present; name the missing ones.
 
 Done when the user has the contract and every open reading (target type, budget counting) has an
 answer. A request that already fixes them needs only the restated contract.
@@ -84,6 +86,8 @@ Group the queries into **failure types**, each mapped to a change family:
 | right words, wrong order (phrase intent) | phrase boost, rescore weight or window |
 | brand or model-number queries | weight on the identifier fields |
 | results from the wrong category | category field weight |
+| misspelled queries miss | typo tolerance (fuzzy matching, spellcheck) where the endpoint has it |
+| popular items ranked below obscure ones | popularity boost on an indexed field (index-time if the field is missing) |
 
 Done when every diagnosed query has a failure type or "judging gap", and every failure type has a
 **hypothesis**: one change, and which queries should move which way.
@@ -108,6 +112,11 @@ book holds them as judgements and ranks humans first. Protect them before any ju
 4. `run_book_judges` with the book (AI judges set to auto-run may already have started).
 5. Poll `book_judging_status` until `populating` is false and no judge is `running`.
 6. Re-run the baseline (free) and re-capture step 3; compare only runs scored on the same ratings.
+7. **Check the AI judge against people**: page `list_judgements` for the book (`after_id`,
+   `limit`), skipping null ratings. On pairs judged by both a person and an AI judge (`user_id` =
+   an `ai_judge_id` from `book_judging_status`), report exact agreement and, on a graded scale,
+   agreement within one grade. Below 80% (within one grade on a graded scale) the judge **agrees
+   poorly**; with fewer than ~30 shared pairs it is **unchecked**, a caveat for the report.
 
 Judge between rounds, never in the middle of one. No book, or no AI judge: list the unrated
 documents for a person to rate in Quepid and carry on. Done when the gap is judged or listed.
@@ -127,9 +136,22 @@ the new run.
   unreachable or the worker stopped. Stop queuing, tell the user, re-run free once it is fixed.
   Stalled snapshots may still count toward the 10 Quepid keeps.
 
-Work in rounds: a **screening** round (up to ~5 single-change tries off the baseline), then a
-**combine** round stacking the changes that won. Keep the last 1–2 runs of the budget for step 8.
-Done when every try of the round has a completed snapshot.
+Work in rounds:
+
+- **screening**: up to ~5 single-change tries off the baseline, one per hypothesis. When failure
+  types compete for the budget, take field weights first, then boosts, then match strictness,
+  unless the diagnosis ranks one higher.
+- **refine**: for a numeric setting whose change won (a field weight, `mm`, a rescore weight), try
+  2–3 more values on the winning side, e.g. half and double the step, each off the winning try's
+  parent with only that value changed. Keep a `value → tune score` table and put each next value
+  between the two best. At most 3 values per setting, counted in the budget; finish one setting
+  before refining the next. A refine round that beats nothing still leaves its setting's winner in
+  place and does not count toward step 7's stop rule. This is the small-budget stand-in for
+  Bayesian optimisation (below).
+- **combine**: stack the refined winners.
+
+Keep the last 1–2 runs of the budget for step 8. Done when every try of the round has a completed
+snapshot.
 
 ## 7. Compare
 
@@ -157,7 +179,10 @@ score against the target. Done when the winner is confirmed or reported as tuned
 - the history table extended with every new try: hypothesis, change, tune delta, verdict;
 - the best try: number, name, settings; tune, holdout and full case score versus baseline;
 - the outcome: **met** (confirmed, full score over target, beyond the detectable effect),
-  **met on the point estimate** (over target but not confirmed or inside noise), or **not met**;
+  **met on the point estimate** (over target but not confirmed, inside noise, or AI judging ran in
+  step 5 with a judge that agrees poorly), or **not met**; name an unchecked judge as a caveat;
+- confirmed is offline: the change still needs an online test on a share of real traffic before a
+  full rollout, which Quepid does not run;
 - out-of-scope allowed changes and why; judging done (pairs, judges) and gaps left.
 
 Quepid opens a case on its newest try: if the best try is older, offer a final `create_try` with
@@ -173,6 +198,16 @@ Computed from per-query scores already fetched:
 - **Detectable effect**: half the width of that interval for two existing snapshots of neighbouring
   tries in the history; with ~100 queries it is often larger than a few percent.
 - **Winner's curse**: the best of many tries on the same queries beats the baseline by chance. The
-  holdout is the answer; report how many tries the winner was picked from.
+  holdout is the answer; report how many tries the winner was picked from, refine runs included.
 - **Unrated drift**: a delta that comes with a higher unrated share is not evidence until the gap
   is judged.
+
+## Why not Bayesian optimisation
+
+Bayesian optimisation fits a model of score over the settings and runs next where improvement is
+most likely; it suits tuning many interacting dials in far fewer runs than a grid. It is not used
+here: the budget is a handful of user-approved runs while a model over several settings needs tens;
+no tool fits one, so the agent would only guess its shape; and every extra run on the tune half
+feeds the winner's curse, so gains below the detectable effect cannot be told from fitting the tune
+queries. A server-side sweep tool, or an external optimiser with a budget of tens of runs scored on
+the tune half and confirmed once on the holdout, would make it worthwhile.
