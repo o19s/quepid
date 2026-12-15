@@ -29,8 +29,8 @@ class RunCaseEvaluationJob < ApplicationJob
 
   def perform acase, atry, user: nil
     @case = acase
-    query_count = acase.queries.count
     @fetch_service = initialize_fetch_service
+    query_count = acase.queries.count
     @fetch_service.begin(acase, atry)
 
     process_case_queries(acase, atry, query_count)
@@ -45,7 +45,7 @@ class RunCaseEvaluationJob < ApplicationJob
 
     broadcast_notifications(acase, nil, query_count, -1, errored_count: failures.errored)
   rescue StandardError => e
-    mark_snapshot_failed
+    mark_snapshot_failed # @fetch_service is nil if FetchService.new itself raised
     broadcast_failure_notifications(acase, query_count, e)
     raise
   end

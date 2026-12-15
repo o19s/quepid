@@ -58,17 +58,8 @@ class FetchService
 
     @snapshot.update_columns(name: 'Fetch [FAILED]')
 
-    delete_extra_failed_snapshots @case
-  end
-
-  # Failed runs never evict completed snapshots: only older 'Fetch [FAILED]' ones are pruned,
-  # keeping at most snapshot_limit of the case's snapshots when there are failed ones to drop.
-  def delete_extra_failed_snapshots kase
-    excess = kase.snapshots.count - @options[:snapshot_limit]
-    return unless excess.positive?
-
-    failed = kase.snapshots.where(name: 'Fetch [FAILED]').where.not(id: @snapshot.id).order(:created_at, :id).to_a
-    filter_haystack_special_snapshot(failed.first(excess)).each(&:destroy!)
+    # A failed run never evicts completed snapshots: only older failed ones make room for it.
+    delete_extra_snapshots @case, evict_completed: false
   end
 
   # should be in some other service!
@@ -316,23 +307,23 @@ class FetchService
     @snapshot.save!
   end
 
-  def delete_extra_snapshots kase
-    # Keep the first snapshot, and the most recents, deleting the ones out of the middle.
-    # Not the best sampling!
-    # The snapshot being built by this fetch is never a candidate: it is still in use by #complete.
+  # Keep the first snapshot, and the most recents, deleting the ones out of the middle.
+  # Not the best sampling!
+  # The snapshot being built by this fetch is never a candidate: it is still in use.
+  # Failed runs are dropped first, so they never push completed snapshots out. With
+  # evict_completed: false only failed ones are pruned, so the case may briefly sit
+  # above snapshot_limit until the next completed run.
+  def delete_extra_snapshots kase, evict_completed: true
     others = kase.snapshots.where.not(id: @snapshot.id).order(:created_at, :id).to_a
 
     excess = others.size + 1 - @options[:snapshot_limit]
+    return unless excess.positive?
 
-    if excess.positive?
-      # Failed runs are dropped first, so they never push completed snapshots out.
-      failed, kept = others.partition { |snapshot| 'Fetch [FAILED]' == snapshot.name }
-      snapshots_to_delete = failed.first(excess)
-      remaining = excess - snapshots_to_delete.size
-      snapshots_to_delete += kept.drop(1).first(remaining) if remaining.positive?
-      snapshots_to_delete = filter_haystack_special_snapshot(snapshots_to_delete)
-      snapshots_to_delete.each(&:destroy!)
-    end
+    failed, kept = others.partition { |snapshot| 'Fetch [FAILED]' == snapshot.name }
+    snapshots_to_delete = failed.first(excess)
+    remaining = excess - snapshots_to_delete.size
+    snapshots_to_delete += kept.drop(1).first(remaining) if evict_completed && remaining.positive?
+    filter_haystack_special_snapshot(snapshots_to_delete).each(&:destroy!)
   end
 
   def delete_extra_web_requests kase
