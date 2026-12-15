@@ -18,6 +18,10 @@ class FetchService
   HAYSTACK_PUBLIC_CASE = 6789
   SPECIAL_SNAPSHOTS_TO_PRESERVE = [ 2471, 2473 ].freeze
 
+  # Snapshot names marking how a fetch run ended.
+  COMPLETED_NAME = 'Fetch [COMPLETED]'
+  FAILED_NAME = 'Fetch [FAILED]'
+
   def initialize opts = {}
     # In late December 2025 we added a switch to disable tracking of web requests
     # and if in six months we haven't flipped that for some specific
@@ -54,11 +58,10 @@ class FetchService
   # query errored, a failed broadcast) doesn't undo the snapshot it already saved and pruned for.
   def mark_failed
     return unless @snapshot&.persisted? # never saved (or already destroyed): nothing to mark
-    return if 'Fetch [COMPLETED]' == @snapshot.name
+    return if COMPLETED_NAME == @snapshot.name
 
-    @snapshot.update_columns(name: 'Fetch [FAILED]')
+    @snapshot.update_columns(name: FAILED_NAME)
 
-    # A failed run never evicts completed snapshots: only older failed ones make room for it.
     delete_extra_snapshots @case, evict_completed: false
   end
 
@@ -303,7 +306,7 @@ class FetchService
       delete_extra_web_requests @case
     end
 
-    @snapshot.name = 'Fetch [COMPLETED]'
+    @snapshot.name = COMPLETED_NAME
     @snapshot.save!
   end
 
@@ -319,10 +322,9 @@ class FetchService
     excess = others.size + 1 - @options[:snapshot_limit]
     return unless excess.positive?
 
-    failed, kept = others.partition { |snapshot| 'Fetch [FAILED]' == snapshot.name }
+    failed, not_failed = others.partition { |snapshot| FAILED_NAME == snapshot.name }
     snapshots_to_delete = failed.first(excess)
-    remaining = excess - snapshots_to_delete.size
-    snapshots_to_delete += kept.drop(1).first(remaining) if evict_completed && remaining.positive?
+    snapshots_to_delete += not_failed.drop(1).first(excess - snapshots_to_delete.size) if evict_completed
     filter_haystack_special_snapshot(snapshots_to_delete).each(&:destroy!)
   end
 
