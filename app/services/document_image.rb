@@ -54,9 +54,9 @@ class DocumentImage
   private
 
   # `image` wins over `thumb`, as for the chat judges (Base#image_url_for); a data: URL counts here
-  # because the bytes are already in hand.
+  # because the bytes are already in hand. An untouched Test & Refine pair has "" for its fields.
   def source_in document_fields
-    fields = document_fields.to_h
+    fields = (document_fields.presence || {}).to_h
     [ fields['image'], fields['thumb'] ]
       .map { |value| value.to_s.strip.sub(%r{\Ahttps?(?=://)}i, &:downcase) } # HTTP:// trips URI parsing downstream
       .find { |value| value.start_with?('http://', 'https://', 'data:image/') }
@@ -106,7 +106,8 @@ class DocumentImage
   def resize bytes
     raise Skipped, 'it is not a PNG, JPEG, WebP, GIF or AVIF image' unless supported_format?(bytes)
 
-    header = Vips::Image.new_from_buffer(bytes, '')
+    # Measured as displayed: thumbnail_buffer applies the EXIF orientation before fitting the box.
+    header = Vips::Image.new_from_buffer(bytes, '').autorot
     width = header.width
     height = header.height
     raise Skipped, 'the image is too large to process' if width * height > MAX_PIXELS

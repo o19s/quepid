@@ -107,6 +107,16 @@ class DocumentImageTest < ActiveSupport::TestCase
       assert_equal [ 300, 450 ], [ image.width, image.height ]
     end
 
+    test 'measures a rotated phone photo as it is displayed, not as it is stored' do
+      stored = Vips::Image.black(400, 300, bands: 3).mutate { |m| m.set_type!(GObject::GINT_TYPE, 'orientation', 6) }
+      serve stored.jpegsave_buffer
+
+      image, skipped = load({ 'image' => URL })
+
+      assert_nil skipped
+      assert_equal [ 300, 400 ], [ image.width, image.height ]
+    end
+
     test 'accepts an image that lands exactly on the provider minimum' do
       serve encoded(560, 400)
 
@@ -158,6 +168,11 @@ class DocumentImageTest < ActiveSupport::TestCase
     test 'nothing to send and nothing to say when the document has no usable image' do
       assert_equal [ nil, nil ], load({ 'title' => 'No image' })
       assert_equal [ nil, nil ], load({ 'image' => '/relative.png' })
+    end
+
+    test 'nothing to send for the empty fields of an untouched Test & Refine pair' do
+      assert_equal [ nil, nil ], load('')
+      assert_equal [ nil, nil ], load(nil)
     end
 
     test 'uses a base64 data: URL without downloading anything' do
