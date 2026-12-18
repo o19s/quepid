@@ -30,6 +30,25 @@ class RatingsImporterTest < ActiveSupport::TestCase
       assert_equal 'Mexican Food', rating.query.query_text
     end
 
+    test 'keeps only the last row when a query and document are repeated' do
+      query = queries(:import_ratings_query)
+      existing = ratings(:import_rating_1)
+      rows = [
+        { query_text: query.query_text, doc_id: existing.doc_id, rating: '3' },
+        { query_text: query.query_text, doc_id: existing.doc_id, rating: existing.rating.to_i.to_s },
+        { query_text: 'repeated', doc_id: 'dup-doc', rating: '1' },
+        { query_text: 'repeated', doc_id: ' dup-doc ', rating: '4' },
+        { query_text: 'repeated', doc_id: 'dup-doc', rating: '' }
+      ]
+      original_rating = existing.rating
+
+      RatingsImporter.new(query.case, rows, format: :hash, force: true).import
+
+      assert_equal original_rating, existing.reload.rating
+      imported = query.case.queries.find_by(query_text: 'repeated').ratings
+      assert_equal [ 4 ], imported.map(&:rating)
+    end
+
     test 'strips header row when configured with :drop_header true' do
       ratings = [
         { query_text: 'query_text', doc_id: 'doc_id', rating: 'rating' },

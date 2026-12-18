@@ -10,7 +10,7 @@
       <li class="list-group-item">Export just the <%= link_to 'judgement data', api_book_judgements_path(@book, format: :csv) %> in CSV format.  This will take a bit but you will download a CSV file, useful for your own analysis.</li>
 
       <li class="list-group-item">Export the entire Book in JSON format.
-        <%= render 'books/export_status', book: @book %>
+        <%= render 'books/export_status', book: @book, exporting: @exporting %>
       </li>
       <li class="list-group-item">
         <p>

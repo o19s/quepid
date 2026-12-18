@@ -181,6 +181,18 @@ class CaseScoreManagerTest < ActiveSupport::TestCase
         end
       end
 
+      test 'never updates a recent scoreless row from a failed run in place' do
+        the_case.scores.update_all user_id: user.id, try_id: the_try.id, scorer_id: the_case.scorer.id,
+                                   score: nil, updated_at: 1.minute.ago
+        failed_run = the_case.last_score
+        score_data[:scorer_id] = the_case.scorer.id
+
+        assert_difference 'the_case.scores.count', 1 do
+          assert_not_equal failed_run.id, service.update(score_data).id
+        end
+        assert_nil failed_run.reload.score
+      end
+
       test 'creates a new score when the last score points at a deleted try' do
         the_case.scores.update_all user_id: user.id, scorer_id: the_case.scorer.id, updated_at: 1.minute.ago
         the_case.scores.update_all try_id: 0

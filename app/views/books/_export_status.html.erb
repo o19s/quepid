@@ -1,10 +1,12 @@
 <%# Also broadcast from ExportBookJob, rendered without a request: nothing here may depend on current_user, the session or the request. The form relies on Turbo sending the page's CSRF meta token, so keep it a Turbo submission. %>
+<%# locals: (book:, exporting: false, failed: false) %>
+<%# exporting: whether an export is under way, from ExportBookJob.exporting? or the broadcasting job itself. %>
 <div id="<%= dom_id(book, :export_status) %>">
-  <% if local_assigns[:failed] %>
+  <% if failed %>
     <p class="text-danger mb-1">The last export failed. Please try again.</p>
   <% end %>
-  <% if book.export_job %>
-    The book is currently being exported.  The status is <code><%= book.export_job %></code>.
+  <% if exporting %>
+    The book is currently being exported.
   <% else %>
     <%= button_to "#{book.export_file.present? ? 'Re-Export' : 'Export'}", books_export_path(book), method: :put, class: "btn btn-outline-primary btn-sm" %>
   <% end %>

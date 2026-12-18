@@ -27,19 +27,20 @@ class BookExportContractTest < ActionDispatch::IntegrationTest
   }.freeze
 
   ENTRYPOINTS.each do |name, request|
-    test "#{name}: first request enqueues one job and marks the book queued" do
+    test "#{name}: first request enqueues one job" do
       request.call(self)
 
       assert_enqueued_jobs 1, only: ExportBookJob
       assert_enqueued_with(job: ExportBookJob, args: [ book ])
-      assert book.reload.export_job.start_with?('queued at')
     end
 
     test "#{name}: duplicate request reports progress and does not enqueue again" do
       request.call(self)
+      # The test adapter keeps no Solid Queue row, so stand one in for the queued export.
+      queued_solid_queue_job ExportBookJob, book
       message = request.call(self)
 
-      assert_match(/\ACurrently exporting book as file\.  Status is queued at/, message)
+      assert_equal 'Currently exporting book as file.', message
       assert_enqueued_jobs 1, only: ExportBookJob
     end
   end

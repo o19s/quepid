@@ -467,6 +467,7 @@ class SampleData < Thor
     osc.members << osc_ai_judge unless osc.members.include?(osc_ai_judge)
     osc.cases << tens_of_queries_case unless osc.cases.include?(tens_of_queries_case)
     osc.search_endpoints << statedecoded_solr_endpoint unless osc.search_endpoints.include?(statedecoded_solr_endpoint)
+    osc.embedders << minilm_embedder unless osc.embedders.include?(minilm_embedder)
     print_step 'End of seeding teams................'
 
     # Books
@@ -481,7 +482,10 @@ class SampleData < Thor
     # Attached, not auto-run: it judges when someone starts it from the book.
     star_movies_book.ai_judges << osc_ai_judge unless star_movies_book.ai_judges.include?(osc_ai_judge)
     star_movies_book.save
-    solr_case.update book: star_movies_book
+    # Sync both ways, as creating a book from a case defaults to. The case was created
+    # without a book, which switched both flags off (Case#reset_sync_flags_without_book). With them
+    # on, the judgements seeded below reach the case's ratings through their own sync jobs.
+    solr_case.update book: star_movies_book, auto_populate_book_pairs: true, auto_populate_case_judgements: true
     populate_book_from_case_run star_movies_book, solr_case, realistic_activity_user if star_movies_book.query_doc_pairs.none?
 
     seed_star_movies_judgements star_movies_book, osc_member_user, realistic_activity_user

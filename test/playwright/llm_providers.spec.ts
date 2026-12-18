@@ -1,12 +1,12 @@
 import { test, expect } from "@playwright/test"
 import { createServer, Server } from "node:http"
-import { apiHeaders } from "./case_helpers"
+import { apiHeaders, createConnectionViaApi, deleteConnectionViaApi } from "./case_helpers"
 
 let server: Server
-// The fixture provider's URL used to be set through the AI judge form's JSON tab, which is
-// gone; it waits for the connection rework (see the fixme below).
-// eslint-disable-next-line @typescript-eslint/no-unused-vars
 let providerUrl: string
+// One connection per provider the test switches between: the judge's provider comes from its
+// connection. Jev's is this file's fixture server; OpenAI's and Ollama's are never called.
+const connections: Record<string, string> = {}
 let judgeId: string | undefined
 let bookId: number | undefined
 let mode = "success"
@@ -73,6 +73,14 @@ test.afterAll(async ({ browser }) => {
         errors.push(error)
       }
     }
+    // Last: a connection can't be deleted while the judge uses it.
+    for (const connectionId of Object.values(connections)) {
+      try {
+        await deleteConnectionViaApi(page, connectionId)
+      } catch (error) {
+        errors.push(error)
+      }
+    }
   } finally {
     await context.close()
     await new Promise<void>((resolve) => server.close(() => resolve()))
@@ -80,22 +88,38 @@ test.afterAll(async ({ browser }) => {
   if (errors.length) throw new AggregateError(errors, "Provider fixture cleanup failed")
 })
 
-// Broken since AI judges moved to connections (#1897): this never picks a connection, so
-// Save is refused. Rework it to create a connection (to the fixture provider, where one is
-// used) and pick it in the form, then drop the fixme.
-test.fixme("provider switching, image preference persistence, scale gating and Jev transport", async ({
+test("provider switching, image preference persistence, scale gating and Jev transport", async ({
   page
 }) => {
   test.setTimeout(60000)
+  await page.goto("ai_judges")
+  for (const [provider, base_url, auth_scheme] of [
+    ["typesafe_jev", providerUrl, "bearer"],
+    ["openai", "https://api.openai.com", "bearer"],
+    ["ollama", "http://ollama:11434", "none"]
+  ]) {
+    connections[provider] = await createConnectionViaApi(page, {
+      name: `${name} ${provider}`,
+      provider,
+      base_url,
+      auth_scheme,
+      ...(auth_scheme === "bearer" ? { secret: "fixture-key" } : {})
+    })
+  }
+  const connection = page.getByLabel("Connection", { exact: true })
+  const provider = page.getByLabel("Llm Provider", { exact: true })
   await page.goto("ai_judges/new")
   await page.getByLabel("Name", { exact: true }).fill(name)
   const images = page.getByLabel("Judge with images")
   await expect(images).toBeChecked()
-  await page.getByLabel("Llm Provider", { exact: true }).selectOption("typesafe_jev")
+  await connection.selectOption(connections.typesafe_jev)
+  await expect(provider).toHaveValue("typesafe_jev")
   await expect(images).toBeDisabled()
   await expect(images).not.toBeChecked()
   await expect(page.getByRole("button", { name: "Run Prompt", exact: true })).toBeDisabled()
-  await expect(page.locator("#judge_options_llm_model")).toHaveJSProperty("readOnly", true)
+  // Jev's model is filled in from its preset, and stays editable (#1897).
+  await expect(page.locator("#judge_options_llm_model")).toHaveValue("jev-latest")
+  await expect(page.locator("#judge_options_llm_model")).toHaveJSProperty("readOnly", false)
   await expect(page.getByLabel("Judging instructions")).toHaveValue(/Judge how well/)
   await page.getByLabel("Minimum confidence", { exact: true }).fill("0.5")
   await page.getByRole("button", { name: "Save", exact: true }).click()
@@ -103,19 +127,20 @@ test.fixme("provider switching, image preference persistence, scale gating and J
   judgeId = page.url().split("/").at(-1)
   await page.reload()
   await expect(page.getByLabel("Minimum confidence", { exact: true })).toHaveValue("0.5")
-  await page.getByLabel("Llm Provider", { exact: true }).selectOption("openai")
+  await connection.selectOption(connections.openai)
   await expect(images).toBeChecked()
   await images.uncheck()
-  await page.getByLabel("Llm Provider", { exact: true }).selectOption("ollama")
+  await connection.selectOption(connections.ollama)
   const saved = page.waitForResponse(
     (r) => r.url().endsWith(`/ai_judges/${judgeId}`) && r.request().method() === "POST"
   )
   await page.getByRole("button", { name: "Save", exact: true }).click()
   expect((await saved).status()).toBe(303)
-  // eslint-disable-next-line playwright/no-networkidle -- let the save settle before reloading
-  await page.waitForLoadState("networkidle")
-  await page.reload()
-  await page.getByLabel("Llm Provider", { exact: true }).selectOption("openai")
+  // An edit's save returns to the AI Judges list.
+  await page.waitForURL(/\/ai_judges$/)
+  await page.goto(`ai_judges/${judgeId}`)
+  await expect(provider).toHaveValue("ollama")
+  await connection.selectOption(connections.openai)
   await expect(images).not.toBeChecked()
 
   const headers = await apiHeaders(page)
@@ -129,7 +154,7 @@ test.fixme("provider switching, image preference persistence, scale gating and J
   await page.getByRole("button", { name: "Update Book", exact: true }).click()
   await page.waitForURL(`**/books/${bookId}`)
   await page.goto(`ai_judges/${judgeId}/edit?book_id=${bookId}`)
-  await page.getByLabel("Llm Provider", { exact: true }).selectOption("typesafe_jev")
+  await connection.selectOption(connections.typesafe_jev)
   await page.getByLabel("Minimum confidence", { exact: true }).fill("0.5")
   const run = page.getByRole("button", { name: "Run Prompt", exact: true })
   await expect(run).toBeEnabled()
@@ -152,6 +177,8 @@ test.fixme("provider switching, image preference persistence, scale gating and J
   await run.click()
   await expect(result).toContainText("Jev rated 2")
   expect(calls).toBe(2)
+  // Testing on another connection doesn't save it.
   await page.reload()
-  await expect(page.getByLabel("Llm Provider", { exact: true })).toHaveValue("ollama")
+  await expect(connection).toHaveValue(connections.ollama)
+  await expect(provider).toHaveValue("ollama")
 })

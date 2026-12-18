@@ -111,7 +111,7 @@ test.describe("Single-item judging", () => {
       await expect(page).toHaveURL(new RegExp(`/books/${BOOK_ID}/judge$`))
 
       await page.goto(
-        `books/${BOOK_ID}/judgements?filtered=1&compact=&q=query_doc_pair_id:${queryDocPairId}&unrateable=1`
+        `books/${BOOK_ID}/judgements?filtered=1&q=query_doc_pair_id:${queryDocPairId}&unrateable=1`
       )
       const row = page.locator("table tbody tr").first()
       await expect(row).toBeVisible()

@@ -196,28 +196,34 @@ module LlmJudgeAdapters
       value.to_s.inspect
     end
 
+    # A pair tested from an untouched Test & Refine form has "" for its fields, not a Hash.
     def truncated_fields document_fields, limit = MAX_FIELD_CHARS
-      document_fields.to_h.transform_values { |value| truncate(value, limit) }
+      (document_fields.presence || {}).to_h.transform_values { |value| truncate(value, limit) }
     end
 
     # Shrinks the document fields (the only part of state large enough to matter)
-    # by the state's actual overage, split evenly across fields, rather than
-    # truncating by some fixed amount that ignores how far over the limit the
-    # query/information_need push the whole state.
+    # to the largest limit that fits. The limit is searched for because what it
+    # saves depends on each field's own length, the marker and JSON escaping.
     def cap_state state
-      serialized = state.to_json
-      return state if serialized.length <= MAX_STATE_CHARS
+      return state if fits?(state)
 
-      document = state[:document] || {}
-      overage = serialized.length - MAX_STATE_CHARS
-      per_field_limit = [ ((MAX_FIELD_CHARS * document.size) - overage) / [ document.size, 1 ].max, 0 ].max
-
-      state.merge(document: truncated_fields(document, per_field_limit))
+      # Descending, so bsearch finds the largest limit that fits.
+      limit = MAX_FIELD_CHARS.downto(0).to_a.bsearch { |chars| fits?(with_fields_cut(state, chars)) }
+      with_fields_cut(state, limit || 0)
     end
 
+    def fits? state
+      state.to_json.length <= MAX_STATE_CHARS
+    end
+
+    def with_fields_cut state, limit
+      state.merge(document: truncated_fields(state[:document], limit))
+    end
+
+    # Leaves alone a value the marker would make no shorter.
     def truncate value, limit
       text = value.is_a?(String) ? value : value.to_s
-      return value if text.length <= limit
+      return value if text.length <= limit + TRUNCATION_MARKER.length
 
       "#{text[0, limit]}#{TRUNCATION_MARKER}"
     end

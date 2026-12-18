@@ -280,9 +280,6 @@ Stores raw request/response for snapshot queries (debugging).
 | show_rank | boolean | Show rank in judging |
 | support_implicit_judgements | boolean | |
 | archived | boolean | Soft delete |
-| populate_job | string | Job ID when populating |
-| import_job | string | Job ID when importing |
-| export_job | string | Job ID when exporting |
 | created_at, updated_at | datetime | |
 
 **Associations:** owner, teams (HABTM), ai_judges (HABTM via books_ai_judges), query_doc_pairs, judgements (through query_doc_pairs), judges (through judgements), cases, metadata, import_file, export_file (ActiveStorage)
@@ -341,14 +338,13 @@ Stores raw request/response for snapshot queries (debugging).
 | locked | boolean | Account locked |
 | locked_at | datetime | |
 | default_scorer_id | integer | FK to scorers |
-| llm_key | string(4000) | Encrypted - for AI judges |
 | system_prompt | string(4000) | AI judge prompt |
 | options | json | judge_options, etc. |
 | completed_case_wizard | boolean | Skip new user wizard |
 | invitation_* | various | Devise Invitable |
 | created_at, updated_at | datetime | |
 
-**Encrypted:** `llm_key` (Rails encrypts, deterministic: false)
+**Encrypted:** nothing on `users`; AI judges' keys live on their `Connection` (`secret`, encrypted)
 
 **Concerns:** `Profile` - avatar_url (Gravatar), display_name
 
@@ -539,7 +535,7 @@ See [`todo/QUEPID_FEATURES.md` §4](./todo/QUEPID_FEATURES.md#4-authentication--
 ## Edge Cases and Business Rules
 
 1. **Scale cannot change:** Book scale cannot be changed if judgements exist (scale_cannot_be_changed_if_judgements_exist)
-2. **Optimistic-pessimistic rating (RatingsManager.calculate_rating_from_judgements):** 1-2 judgements → average; 3+ → take top 3, if all agree use that value, else use minimum (pessimistic)
+2. **Judgement merging (JudgementMerger, ADR 0007):** each book picks `judgement_merge_rule` (`quepid_classic` by default: 1-2 judgements → average; 3+ → minimum of the top 3; or `mean`, `median`, `min`, `max`, `majority`, `first` = earliest judgement) and optional `judgement_merge_tiers` (judge kinds `human`/`ai`/`anonymous` in precedence order; only the first tier with judgements counts). Changing either re-syncs the book's cases
 3. **Proxy + JSONP:** api_method cannot be JSONP when proxy_requests is true
 4. **User deletion:** Cannot delete user with judgements (must reassign); cannot delete if owned scorers are shared with teams
 5. **HTTPS/HTTP:** Quepid runs HTTPS where possible; main page may be HTTP if Solr is HTTP (CORS)

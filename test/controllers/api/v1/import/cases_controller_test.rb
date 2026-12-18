@@ -64,6 +64,32 @@ module Api
             assert_nil Case.find_by(case_name: 'test case')
           end
 
+          test 'force_create_users creates raters that do not exist yet and keeps their ratings' do
+            data = {
+              case_name: 'forced users case',
+              scorer:    acase.scorer.as_json(only: [ :name ]),
+              try:       {
+                search_endpoint: search_endpoint.as_json(except: [ :id, :owner_id, :created_at, :updated_at ]),
+              },
+              queries:   [
+                {
+                  query_text: 'First Query',
+                  ratings:    [ { doc_id: 'docb', rating: 1.0, user_email: 'not-migrated-yet@example.com' } ],
+                }
+              ],
+            }
+
+            assert_difference 'User.count', 1 do
+              post :create, params: { case: data, force_create_users: 'true', format: :json }
+            end
+
+            assert_response :created
+            rater = User.find_by(email: 'not-migrated-yet@example.com')
+            assert_not_nil rater
+            rating = Case.find_by(case_name: 'forced users case').queries.first.ratings.first
+            assert_equal rater, rating.user
+          end
+
           test 'alerts when a scorer associated with a case does not exist' do
             data = {
               case_name: 'test case',

@@ -10,13 +10,11 @@ module Books
     def update
       message = nil
 
-      if @book.export_job
-        message = "Currently exporting book as file.  Status is #{@book.export_job}."
+      if ExportBookJob.exporting?(@book)
+        message = 'Currently exporting book as file.'
       else
         @book.export_file.purge
-        @book.queue_job(:export) do
-          ExportBookJob.perform_later(@book)
-        end
+        ExportBookJob.perform_later(@book)
         message = 'Queued up export of book as file.'
       end
 

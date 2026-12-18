@@ -5,6 +5,9 @@ module Api
     module Import
       class RatingsController < Api::ApiController
         class MalformedLtrLine < StandardError; end
+        class MalformedRre < StandardError; end
+
+        RRE_DOCUMENTS_SHAPE = 'RRE relevant documents are not arrays of document ids or {"gain": N} objects'
 
         before_action :set_case
 
@@ -16,7 +19,7 @@ module Api
 
           begin
             ratings = normalized_ratings(file_format)
-          rescue MalformedLtrLine => e
+          rescue MalformedLtrLine, MalformedRre => e
             render json: { message: "Unable to import ratings. #{e.message}" }, status: :bad_request
             return
           end
@@ -89,33 +92,72 @@ module Api
           end
         end
 
+        # Reads an RRE ratings file the way RRE's Engine does: topics and query_groups
+        # are optional levels, and a group's relevant_documents apply to any of its
+        # queries that do not define their own.
         def ratings_from_rre
-          # normalize the RRE ratings format to the default hash format.
-          ratings = []
           rre_json = JSON.parse(params[:rre_json])
-          rre_json['queries'].each do |rre_query|
-            query_text = rre_query['placeholders']['$query']
-            if rre_query['relevant_documents'] # deal with if a query had no rated docs.
-              rre_query['relevant_documents'].each do |rating_value, doc_ids|
-                doc_ids.each do |doc_id|
-                  rating = {
-                    query_text: query_text,
-                    doc_id:     doc_id,
-                    rating:     rating_value,
-                  }
-                  ratings << rating
-                end
+          raise MalformedRre, 'RRE file has no queries' unless rre_json.is_a?(Hash)
+
+          placeholder = rre_json['query_placeholder'] || '$query'
+          rre_children(rre_json, 'topics').flat_map do |topic|
+            rre_children(topic, 'query_groups').flat_map do |group|
+              queries = group['queries']
+              raise MalformedRre, 'RRE file has no queries' unless queries.is_a?(Array)
+
+              queries.flat_map do |rre_query|
+                ratings_from_one_rre_query(rre_query, group['relevant_documents'], placeholder)
               end
-            else
-              rating = {
-                query_text: query_text,
-                doc_id:     nil,
-                rating:     nil,
-              }
-              ratings << rating
             end
           end
-          ratings
+        end
+
+        # Like RRE's Engine#all: when a level is missing, the node itself is its only child.
+        def rre_children node, key
+          return [ node ] unless node.key?(key)
+
+          children = node[key]
+          raise MalformedRre, "RRE #{key} is not an array of objects" unless children.is_a?(Array) && children.all?(Hash)
+
+          children
+        end
+
+        def ratings_from_one_rre_query rre_query, group_documents, placeholder
+          raise MalformedRre, 'RRE query is not an object' unless rre_query.is_a?(Hash)
+
+          query_text = rre_placeholder_query(rre_query, placeholder)
+          documents = rre_query['relevant_documents'] || group_documents
+          # No key (or null) still records the query. An empty group adds no rows.
+          return [ { query_text: query_text, doc_id: nil, rating: nil } ] if documents.nil?
+          raise MalformedRre, RRE_DOCUMENTS_SHAPE unless documents.is_a?(Hash)
+
+          documents.flat_map do |key, value|
+            rre_document_ratings(query_text, key, value)
+          end
+        end
+
+        # RRE accepts two shapes, see Engine#relevantDocuments:
+        #   rating => [doc ids]                  e.g. { "3": ["1", "2"] }
+        #   doc id => { "gain" | "rating": N }   e.g. { "1": { "gain": 3 } }, which Quepid exports
+        def rre_document_ratings query_text, key, value
+          case value
+          when Array
+            value.map { |doc_id| { query_text: query_text, doc_id: doc_id, rating: key } }
+          when Hash
+            gain = value.key?('gain') ? value['gain'] : value['rating']
+            raise MalformedRre, RRE_DOCUMENTS_SHAPE if gain.nil?
+
+            [ { query_text: query_text, doc_id: key, rating: gain } ]
+          else
+            raise MalformedRre, RRE_DOCUMENTS_SHAPE
+          end
+        end
+
+        def rre_placeholder_query rre_query, placeholder
+          placeholders = rre_query['placeholders']
+          raise MalformedRre, "RRE query has no #{placeholder} placeholder" unless placeholders.is_a?(Hash) && placeholders.key?(placeholder)
+
+          placeholders[placeholder]
         end
       end
     end

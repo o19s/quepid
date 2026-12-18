@@ -89,6 +89,13 @@ class ProxyAllowlist
     @config = config
   end
 
+  # Resolves `hostname` and returns its addresses (possibly none), or nil when any of them is
+  # blocked. Raises SocketError or IPAddr::InvalidAddressError when it cannot resolve.
+  def allowed_addresses hostname
+    addresses = Addrinfo.getaddrinfo(hostname, nil, :UNSPEC, :STREAM).map { |info| IPAddr.new(info.ip_address) }
+    addresses unless addresses.any? { |address| blocked?(address, hostname: hostname) }
+  end
+
   def blocked? address, hostname:
     address = self.class.native(address)
     hostname = self.class.normalize_host(hostname)

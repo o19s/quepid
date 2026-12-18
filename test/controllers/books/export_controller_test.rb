@@ -26,7 +26,6 @@ module Books
       assert_redirected_to export_book_url(book)
       assert_equal 'Queued up export of book as file.', flash[:notice]
       assert_enqueued_with(job: ExportBookJob, args: [ book ])
-      assert book.reload.export_job.start_with?('queued at')
     end
 
     test 'a duplicate request reports the in-progress status and does not enqueue again' do
@@ -34,11 +33,13 @@ module Books
 
       put books_export_url(book_id: book.id)
       assert_enqueued_jobs 1, only: ExportBookJob
+      # The test adapter keeps no Solid Queue row, so stand one in for the queued export.
+      queued_solid_queue_job ExportBookJob, book
 
       put books_export_url(book_id: book.id)
 
       assert_redirected_to export_book_url(book)
-      assert_match(/\ACurrently exporting book as file\.  Status is queued at/, flash[:notice])
+      assert_equal 'Currently exporting book as file.', flash[:notice]
       assert_enqueued_jobs 1, only: ExportBookJob
     end
 
@@ -55,7 +56,7 @@ module Books
 
     test 'can queue again once the job has completed' do
       login_user_for_integration_test doug
-      book.update!(export_job: nil)
+      queued_solid_queue_job(ExportBookJob, book).update!(finished_at: Time.current)
 
       put books_export_url(book_id: book.id)
 

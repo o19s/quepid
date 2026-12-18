@@ -6,14 +6,20 @@
   </div>
 <% end %>
 
+<%# Neither view shows every column. Compact drops the detail columns and Confidence; AI Centric
+    keeps the compact columns and adds Confidence and Explanation, even with Compact on. %>
+<% show_details = !@compact && !@ai_centric %>
+<% show_confidence = !@compact || @ai_centric %>
+<% show_explanation = show_details || @ai_centric %>
+
 <div class="card">
   <div class="card-header">
     <%= render "shared/index_filters",
       url: book_judgements_path(@book), placeholder: "Filter by query, doc id, or explanation", search_width: 340,
       hidden_fields: { filtered: true },
       judge_options: @book.judges.map { |judge| [judge.fullname, judge.id] },
-      checkboxes: [{ name: :compact, value: true, checked: @compact, label: 'Compact' },
-                   { name: :unrateable, value: true, checked: params[:unrateable].present?, label: 'Unrateable' },
+      toggles: [{ name: :view, label: 'Judgement columns', options: JudgementsController::VIEWS, checked: @views }],
+      checkboxes: [{ name: :unrateable, value: true, checked: params[:unrateable].present?, label: 'Unrateable' },
                    { name: :judge_later, value: true, checked: params[:judge_later].present?, label: 'Later' }] %>
   </div>
 
@@ -26,18 +32,22 @@
           <th>Query Doc ID</th>
           <th>Doc ID</th>
           <th>ID</th>
-          <% unless @compact %>
+          <% if show_details %>
             <th>Document fields</th>
           <% end %>
           <th>Rating</th>
-          <th title="How sure the judge was, as it reported it. Blank when the judge reports none.">Confidence</th>
-          <% unless @compact %>
+          <% if show_confidence %>
+            <th title="How sure the judge was, as it reported it. Blank when the judge reports none.">Confidence</th>
+          <% end %>
+          <% if show_details %>
             <th>Unrateable</th>
             <th>Judge Later</th>
           <% end %>
           <th>Rater</th>
-          <% unless @compact %>
+          <% if show_explanation %>
             <th>Explanation</th>
+          <% end %>
+          <% if show_details %>
             <th>Created At</th>
             <th>Updated At</th>
           <% end %>
@@ -70,7 +80,7 @@
             <td>
               <%= link_to judgement.id, edit_book_query_doc_pair_judgement_path(@book, judgement.query_doc_pair, judgement) %>
             </td>
-            <% unless @compact %>
+            <% if show_details %>
             <td>
               <%= truncate(judgement.query_doc_pair.document_fields.to_json, length: 150) %>
             </td>
@@ -78,10 +88,12 @@
             <td>
               <%= judgement.rating %>
             </td>
-            <td>
-              <%= format_confidence(judgement.confidence) %>
-            </td>
-            <% unless @compact %>
+            <% if show_confidence %>
+              <td>
+                <%= format_confidence(judgement.confidence) %>
+              </td>
+            <% end %>
+            <% if show_details %>
               <td>
                 <%= judgement.unrateable? ? 'X' : '' %>
               </td>
@@ -92,10 +104,12 @@
             <td>
               <%= display_judge_name(judgement.user) %>
             </td>
-            <% unless @compact %>
+            <% if show_explanation %>
               <td>
                 <%= judgement.explanation %>
               </td>
+            <% end %>
+            <% if show_details %>
               <td>
                 <%= judgement.created_at %>
               </td>

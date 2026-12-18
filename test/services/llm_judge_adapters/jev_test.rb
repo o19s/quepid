@@ -8,7 +8,7 @@ module LlmJudgeAdapters
     let(:book) { books(:james_bond_movies) } # scale 0,1 labelled Not Relevant / Relevant
     let(:query_doc_pair) { query_doc_pairs(:starwars_qdp1) }
     let(:judgement) { Judgement.new(query_doc_pair: query_doc_pair, user: judge) }
-    let(:adapter) { Jev.new('ts-key', { llm_provider: 'typesafe_jev', llm_model: 'jev-latest' }) }
+    let(:adapter) { Jev.new({ llm_provider: 'typesafe_jev', llm_model: 'jev-latest' }) }
 
     def envelope system_prompt: 'Judge relevance.', scale: JudgeScale::NONE
       adapter.request_envelope(query_doc_pair, system_prompt: system_prompt, scale: scale)
@@ -32,7 +32,7 @@ module LlmJudgeAdapters
         result = envelope(scale: JudgeScale.for(book))
 
         assert_equal 'v1/systemone', result[:path]
-        assert_equal({ 'Authorization' => 'Bearer ts-key' }, result[:headers])
+        assert_empty result[:headers] # the connection authenticates
         assert_equal 'jev-latest', result[:body][:model]
 
         question = result[:body][:questions]['relevance']
@@ -80,12 +80,74 @@ module LlmJudgeAdapters
         assert_match(/run it from a book/, from_pair.message)
       end
 
+      def state_for document_fields
+        query_doc_pair.document_fields = document_fields
+        envelope(scale: JudgeScale.for(book))[:body][:state]
+      end
+
+      def fields name, count, value
+        (1..count).to_h { |i| [ "#{name}_#{i}", value ] }
+      end
+
+      # As close to the limit as cutting every long field by the same amount gets.
+      def assert_fills_state state
+        assert_includes (Jev::MAX_STATE_CHARS - 100)..Jev::MAX_STATE_CHARS, state.to_json.length
+      end
+
+      test 'a state over the limit is cut to it by shortening only the long fields' do
+        state = state_for(fields('body', 21, 'x' * 4_000).merge(fields('meta', 5, 'red')))
+
+        assert_fills_state state
+        assert_equal 1, state[:document].values_at(*fields('body', 21, nil).keys).uniq.size
+        assert state[:document]['body_1'].end_with?(Jev::TRUNCATION_MARKER)
+        assert_equal fields('meta', 5, 'red'), state[:document].slice(*fields('meta', 5, nil).keys)
+      end
+
+      test 'a state over the limit is cut to it when no field is over the field limit' do
+        assert_fills_state state_for(fields('body', 25, 'x' * 3_500).merge(fields('meta', 25, 'red')))
+      end
+
+      test 'text that JSON escaping doubles is not cut by more than the limit asks' do
+        state = state_for(fields('body', 20, '"' * 4_000).merge('id' => 'SKU-1'))
+
+        assert_fills_state state
+        assert_equal 'SKU-1', state[:document]['id']
+      end
+
+      test 'a state under the limit keeps its fields whole' do
+        document = fields('body', 19, 'x' * 4_000)
+
+        assert_equal document, state_for(document)[:document]
+      end
+
+      test 'a value is never cut to something longer than itself' do
+        document = fields('meta', 5_000, 'red')
+
+        assert_operator document.to_json.length, :>, Jev::MAX_STATE_CHARS
+        assert_equal document, state_for(document)[:document]
+      end
+
+      test 'a state the document cannot bring under the limit still shortens the document' do
+        query_doc_pair.information_need = 'x' * Jev::MAX_STATE_CHARS
+
+        assert_equal({ 'body' => Jev::TRUNCATION_MARKER, 'id' => 'SKU-1' }, state_for({ 'body' => 'x' * 4_000, 'id' => 'SKU-1' })[:document])
+        assert_empty state_for({})[:document]
+      end
+
       test 'an oversized document field is capped rather than left to 422' do
         query_doc_pair.document_fields = { 'body' => 'x' * 9_000 }
         state = envelope(scale: JudgeScale.for(book))[:body][:state]
 
         assert_operator state[:document]['body'].length, :<=, Jev::MAX_FIELD_CHARS + 20
         assert_includes state[:document]['body'], Jev::TRUNCATION_MARKER.strip
+      end
+
+      test 'a pair with no document fields sends an empty document' do
+        # Test & Refine posts the fields form as typed, so an untouched one arrives as "".
+        query_doc_pair.document_fields = ''
+        state = envelope(scale: JudgeScale.for(book))[:body][:state]
+
+        assert_equal({}, state[:document])
       end
 
       test 'the envelope is still inert data that survives JSON' do
@@ -196,7 +258,7 @@ module LlmJudgeAdapters
     end
 
     describe 'the confidence floor' do
-      let(:picky) { Jev.new('ts-key', { llm_provider: 'typesafe_jev', jev_min_confidence: 0.5 }) }
+      let(:picky) { Jev.new({ llm_provider: 'typesafe_jev', jev_min_confidence: 0.5 }) }
 
       test 'a spread out answer is treated as no answer, with the numbers kept for review' do
         answer = score_answer(score: 0.5, confidence: 0.2, probabilities: { '0' => 0.5, '1' => 0.5 })

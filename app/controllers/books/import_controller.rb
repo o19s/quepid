@@ -12,7 +12,8 @@ module Books
     # update flow so a re-exported file can't silently rename the book or change its
     # scale/rank settings as a side effect of importing more judgements.
     BOOK_LEVEL_ATTRIBUTES = [
-      :name, :scale, :scale_with_labels, :show_rank, :support_implicit_judgements, :scorer
+      :name, :scale, :scale_with_labels, :show_rank, :support_implicit_judgements, :scorer,
+      :judgement_merge_rule, :judgement_merge_tiers
     ].freeze
 
     before_action :set_book,
@@ -124,9 +125,7 @@ module Books
 
       DeferredPayload.stash!(params_to_use, filename: "book_import_#{book.id}.bin.zip", attachment: book.import_file)
 
-      book.queue_job(:import) do
-        ImportBookJob.perform_later current_user, book
-      end
+      ImportBookJob.perform_later current_user, book
 
       true
     end
