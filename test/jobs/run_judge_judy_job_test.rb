@@ -151,7 +151,7 @@ class RunJudgeJudyJobTest < ActiveJob::TestCase
     end
 
     test "an on-call judge's failed call counts as an error on the book" do
-      on_call.update!(llm_key: 'BAD_OPENAI_KEY')
+      on_call.connection.update!(secret: OPENAI_BAD_KEY)
       judge_judy.update!(escalates_to: on_call)
 
       perform_enqueued_jobs(only: RunJudgeJudyJob) do
