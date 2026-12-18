@@ -418,6 +418,30 @@ describe("images on an opt-in provider and the Advanced section (ADR 0009)", () 
     expect(images.checked).toBe(true)
   })
 
+  it("leaves the shared choice alone when the page loads on Jev with images off", () => {
+    const images = document.createElement("input")
+    images.type = "checkbox"
+    images.checked = false
+    images.dataset.wanted = "true"
+    const provider = document.createElement("select")
+    provider.innerHTML =
+      '<option value="typesafe_jev">Jev</option><option value="openai">OpenAI</option>'
+    const controller = buildControllerFixture(AiJudgeFormController, {
+      values: { presets, stockPrompts: [] },
+      targets: {
+        providerOptionField: [],
+        provider,
+        preset: [],
+        help: document.createElement("div"),
+        images
+      }
+    })
+    controller.connect()
+    expect(images.checked).toBe(false)
+    switchTo(controller, provider, "openai")
+    expect(images.checked).toBe(true)
+  })
+
   it("locks Jev to base64 and offers both types for OpenAI", () => {
     const { controller, provider, images, imageType, imageTypeHidden, imageTypeHint } = build()
     switchTo(controller, provider, "typesafe_jev")

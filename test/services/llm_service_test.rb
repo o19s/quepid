@@ -82,6 +82,16 @@ class LlmServiceTest < ActiveSupport::TestCase
       assert_equal 'Close. [with document image, 1536×768]', judgement.explanation
     end
 
+    test 'a judge with no provider is OpenAI shaped for its image settings too' do
+      stub_request(:get, image_url).to_return(body: Vips::Image.black(1000, 1000).write_to_buffer('.png'))
+      adapter = LlmJudgeAdapters::OpenAi.new({ llm_include_images: 'true', llm_image_type: 'base64', llm_image_dimensions: '512' })
+
+      url = adapter.request_envelope(pair, system_prompt: 'Judge.')[:body][:messages].last[:content].last[:image_url][:url]
+
+      assert url.start_with?('data:image/jpeg;base64,')
+      assert_equal 512, Vips::Image.new_from_buffer(url.delete_prefix('data:image/jpeg;base64,').unpack1('m0'), '').width
+    end
+
     test 'url, or no choice, sends the link without downloading it' do
       [ { llm_image_type: 'url' }, {} ].each do |options|
         assert_equal image_url, last_block(options)[:image_url][:url], options.inspect

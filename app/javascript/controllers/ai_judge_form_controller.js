@@ -115,8 +115,10 @@ export default class extends Controller {
     const provider = this.hasProviderTarget ? this.providerTarget.value : ""
     const switched = field.dataset.provider !== undefined && field.dataset.provider !== provider
     // An opt-in provider's (Jev's) switch is its own: it starts off on arrival, and
-    // neither sets nor takes the preference the other providers share.
-    if (field.dataset.unsupported !== "true" && field.dataset.optIn !== "true")
+    // neither sets nor takes the preference the other providers share. On the first sync
+    // the page's own provider decides, as there is no earlier one.
+    const wasOptIn = field.dataset.optIn === undefined ? optIn : field.dataset.optIn === "true"
+    if (field.dataset.unsupported !== "true" && !wasOptIn)
       field.dataset.wanted = String(field.checked)
     if (!optIn) field.checked = supported && field.dataset.wanted !== "false"
     else if (switched) field.checked = false

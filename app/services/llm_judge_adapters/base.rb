@@ -120,23 +120,26 @@ module LlmJudgeAdapters
     end
 
     # How the image reaches the model: the judge's pick if its provider allows it, else the
-    # provider's default (ADR 0009 D11). A judge with no provider is OpenAI shaped, so 'url'.
+    # provider's default (ADR 0009 D11).
     def image_type
-      provider = LlmProvider.find(options[:llm_provider])
-      return 'url' unless provider
-
       chosen = options[:llm_image_type].to_s
-      provider.allowed_image_types.include?(chosen) ? chosen : provider.default_image_type
+      image_provider.allowed_image_types.include?(chosen) ? chosen : image_provider.default_image_type
     end
 
-    # The shorter side to resize to: the judge's size if it is within the provider's bounds,
-    # else the provider's recommended size (ADR 0009 D10).
+    # A judge with no provider is OpenAI shaped (see LlmJudgeAdapters::DEFAULT_ADAPTER), as
+    # AiJudge#llm_provider_key treats it when checking the image settings it saves.
+    def image_provider
+      LlmProvider.find(options[:llm_provider]) || LlmProvider.find('openai')
+    end
+
     # Seconds to wait for the image download: the judge's own if it is in range, else the default.
     def image_timeout
       seconds = Float(options[:llm_image_timeout].to_s, exception: false)
       DocumentImage::TIMEOUT_RANGE.cover?(seconds) ? seconds : DocumentImage::DOWNLOAD_TIMEOUT
     end
 
+    # The shorter side to resize to: the judge's size if it is within the provider's bounds,
+    # else the provider's recommended size (ADR 0009 D10).
     def image_size bounds
       size = Integer(options[:llm_image_dimensions].to_s, 10, exception: false)
       size&.between?(bounds[:min], bounds[:max]) ? size : bounds[:recommended]
@@ -151,7 +154,7 @@ module LlmJudgeAdapters
       @image_sent = nil
       return unless include_images? && 'base64' == image_type
 
-      bounds = LlmProvider.find(options[:llm_provider]).image_dimensions
+      bounds = image_provider.image_dimensions
       loader = DocumentImage.new(bounds: bounds, size: image_size(bounds), timeout: image_timeout)
       image, @image_note = loader.load(query_doc_pair.document_fields)
       @image_sent = "#{image.width}×#{image.height}" if image

@@ -11,12 +11,14 @@
     <% image_setting = ai_judge.judge_options[:llm_include_images] %>
     <%# A judge that never saved the switch gets its provider's default: opt-in for Jev (ADR 0009). %>
     <% include_images = image_setting.nil? || image_setting == '' ? (provider.nil? || provider.images_by_default?) : ActiveModel::Type::Boolean.new.cast(image_setting) %>
+    <%# Jev's choice is its own, so the shared preference other providers take starts at their default (on). %>
+    <% wanted_images = provider&.images_by_default? == false ? true : include_images %>
     <%= hidden_field_tag 'user[judge_options][llm_include_images]', images_supported ? 'false' : include_images.to_s, data: { ai_judge_form_target: 'imagesHidden' } %>
     <div class="form-check form-switch">
       <%= check_box_tag 'user[judge_options][llm_include_images]', 'true', include_images && images_supported,
             id: 'judge_options_llm_include_images', class: 'form-check-input',
             role: 'switch', disabled: !images_supported,
-            data: { ai_judge_form_target: 'images', wanted: include_images.to_s, unsupported: (!images_supported).to_s,
+            data: { ai_judge_form_target: 'images', wanted: wanted_images.to_s, unsupported: (!images_supported).to_s,
                     action: 'change->ai-judge-form#syncImageSettings' } %>
       <%= label_tag 'judge_options_llm_include_images', 'Judge with images', class: 'form-check-label' %>
     </div>

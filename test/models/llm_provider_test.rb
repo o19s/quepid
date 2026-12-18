@@ -107,6 +107,12 @@ class LlmProviderTest < ActiveSupport::TestCase
     assert_nil LlmProvider.find('anthropic').image_dimensions
   end
 
+  test 'a provider that takes base64 declares the bounds to resize to' do
+    LlmProvider.all.select { |provider| provider.allowed_image_types.include?('base64') }.each do |provider|
+      assert provider.image_dimensions&.values_at(:min, :max, :recommended)&.all?(Integer), "#{provider.key} takes base64 but has no image_dimensions"
+    end
+  end
+
   test 'only providers with something to pick get the advanced image settings' do
     assert_equal %w[azure_openai google_gemini openai typesafe_jev], LlmProvider.all.select(&:advanced_image_settings?).map(&:key).sort
   end

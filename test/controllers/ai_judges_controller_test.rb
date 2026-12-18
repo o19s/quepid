@@ -306,6 +306,15 @@ class AiJudgesControllerTest < ActionDispatch::IntegrationTest
       assert_select 'input#judge_options_llm_include_images[checked]', count: 0
     end
 
+    test "a Jev judge's own switch never sets the preference other providers take" do
+      [ nil, 'false', 'true' ].each do |setting|
+        jev_judge.update!(judge_options: jev_judge.judge_options.merge(llm_include_images: setting))
+        get edit_ai_judge_url(jev_judge)
+
+        assert_select %(input#judge_options_llm_include_images[data-wanted="true"]), { count: 1 }, setting.inspect
+      end
+    end
+
     test 'a Jev judge gets a closed Advanced section with base64 fixed and its own bounds' do
       get edit_ai_judge_url(jev_judge)
 
