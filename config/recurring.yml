@@ -17,6 +17,11 @@ development:
   rails_pulse_cleanup:
     class: RailsPulse::CleanupJob
     schedule: "0 1 * * *"
+  mcp_session_cleanup:
+    # MCP client sessions (action_mcp_sessions) without a message for a day; see docs/mcp_server.md.
+    # Tool calls don't touch a session's updated_at, hence the message check.
+    command: "ActionMCP::Session.where(updated_at: ...1.day.ago).where.not(id: ActionMCP::Session::Message.where(created_at: 1.day.ago..).select(:session_id)).destroy_all"
+    schedule: every day at 2 am
 
 
 production:
@@ -34,3 +39,8 @@ production:
   rails_pulse_cleanup:
     class: RailsPulse::CleanupJob
     schedule: "0 1 * * *"
+  mcp_session_cleanup:
+    # MCP client sessions (action_mcp_sessions) without a message for a day; see docs/mcp_server.md.
+    # Tool calls don't touch a session's updated_at, hence the message check.
+    command: "ActionMCP::Session.where(updated_at: ...1.day.ago).where.not(id: ActionMCP::Session::Message.where(created_at: 1.day.ago..).select(:session_id)).destroy_all"
+    schedule: every day at 2 am

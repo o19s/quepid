@@ -2370,6 +2370,12 @@ parts:
         result: pass
         notes: "Covered live: current user, mixed-case prefix lookup capped at8, omitted/no-match prefix, numeric/fully escaped email lookup, company/default preferences and default0 fallback, onboarding flag write, missing-user404 and absence of secret user fields (10 API requests). Not covered: automatic-tour browser launch, malformed updates and inaccessible-scorer validation. Evidence api-results.jsonl; fixtures/tokens removed and cleanup verified."
         paths: ["app/controllers/api/v1/users_controller.rb", "app/controllers/api/v1/current_user_controller.rb", "app/models/user.rb", "app/views/api/v1/users/", "app/views/api/v1/current_user/", "config/routes.rb", "app/controllers/api/api_controller.rb", "app/controllers/concerns/authentication/", "app/controllers/concerns/api_key_authenticatable.rb"]
+      "18.9":
+        title: "MCP prompts: diagnose a case and run an experiment from Claude Code"
+        last_run: null
+        result: null
+        notes: ""
+        paths: ["app/mcp/", "config/initializers/action_mcp.rb", "app/models/try.rb", "app/jobs/run_case_evaluation_job.rb", "app/services/fetch_service.rb"]
   "19":
     file: 19-embedders.md
     scenarios:
