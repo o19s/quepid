@@ -187,6 +187,17 @@ class JudgementTest < ActiveSupport::TestCase
       assert_equal "its rating wasn't one of the book's scale values", escalated.unrateable_reason
     end
 
+    it 'reads past the escalation note once the judgement it answered has been deleted' do
+      source = pair.judgements.create!(user: ai, unrateable: true, explanation: 'Not enough context.')
+      escalated = pair.judgements.create!(user: AiJudge.create!(name: 'Backup'), unrateable: true, escalated_from_judgement: source,
+                                          explanation: "Escalated from Robo, whose answer was unrateable: Not enough context.\n\n" \
+                                                       'BOOM: API request failed: 500')
+      Judgement.where(id: source.id).delete_all
+
+      assert_nil escalated.reload.escalated_from_judgement_id
+      assert_equal 'the call to the model failed', escalated.unrateable_reason
+    end
+
     it 'says nothing for a rateable judgement or a person' do
       assert_nil reason_for('fine', unrateable: false)
       assert_nil reason_for('no idea', user: users(:matt))

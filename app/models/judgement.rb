@@ -78,11 +78,16 @@ class Judgement < ApplicationRecord
   # ends with a blank line.
   ESCALATION_NOTE_PREFIX = 'Escalated from'
 
-  # LIKE patterns for the explanation of a failed call, without or with an escalation note before it.
-  FAILED_CALL_PATTERNS = [
-    "#{FAILED_CALL_PREFIX}%",
-    "#{ESCALATION_NOTE_PREFIX} %\n\n#{FAILED_CALL_PREFIX}%"
-  ].freeze
+  # SQL condition: the explanation is a failed call's, with or without an escalation note before it.
+  # The note has no blank line inside it (it squishes the reason it quotes), so a failed call must
+  # follow the note's own blank line, not one in a later paragraph.
+  def self.failed_call_condition
+    explanation = arel_table[:explanation]
+    note = "#{ESCALATION_NOTE_PREFIX} %\n\n"
+    after_note = explanation.matches("#{note}#{FAILED_CALL_PREFIX}%")
+      .and(explanation.does_not_match("#{note}%\n\n#{FAILED_CALL_PREFIX}%"))
+    explanation.matches("#{FAILED_CALL_PREFIX}%").or(after_note)
+  end
 
   # `from`'s unrateable judgements in `book` that nobody has escalated yet,
   # skipping pairs `to` has already judged (it can't judge a pair twice).
@@ -117,8 +122,9 @@ class Judgement < ApplicationRecord
     text = explanation.to_s
     # An escalated judgement's explanation opens with a note quoting the
     # judgement it answers (RunJudgeJudyJob#escalation_note); that judge's
-    # reason isn't this one's, so read only what follows it.
-    text = text.split("\n\n", 2).last.to_s if escalated_from_judgement_id
+    # reason isn't this one's, so read only what follows it. Recognize the note by
+    # its text: escalated_from_judgement_id goes NULL when that judgement is deleted.
+    text = text.split("\n\n", 2).last.to_s if text.start_with?(ESCALATION_NOTE_PREFIX)
     if (floor = text.match(/\[confidence (\S+) is below this judge's minimum confidence of ([^,\]]+)/))
       "its confidence (#{floor[1]}) was below its minimum confidence of #{floor[2]}"
     elsif text.match?(JudgementFinalizer::OUT_OF_SCALE_ANNOTATION)

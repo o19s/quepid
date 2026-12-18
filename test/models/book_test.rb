@@ -264,6 +264,10 @@ class BookTest < ActiveSupport::TestCase
         assert_equal({ unrateable: 1 }, labels_for("Escalated from Judge Judy, whose answer was unrateable: BOOM: API request failed: 500\n\nNot enough context."))
       end
 
+      it 'does not count a later paragraph after the escalation note as a failed call' do
+        assert_equal({ unrateable: 1 }, labels_for("Escalated from Judge Judy, whose answer was unrateable: Not enough context.\n\nNo idea.\n\nBOOM: is in the title."))
+      end
+
       it 'still counts the error once the judgement it answered has been deleted' do
         labels_for("Escalated from Judge Judy, whose answer was unrateable: Not enough context.\n\nBOOM: API request failed: 500")
         Judgement.where(id: source.id).delete_all
