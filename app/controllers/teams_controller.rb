@@ -309,17 +309,21 @@ class TeamsController < ApplicationController
     # Used for prefix and name matching (more restricted)
     scope_start = Time.current
     # AI judges have no email and can't be added through the email-based form, so don't suggest them.
+    users_table = User.arel_table
+    domain_pattern = "%@#{User.sanitize_sql_like(current_domain.to_s.downcase)}"
     base_scope = User.where.not(id: @team.members.pluck(:id))
       .where.not(email: nil)
-      .where('id IN (?) OR LOWER(email) LIKE ?', team_member_ids, "%@#{current_domain.to_s.downcase}")
+      .where(users_table[:id].in(team_member_ids).or(users_table[:email].lower.matches(domain_pattern, '\\', true)))
     scope_time = ((Time.current - scope_start) * 1000).round(2)
+
+    sanitized_query = User.sanitize_sql_like(query)
 
     # Query 2: Prefix email match (exclude exact matches)
     # Matches email prefix for users in teams OR same domain
     # e.g., "kat" matches "kat@o19s.com" and "kat@aol.com" (if in shared team)
     query2_start = Time.current
     prefix_email_matches = base_scope
-      .where('LOWER(email) LIKE ?', "#{query}%")
+      .where(users_table[:email].lower.matches("#{sanitized_query}%", '\\', true))
       .where.not(id: exact_email_matches.pluck(:id))
       .limit(10)
     prefix_count = prefix_email_matches.to_a.count
@@ -329,7 +333,7 @@ class TeamsController < ApplicationController
     query3_start = Time.current
     excluded_ids = (exact_email_matches.pluck(:id) + prefix_email_matches.pluck(:id))
     name_matches = base_scope
-      .where('LOWER(name) LIKE ?', "%#{query}%")
+      .where(users_table[:name].lower.matches("%#{sanitized_query}%", '\\', true))
       .where.not(id: excluded_ids)
       .limit(10)
     name_count = name_matches.to_a.count

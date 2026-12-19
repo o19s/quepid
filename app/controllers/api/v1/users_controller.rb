@@ -10,9 +10,10 @@ module Api
       def index
         @users = []
         if params[:prefix]
-          prefix = params.expect(:prefix).downcase
-          @users = User.where('LOWER(email) LIKE :prefix', prefix: "#{prefix}%")
-            .or(User.where('LOWER(name) LIKE :prefix', prefix: "#{prefix}%")).with_case_and_team_counts.limit(8)
+          prefix = "#{User.sanitize_sql_like(params.expect(:prefix).downcase)}%"
+          users_table = User.arel_table
+          @users = User.where(users_table[:email].lower.matches(prefix, '\\', true)
+            .or(users_table[:name].lower.matches(prefix, '\\', true))).with_case_and_team_counts.limit(8)
         end
         respond_with @users
       end
