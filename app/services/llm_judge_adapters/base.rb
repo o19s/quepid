@@ -64,7 +64,7 @@ module LlmJudgeAdapters
     # Bad model output raises a RuntimeError, which LlmService#perform_safe_judgement
     # turns into an unrateable judgement instead of aborting the run.
     def extract_judgement response_body
-      parsed_content = JSON.parse(content_from(response_body))
+      parsed_content = JSON.parse(json_text(content_from(response_body)))
       raise TypeError, 'not a JSON object' unless parsed_content.is_a?(Hash)
 
       {
@@ -100,6 +100,17 @@ module LlmJudgeAdapters
     end
 
     private
+
+    # Some models wrap the JSON object they were asked for: reasoning in a leading
+    # <think> block (DeepSeek-R1 on Azure AI Foundry), a markdown code fence, or
+    # both. Only the wrapping is removed, never text inside the object.
+    def json_text content
+      return content unless content.is_a?(String)
+
+      text = content.sub(%r{\A\s*<think>.*?</think>}m, '').strip
+      text = text.sub(/\A```\w*\n?/, '').sub(/\n?```\z/, '') if text.start_with?('```')
+      text
+    end
 
     # Per-judge switch (judge_options[:llm_include_images]) for models that take
     # text only. Judges saved before the switch existed have no value, and keep

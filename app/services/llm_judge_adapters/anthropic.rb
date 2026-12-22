@@ -30,8 +30,7 @@ module LlmJudgeAdapters
       blocks = Array(response_body['content']).select { |block| 'text' == block['type'] }
       return nil if blocks.empty?
 
-      # Anthropic doesn't support response_format, so the model may wrap JSON in markdown code blocks
-      strip_markdown_code_block(blocks.pluck('text').join)
+      blocks.pluck('text').join
     end
 
     private
@@ -50,14 +49,6 @@ module LlmJudgeAdapters
       else
         part
       end
-    end
-
-    def strip_markdown_code_block text
-      return text if text.nil?
-
-      text = text.strip
-      text = text.sub(/\A```\w*\n?/, '').sub(/\n?```\z/, '') if text.start_with?('```')
-      text
     end
   end
 end
