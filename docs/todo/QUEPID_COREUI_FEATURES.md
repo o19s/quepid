@@ -418,7 +418,7 @@ These functions are available inside custom scorer code. The default `count` par
 | `ratedDocAt` / `ratedDocExistsAt` | `ratedDocAt(posn)` / `ratedDocExistsAt(posn)` | Access `query.ratedDocs` by position, mirroring `docAt` / `docExistsAt` |
 | `refreshRatedDocs` | `refreshRatedDocs(count?)` | Reloads the query's rated documents from the search engine (client-only) |
 
-### Built-in Scorers (9 total)
+### Built-in Scorers (10 total)
 These use the runtime API above:
 1. **nDCG@10** — Normalized Discounted Cumulative Gain
 2. **DCG@10** — Discounted Cumulative Gain
@@ -429,6 +429,7 @@ These use the runtime API above:
 7. **ERR@10** — Expected Reciprocal Rank at 10
 8. **nDCG_CUT@10** — nDCG with explicit cutoff
 9. **Legacy v1** — Original Quepid scoring algorithm
+10. **XDCG@10** — Rank-weighted average rating as a share of the scale's maximum
 
 ---
 

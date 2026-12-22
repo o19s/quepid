@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+* A new communal scorer, *XDCG@10*! nDCG compares your results with the best documents rated for the query, so a list of weak results can still score 1. XDCG compares each result with the top of the rating scale instead, so it shows how good the results are in themselves. Existing installations get it through a migration.
+
 ## 8.8.0 -- 2026-10-26
 
 A HUGE milestone for Quepid: the case workbench is now free of AngularJS! This release also adds on-call AI Judges, a more usable mobile interface, and performance monitoring for self-hosted installations.
