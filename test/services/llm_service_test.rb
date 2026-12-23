@@ -4,7 +4,7 @@ require 'test_helper'
 
 class LlmServiceTest < ActiveSupport::TestCase
   let(:judge) { users(:judge_judy) }
-  let(:service) { LlmService.new '1234asdf5678', {} }
+  let(:service) { LlmService.new llm_connection, {} }
   let(:query_doc_pair) { query_doc_pairs(:starwars_qdp1) }
 
   setup { register_default_openai_stubs }
@@ -38,11 +38,104 @@ class LlmServiceTest < ActiveSupport::TestCase
     pair.document_fields['image'] = 'https://example.com/image.png'
     assert_equal 'https://example.com/image.png', service.make_user_prompt(pair).last.dig(:image_url, :url)
     [ false, 'false', '0' ].each do |value|
-      assert_equal 1, LlmService.new('key', llm_include_images: value).make_user_prompt(pair).length
+      assert_equal 1, LlmService.new(llm_connection, llm_include_images: value).make_user_prompt(pair).length
     end
-    assert_equal 1, LlmService.new('key', llm_provider: 'ollama', llm_include_images: true).make_user_prompt(pair).length
+    assert_equal 1, LlmService.new(llm_connection(nil, provider: 'ollama'), llm_provider: 'ollama', llm_include_images: true).make_user_prompt(pair).length
     pair.document_fields = { 'image' => 'data:image/png;base64,abc', 'thumb' => '/relative.png' }
     assert_equal 1, service.make_user_prompt(pair).length
+  end
+
+  test 'a judge that never saved the image switch gets its provider default' do
+    assert LlmJudgeAdapters::Base.new(llm_provider: 'openai').send(:include_images?)
+    assert LlmJudgeAdapters::Base.new.send(:include_images?)
+    assert_not LlmJudgeAdapters::Jev.new(llm_provider: 'typesafe_jev').send(:include_images?)
+    assert_not LlmJudgeAdapters::Jev.new(llm_provider: 'typesafe_jev', llm_include_images: '').send(:include_images?)
+    assert LlmJudgeAdapters::Jev.new(llm_provider: 'typesafe_jev', llm_include_images: 'true').send(:include_images?)
+  end
+
+  describe 'OpenAI image type (ADR 0009)' do
+    let(:image_url) { 'http://198.51.100.10/product.png' }
+    let(:pair) { QueryDocPair.new(query_text: 'red shoe', document_fields: { 'image' => image_url }) }
+
+    def last_block options
+      adapter = LlmJudgeAdapters::OpenAi.new({ llm_provider: 'openai', llm_include_images: 'true' }.merge(options))
+      adapter.request_envelope(pair, system_prompt: 'Judge.')[:body][:messages].last[:content].last
+    end
+
+    test 'base64 sends the resized image as a data: URL' do
+      stub_request(:get, image_url).to_return(body: Vips::Image.black(1000, 1000).write_to_buffer('.png'))
+
+      url = last_block(llm_image_type: 'base64')[:image_url][:url]
+
+      assert url.start_with?('data:image/jpeg;base64,')
+      assert_equal 768, Vips::Image.new_from_buffer(url.delete_prefix('data:image/jpeg;base64,').unpack1('m0'), '').width
+    end
+
+    test 'the explanation says the image was seen, and its size' do
+      stub_request(:get, image_url).to_return(body: Vips::Image.black(1000, 500).write_to_buffer('.png'))
+      adapter = LlmJudgeAdapters::OpenAi.new({ llm_provider: 'openai', llm_include_images: 'true', llm_image_type: 'base64' })
+      adapter.request_envelope(pair, system_prompt: 'Judge.')
+      judgement = Judgement.new
+
+      adapter.apply_response(judgement, { 'choices' => [ { 'message' => { 'content' => '{"judgment": 2, "explanation": "Close."}' } } ] })
+
+      assert_equal 'Close. [with document image, 1536×768]', judgement.explanation
+    end
+
+    test 'a judge with no provider is OpenAI shaped for its image settings too' do
+      stub_request(:get, image_url).to_return(body: Vips::Image.black(1000, 1000).write_to_buffer('.png'))
+      adapter = LlmJudgeAdapters::OpenAi.new({ llm_include_images: 'true', llm_image_type: 'base64', llm_image_dimensions: '512' })
+
+      url = adapter.request_envelope(pair, system_prompt: 'Judge.')[:body][:messages].last[:content].last[:image_url][:url]
+
+      assert url.start_with?('data:image/jpeg;base64,')
+      assert_equal 512, Vips::Image.new_from_buffer(url.delete_prefix('data:image/jpeg;base64,').unpack1('m0'), '').width
+    end
+
+    test 'url, or no choice, sends the link without downloading it' do
+      [ { llm_image_type: 'url' }, {} ].each do |options|
+        assert_equal image_url, last_block(options)[:image_url][:url], options.inspect
+      end
+      assert_not_requested :get, image_url
+    end
+
+    test 'the image download waits the judge timeout, or the default when it is out of range' do
+      timeout_for = ->(value) { LlmJudgeAdapters::OpenAi.new({ llm_provider: 'openai', llm_image_timeout: value }).send(:image_timeout) }
+
+      assert_in_delta 0.5, timeout_for.call('0.5')
+      assert_in_delta 30, timeout_for.call('30')
+      [ nil, '', '0', '61', 'slow' ].each { |value| assert_in_delta 0.3, timeout_for.call(value), 0.001, value.inspect }
+    end
+
+    test 'Azure OpenAI and Gemini send base64 the same way, each at its recommended size' do
+      stub_request(:get, image_url).to_return(body: Vips::Image.black(1000, 1000).write_to_buffer('.png'))
+
+      { 'azure_openai' => 768, 'google_gemini' => 384 }.each do |provider, size|
+        url = last_block(llm_provider: provider, llm_image_type: 'base64')[:image_url][:url]
+
+        assert url.start_with?('data:image/jpeg;base64,'), "#{provider} sends a data: URL"
+        assert_equal size, Vips::Image.new_from_buffer(url.delete_prefix('data:image/jpeg;base64,').unpack1('m0'), '').width, provider
+      end
+    end
+
+    test 'a stored type the provider does not allow falls back to its default' do
+      adapter = LlmJudgeAdapters::Anthropic.new({ llm_provider: 'anthropic', llm_include_images: 'true', llm_image_type: 'base64' })
+      content = adapter.request_envelope(pair, system_prompt: 'Judge.')[:body][:messages].last[:content]
+
+      assert_equal({ type: 'image', source: { type: 'url', url: image_url } }, content.last)
+      assert_not_requested :get, image_url
+    end
+
+    test 'a skipped base64 image leaves a note in the explanation' do
+      stub_request(:get, image_url).to_return(status: 500)
+      adapter = LlmJudgeAdapters::OpenAi.new({ llm_provider: 'openai', llm_include_images: 'true', llm_image_type: 'base64' })
+      body = adapter.request_envelope(pair, system_prompt: 'Judge.')[:body]
+      judgement = Judgement.new
+
+      assert_equal 'text', body[:messages].last[:content].last[:type]
+      adapter.apply_response(judgement, { 'choices' => [ { 'message' => { 'content' => '{"judgment": 2, "explanation": "Close."}' } } ] })
+      assert_equal 'Close. [document image not sent: the image download returned HTTP 500; judged on text only]', judgement.explanation
+    end
   end
 
   test 'POST retries refusal responses but does not retry ambiguous timeout failures' do
@@ -51,14 +144,14 @@ class LlmServiceTest < ActiveSupport::TestCase
       WebMock.reset_executed_requests!
       request = stub_request(:post, url).to_return(status: status, body: '{}')
         .then.to_return(status: 200, body: { choices: [ { message: { content: '{"judgment": 1, "explanation": "OK"}' } } ] }.to_json)
-      retry_service = LlmService.new('key')
+      retry_service = LlmService.new(llm_connection)
       assert_equal 1, retry_service.get_llm_response([], 'prompt')[:judgment]
       assert_requested request, times: 2
       remove_request_stub(request)
     end
     WebMock.reset_executed_requests!
     request = stub_request(:post, url).to_raise(Faraday::TimeoutError)
-    assert_raises(Faraday::TimeoutError) { LlmService.new('key').get_llm_response([], 'prompt') }
+    assert_raises(Faraday::TimeoutError) { LlmService.new(llm_connection).get_llm_response([], 'prompt') }
     assert_requested request, times: 1
   end
 
@@ -102,6 +195,26 @@ class LlmServiceTest < ActiveSupport::TestCase
       assert_nil judgement.rating
     end
 
+    test 'a chat model reports no confidence, so a judge that used to be Jev loses its old one' do
+      judgement = Judgement.new(query_doc_pair: query_doc_pair, user: judge, rating: 1, confidence: 0.8)
+      stub_request(:post, 'https://api.openai.com/v1/chat/completions')
+        .to_return(status: 200, body: { choices: [ { message: { content: '{"judgment": 1, "explanation": "same"}' } } ] }.to_json, headers: {})
+
+      service.perform_judgement judgement
+
+      assert_nil judgement.confidence
+    end
+
+    test 'a failed call clears the confidence' do
+      judgement = Judgement.new(query_doc_pair: query_doc_pair, user: judge, confidence: 0.8)
+      stub_request(:post, 'https://api.openai.com/v1/chat/completions').to_raise(Faraday::ConnectionFailed)
+
+      service.perform_safe_judgement judgement
+
+      assert judgement.unrateable
+      assert_nil judgement.confidence
+    end
+
     test 'an answer that is not JSON marks the judgement unrateable instead of raising' do
       [ 'I am sorry, I cannot rate that document.', '{"judgment": 2, "expla', nil ].each do |content|
         judgement = Judgement.new(query_doc_pair: query_doc_pair, user: judge)
@@ -114,6 +227,21 @@ class LlmServiceTest < ActiveSupport::TestCase
 
         assert judgement.unrateable, "expected #{content.inspect} to be unrateable"
         assert_match(/\ABOOM: Runtime Error: LLM response was not a JSON judgement/, judgement.explanation)
+      end
+    end
+
+    test 'a 200 response whose body is not JSON marks the judgement unrateable instead of raising' do
+      [ '<html>502 Bad Gateway</html>', '{"choices": [', '' ].each do |body|
+        judgement = Judgement.new(query_doc_pair: query_doc_pair, user: judge)
+
+        stub_request(:post, 'https://api.openai.com/v1/chat/completions')
+          .with(headers: { 'Authorization' => "Bearer #{OPENAI_VALID_KEY}" })
+          .to_return(status: 200, body: body, headers: { 'Content-Type' => 'text/html' })
+
+        service.perform_safe_judgement judgement
+
+        assert judgement.unrateable, "expected body #{body.inspect} to be unrateable"
+        assert_match(/\ABOOM: Runtime Error: LLM API Error: response was not valid JSON/, judgement.explanation)
       end
     end
 
@@ -207,7 +335,7 @@ class LlmServiceTest < ActiveSupport::TestCase
 
   describe 'error conditions' do
     test 'using a bad API key' do
-      service = LlmService.new 'BAD_OPENAI_KEY'
+      service = LlmService.new llm_connection(OPENAI_BAD_KEY)
       user_prompt = USER_PROMPT_COMPOSED
       system_prompt = LlmProvider::CHAT_SYSTEM_PROMPT
 
@@ -219,7 +347,7 @@ class LlmServiceTest < ActiveSupport::TestCase
 
     test 'handle and back off a 429 error' do
       # the Faraday Retry may mean we don't need this
-      service = LlmService.new 'OPENAI_429_ERROR'
+      service = LlmService.new llm_connection(OPENAI_RATE_LIMIT_KEY)
       user_prompt = USER_PROMPT_COMPOSED
       system_prompt = LlmProvider::CHAT_SYSTEM_PROMPT
 
@@ -250,7 +378,7 @@ class LlmServiceTest < ActiveSupport::TestCase
           llm_model:       'qwen3:0.6b',
           llm_timeout:     90,
         }
-        service = LlmService.new 'ollama', opts
+        service = LlmService.new llm_connection(nil, provider: 'ollama', base_url: opts[:llm_service_url], timeout: 90), opts
 
         user_prompt = [ { type: 'text', text: USER_PROMPT_TEXT } ]
         system_prompt = LlmProvider::CHAT_SYSTEM_PROMPT
@@ -288,7 +416,7 @@ class LlmServiceTest < ActiveSupport::TestCase
         opts = {
           llm_service_url: test_case[:base_url],
         }
-        service = LlmService.new 'api-key', opts
+        service = LlmService.new llm_connection('api-key', base_url: test_case[:base_url]), opts
 
         user_prompt = USER_PROMPT_COMPOSED
         system_prompt = LlmProvider::CHAT_SYSTEM_PROMPT
@@ -317,7 +445,7 @@ class LlmServiceTest < ActiveSupport::TestCase
         llm_model:       'gpt-4o-mini',
         llm_api_version: '2024-10-21',
       }
-      service = LlmService.new 'my-azure-key', opts
+      service = LlmService.new llm_connection('my-azure-key', provider: 'azure_openai', base_url: opts[:llm_service_url]), opts
       result = service.get_llm_response(USER_PROMPT_COMPOSED, LlmProvider::CHAT_SYSTEM_PROMPT)
 
       assert_equal 2, result[:judgment]
@@ -339,7 +467,7 @@ class LlmServiceTest < ActiveSupport::TestCase
         llm_service_url: 'https://myresource.services.ai.azure.com',
         llm_api_version: '2025-01-01-preview',
       }
-      service = LlmService.new 'my-foundry-key', opts
+      service = LlmService.new llm_connection('my-foundry-key', provider: 'azure_ai_foundry', base_url: opts[:llm_service_url]), opts
       result = service.get_llm_response(USER_PROMPT_COMPOSED, LlmProvider::CHAT_SYSTEM_PROMPT)
 
       assert_equal 1, result[:judgment]
@@ -360,7 +488,7 @@ class LlmServiceTest < ActiveSupport::TestCase
         llm_provider:    'azure_ai_foundry_serverless',
         llm_service_url: 'https://haiku-35.eastus.models.ai.azure.com',
       }
-      service = LlmService.new 'my-serverless-key', opts
+      service = LlmService.new llm_connection('my-serverless-key', provider: 'azure_ai_foundry_serverless', base_url: opts[:llm_service_url]), opts
       result = service.get_llm_response(USER_PROMPT_COMPOSED, LlmProvider::CHAT_SYSTEM_PROMPT)
 
       assert_equal 2, result[:judgment]
@@ -381,7 +509,7 @@ class LlmServiceTest < ActiveSupport::TestCase
         llm_provider:    'azure_openai',
         llm_service_url: 'https://myresource.openai.azure.com',
       }
-      service = LlmService.new 'my-azure-key', opts
+      service = LlmService.new llm_connection('my-azure-key', provider: 'azure_openai', base_url: opts[:llm_service_url]), opts
       service.get_llm_response(USER_PROMPT_COMPOSED, LlmProvider::CHAT_SYSTEM_PROMPT)
 
       assert_requested(:post, azure_url,
@@ -414,7 +542,7 @@ class LlmServiceTest < ActiveSupport::TestCase
         llm_service_url: 'https://myresource.services.ai.azure.com/anthropic',
         llm_model:       'claude-haiku-4-5',
       }
-      service = LlmService.new 'my-anthropic-azure-key', opts
+      service = LlmService.new llm_connection('my-anthropic-azure-key', provider: 'azure_ai_foundry_anthropic', base_url: opts[:llm_service_url]), opts
       result = service.get_llm_response(USER_PROMPT_COMPOSED, LlmProvider::CHAT_SYSTEM_PROMPT)
 
       assert_equal 2, result[:judgment]
@@ -448,7 +576,7 @@ class LlmServiceTest < ActiveSupport::TestCase
         llm_service_url: 'https://api.anthropic.com',
         llm_model:       'claude-sonnet-4-20250514',
       }
-      service = LlmService.new 'my-anthropic-key', opts
+      service = LlmService.new llm_connection('my-anthropic-key', provider: 'anthropic', base_url: opts[:llm_service_url]), opts
       result = service.get_llm_response(USER_PROMPT_COMPOSED, LlmProvider::CHAT_SYSTEM_PROMPT)
 
       assert_equal 3, result[:judgment]
@@ -457,10 +585,10 @@ class LlmServiceTest < ActiveSupport::TestCase
                        headers: { 'x-api-key' => 'my-anthropic-key', 'anthropic-version' => '2023-06-01' })
     end
 
-    test 'existing judges with no llm_provider use Bearer auth and v1 path' do
+    test 'a judge with no llm_provider is OpenAI-shaped: v1 path, Bearer auth from its connection' do
       # Uses the existing webmock stub for https://api.openai.com/v1/chat/completions
       # with Authorization: Bearer 1234asdf5678
-      service = LlmService.new '1234asdf5678', { llm_service_url: 'https://api.openai.com' }
+      service = LlmService.new llm_connection, {}
       result = service.get_llm_response(USER_PROMPT_COMPOSED, LlmProvider::CHAT_SYSTEM_PROMPT)
 
       assert_kind_of Numeric, result[:judgment]
@@ -477,12 +605,17 @@ class LlmServiceTest < ActiveSupport::TestCase
         .to_return(status: 200, headers: { 'Content-Type' => 'application/json' },
                    body: { content: [ { type: 'text', text: '{"explanation": "fine", "judgment": 2}' } ] }.to_json)
 
-      service = LlmService.new('ignored-own-key', { llm_provider: 'anthropic', llm_service_url: 'https://own.example' }, connection)
+      service = LlmService.new(connection, { llm_provider: 'anthropic', llm_service_url: 'https://own.example' })
       judgement = Judgement.new(query_doc_pair: query_doc_pair, user: judge)
       service.perform_judgement(judgement)
 
       assert_requested stub
       assert_equal 2, judgement.rating
+    end
+
+    test 'needs one' do
+      error = assert_raises(ArgumentError) { LlmService.new(nil, {}) }
+      assert_equal 'an AI judge needs a connection to call its provider', error.message
     end
   end
 end

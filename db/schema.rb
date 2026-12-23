@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_11_10_120000) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_17_120000) do
   create_table "active_storage_attachments", charset: "utf8mb4", collation: "utf8mb4_bin", force: :cascade do |t|
     t.bigint "blob_id", null: false
     t.datetime "created_at", null: false
@@ -191,11 +191,10 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_10_120000) do
   create_table "books", charset: "utf8mb3", collation: "utf8mb3_unicode_ci", force: :cascade do |t|
     t.boolean "archived", default: false, null: false
     t.datetime "created_at", null: false
-    t.string "export_job"
-    t.string "import_job"
+    t.string "judgement_merge_rule", default: "quepid_classic", null: false
+    t.text "judgement_merge_tiers"
     t.string "name"
     t.integer "owner_id"
-    t.string "populate_job"
     t.integer "rank_depth"
     t.string "scale"
     t.text "scale_with_labels"
@@ -321,6 +320,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_10_120000) do
     t.datetime "updated_at", null: false
     t.integer "user_id"
     t.bigint "escalated_from_judgement_id"
+    t.float "confidence"
     t.index ["escalated_from_judgement_id"], name: "index_judgements_on_escalated_from_judgement_id", unique: true
     t.index ["query_doc_pair_id"], name: "index_judgements_on_query_doc_pair_id"
     t.index ["user_id", "query_doc_pair_id"], name: "index_judgements_on_user_id_and_query_doc_pair_id", unique: true
@@ -371,7 +371,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_10_120000) do
   create_table "query_doc_pairs", charset: "utf8mb3", collation: "utf8mb3_unicode_ci", force: :cascade do |t|
     t.bigint "book_id", null: false
     t.datetime "created_at", null: false
-    t.string "doc_id", limit: 500
+    t.string "doc_id", limit: 500, collation: "utf8mb4_bin"
     t.text "document_fields", size: :medium, collation: "utf8mb4_0900_ai_ci"
     t.string "information_need"
     t.text "notes"
@@ -594,7 +594,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_10_120000) do
 
   create_table "ratings", id: :integer, charset: "latin1", force: :cascade do |t|
     t.datetime "created_at", precision: nil, null: false
-    t.string "doc_id", limit: 500
+    t.string "doc_id", limit: 500, collation: "utf8mb4_bin"
     t.integer "query_id"
     t.float "rating"
     t.datetime "updated_at", precision: nil, null: false
@@ -637,7 +637,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_10_120000) do
   end
 
   create_table "snapshot_docs", id: :integer, charset: "latin1", force: :cascade do |t|
-    t.string "doc_id", limit: 500
+    t.string "doc_id", limit: 500, collation: "utf8mb4_bin"
     t.text "explain", size: :medium, collation: "utf8mb4_0900_ai_ci"
     t.text "fields", size: :medium, collation: "utf8mb4_0900_ai_ci"
     t.integer "position"
@@ -882,7 +882,6 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_10_120000) do
     t.string "invitation_token"
     t.integer "invitations_count", default: 0
     t.integer "invited_by_id"
-    t.string "llm_key", limit: 4000
     t.boolean "locked"
     t.datetime "locked_at", precision: nil
     t.string "name"

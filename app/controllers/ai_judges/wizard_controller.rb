@@ -38,20 +38,14 @@ module AiJudges
     end
 
     def test_prompt
-      # A judge being edited lends its saved settings: a judge from before connections has its
-      # own key, which the form never shows, and its connection may be one only its owner can pick.
-      saved = AiJudge.for_user(current_user).find_by(id: params[:ai_judge_id])
-      connection = test_connection(saved)
-      ai_judge = draft_judge(saved, connection)
+      connection = test_connection
+      ai_judge = draft_judge(connection)
 
       # The judge is handed the scale, never the book/scorer it came from -
       # a book's own scale if there's a book context, otherwise a scorer's
       # (picked in the form's scale picker when there's no book).
       scale = @book ? JudgeScale.for(@book) : JudgeScale.for_scorer(@scorer)
-      provider = LlmProvider.find(ai_judge.judge_options[:llm_provider])
-      if provider&.needs_scale? && scale.empty?
-        error = "#{provider.label} rates against a scale, so it can only be tested from a book, " \
-                'or by picking a rating scale in the form.'
+      if (error = scale_problem(ai_judge, scale))
         render json: { error: error }, status: :unprocessable_content
         return
       end
@@ -96,21 +90,34 @@ module AiJudges
     end
 
     # The connection the form has picked: one the user can select, or the one the judge being
-    # edited already has (a teammate testing a shared judge runs it on its owner's connection).
-    def test_connection saved
+    # edited already has (a teammate testing a shared judge runs it on its owner's connection,
+    # which may be one only that owner can pick).
+    def test_connection
       id = params[:connection_id].presence
       return nil if id.nil?
-      return saved.connection if saved && saved.connection_id.to_s == id.to_s
 
-      current_user.connections_involved_with.find_by(id: id)
+      current_user.connections_involved_with.find_by(id: id) ||
+        AiJudge.for_user(current_user).find_by(id: params[:ai_judge_id], connection_id: id)&.connection
     end
 
     # The form's current values, unsaved, calling out the way the judge would.
-    def draft_judge saved, connection
-      ai_judge = AiJudge.new(system_prompt: params[:system_prompt], connection: connection,
-                             llm_key: connection ? nil : saved&.llm_key)
+    def draft_judge connection
+      ai_judge = AiJudge.new(system_prompt: params[:system_prompt], connection: connection)
       ai_judge.judge_options = AiJudge.judge_options_with_connection_provider(judge_options_params.to_h, connection)
       ai_judge
+    end
+
+    # Why the judge can't be tested against this scale, or nil.
+    def scale_problem ai_judge, scale
+      provider = LlmProvider.find(ai_judge.judge_options[:llm_provider])
+      if provider&.needs_scale? && scale.empty?
+        return "#{provider.label} rates against a scale, so it can only be tested from a book, " \
+               'or by picking a rating scale in the form.'
+      end
+      return if scale.empty? || ai_judge.supports_scale?(scale.values)
+
+      "This judge is limited to the scales #{ai_judge.supported_scales_label}, " \
+        "so it can't rate on #{scale.values.join(',')}."
     end
 
     def test_setup_problem connection
@@ -136,7 +143,8 @@ module AiJudges
 
     def judge_options_params
       params.fetch(:judge_options, ActionController::Parameters.new)
-        .permit(:llm_provider, :llm_service_url, :llm_model, :llm_timeout, :llm_api_version, :llm_include_images,
+        .permit(:llm_provider, :llm_service_url, :llm_model, :llm_timeout, :llm_api_version, :llm_include_images, :llm_image_type, :llm_image_dimensions, :llm_image_timeout,
+                :supported_scales,
                 *LlmProvider.option_keys)
     end
   end

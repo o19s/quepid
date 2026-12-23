@@ -5,12 +5,12 @@ set -euo pipefail
 # port, sharing the same database service/keycloak/ollama containers as your primary `bin/docker s` dev
 # server but with its own database (a copy of the dev database made by
 # bin/ui_diff_db_sync) and its own job worker, so you can screenshot "before" (this instance) vs
-# "after" (your live dev server) without ever touching your working tree or the dev data. It is one of three long-lived instances: current (:3000),
-# historical (bin/legacy, :3001) and this one (:3003).
+# "after" (your live dev server) without ever touching your working tree or the dev data. It is one of two long-lived instances: current (:3000)
+# and this one (:3003).
 #
 # Usage:
 #   bin/ui_diff_up [BASE_REF] [PORT]
-#   bin/ui_diff_up main            # port defaults to 3003 (3001 is bin/legacy's)
+#   bin/ui_diff_up main            # port defaults to 3003
 #   bin/ui_diff_up --reset HEAD    # discard local edits in the worktree (e.g. a pre-fix baseline)
 #
 # Idempotent: if the instance is already serving BASE_REF on PORT, this returns immediately.

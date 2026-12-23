@@ -5,6 +5,9 @@ require 'faraday/follow_redirects'
 require 'addressable/uri'
 
 class FetchService
+  # A 200 whose JSON lacks the documents list the engine's format promises.
+  class UnexpectedResponseShape < StandardError; end
+
   # include ProgressIndicator
 
   attr_reader :logger, :options
@@ -14,6 +17,17 @@ class FetchService
   # Jupyterlite notebooks.  Don't nuke them if they belong to a case 6789.
   HAYSTACK_PUBLIC_CASE = 6789
   SPECIAL_SNAPSHOTS_TO_PRESERVE = [ 2471, 2473 ].freeze
+
+  # Snapshot names marking how a fetch run ended.
+  COMPLETED_NAME = 'Fetch [COMPLETED]'
+  FAILED_NAME = 'Fetch [FAILED]'
+  # Names a snapshot carries while its run is still going.
+  IN_PROGRESS_NAMES = [
+    'Fetch [BEGUN]', 'Fetch [PREPARE_SCORE]', 'Fetch [CHECKING SNAPSHOTS COUNT]', 'Fetch [CHECKING WEBREQUESTS COUNT]'
+  ].freeze
+  # A run still in progress after this long died without reaching its rescue (a killed worker,
+  # out of memory). RunCaseEvaluationJob's concurrency lock expires after the same duration.
+  ABANDONED_AFTER = 12.hours
 
   def initialize opts = {}
     # In late December 2025 we added a switch to disable tracking of web requests
@@ -46,15 +60,29 @@ class FetchService
     @snapshot
   end
 
+  # Marks the snapshot of a run that raised, so it doesn't look like it's still in progress.
+  # A run that got as far as #complete keeps its snapshot: an error raised after that (every
+  # query errored, a failed broadcast) doesn't undo the snapshot it already saved and pruned for.
+  def mark_failed
+    return unless @snapshot&.persisted? # never saved (or already destroyed): nothing to mark
+    return if COMPLETED_NAME == @snapshot.name
+
+    @snapshot.update_columns(name: FAILED_NAME)
+
+    delete_extra_snapshots @case, evict_completed: false
+  end
+
   # should be in some other service!
   def extract_docs_from_response_body_for_solr response_body
     docs = []
     response = JSON.parse(response_body)
 
+    docs_json = docs_list(response, 'response', 'docs')
+
     explain_json = nil
     explain_json = response['debug']['explain'] if response['debug'] && response['debug']['explain']
 
-    response['response']['docs'].each_with_index do |doc_json, index|
+    docs_json.each_with_index do |doc_json, index|
       doc = {}
       doc[:id] = doc_json['id']
       unless explain_json.nil?
@@ -79,7 +107,9 @@ class FetchService
     explain_json = nil
     # explain_json = response['debug']['explain'] if response['debug'] && response['debug']['explain']
 
-    response['hits']['hits'].each_with_index do |doc_json, index|
+    hits_json = docs_list(response, 'hits', 'hits')
+
+    hits_json.each_with_index do |doc_json, index|
       doc = {}
       doc[:id] = doc_json['_id']
       unless explain_json.nil?
@@ -136,8 +166,22 @@ class FetchService
     @snapshot.save!
     score_data = score_snapshot @snapshot, @try, user
 
+    # When no query got a usable response there is nothing to score, and a 0 would chart
+    # the outage as a real result. Keep a scoreless row instead, so the failed run can
+    # still carry an annotation on the case's score history.
+    return record_scoreless_run(score_data) if every_query_errored?
+
     case_score_manager = CaseScoreManager.new @case
     case_score_manager.update score_data
+  end
+
+  # The queries in this run whose request or response failed (see store_query_results).
+  def errored_queries
+    @snapshot.snapshot_queries.where.not(error: nil)
+  end
+
+  def every_query_errored?
+    @snapshot.snapshot_queries.exists? && @snapshot.snapshot_queries.where(error: nil).none?
   end
 
   # rubocop:disable Metrics/AbcSize
@@ -158,6 +202,13 @@ class FetchService
     javascript_scorer = JavascriptScorer.new
 
     snapshot.snapshot_queries.each do |snapshot_query|
+      # A query whose fetch failed has no results to judge. Scoring its empty list would
+      # count the failure as a 0, so leave it unscored and out of the case average.
+      if snapshot_query.error.present?
+        queries_detail[snapshot_query.query_id] = { score: nil, text: snapshot_query.query.query_text }
+        next
+      end
+
       # Prepare some items to score
       doc_ratings = {}
       snapshot_query.query.ratings.each do |rating|
@@ -262,19 +313,26 @@ class FetchService
       delete_extra_web_requests @case
     end
 
-    @snapshot.name = 'Fetch [COMPLETED]'
+    @snapshot.name = COMPLETED_NAME
     @snapshot.save!
   end
 
-  def delete_extra_snapshots kase
-    # Keep the first snapshot, and the most recents, deleting the ones out of the middle.
-    # Not the best sampling!
-    if kase.snapshots.count > @options[:snapshot_limit]
+  # Keep the first snapshot, and the most recents, deleting the ones out of the middle.
+  # Not the best sampling!
+  # The snapshot being built by this fetch is never a candidate: it is still in use.
+  # Failed and abandoned runs are dropped first, so they never push completed snapshots out.
+  # With evict_completed: false only those are pruned, so the case may briefly sit above
+  # snapshot_limit until the next completed run.
+  def delete_extra_snapshots kase, evict_completed: true
+    others = kase.snapshots.where.not(id: @snapshot.id).order(:created_at, :id).to_a
 
-      snapshots_to_delete = kase.snapshots[1..((@options[:snapshot_limit] * -1) + kase.snapshots.count)]
-      snapshots_to_delete = filter_haystack_special_snapshot(snapshots_to_delete)
-      snapshots_to_delete.each(&:destroy!)
-    end
+    excess = others.size + 1 - @options[:snapshot_limit]
+    return unless excess.positive?
+
+    dead, live = others.partition { |snapshot| dead_run?(snapshot) }
+    snapshots_to_delete = dead.first(excess)
+    snapshots_to_delete += live.drop(1).first(excess - snapshots_to_delete.size) if evict_completed
+    filter_haystack_special_snapshot(snapshots_to_delete).each(&:destroy!)
   end
 
   def delete_extra_web_requests kase
@@ -384,6 +442,30 @@ class FetchService
   end
 
   private
+
+  # A run that failed, or that was left in progress long enough ago that it must have died.
+  # A younger in-progress snapshot may belong to another run of this case still going.
+  def dead_run? snapshot
+    return true if FAILED_NAME == snapshot.name
+
+    IN_PROGRESS_NAMES.include?(snapshot.name) && snapshot.created_at < ABANDONED_AFTER.ago
+  end
+
+  # The documents list at path in a parsed response, which a 200 of another shape lacks.
+  def docs_list response, *path
+    list = response.dig(*path) if response.is_a?(Hash)
+    return list if list.is_a?(Array)
+
+    raise UnexpectedResponseShape, "Response has no '#{path.join('.')}' list"
+  end
+
+  # Bypasses CaseScoreManager, which (rightly) drops an empty score: this row exists to
+  # record that the run happened and failed, not to report a value.
+  def record_scoreless_run score_data
+    @case.scores.create!(
+      score_data.except(:try_number).merge(score: nil, try_id: @try.id)
+    )
+  end
 
   def create_error_response message
     Faraday::Response.new(

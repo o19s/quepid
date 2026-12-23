@@ -76,30 +76,6 @@
         color: var(--accent);
       }
 
-      .baseline-tabs {
-        display: flex;
-        gap: 0.5rem;
-        padding: 0.75rem 1.25rem 0;
-      }
-
-      .baseline-tabs button {
-        padding: 0.4rem 0.75rem;
-        border: 1px solid var(--border);
-        border-radius: 6px;
-        background: var(--panel);
-        color: var(--text);
-        cursor: pointer;
-      }
-
-      .baseline-tabs[hidden] {
-        display: none;
-      }
-
-      .baseline-tabs button[aria-selected="true"] {
-        border-color: var(--accent);
-        background: var(--accent-soft);
-      }
-
       .search {
         width: min(320px, 100%);
         padding: 0.45rem 0.65rem;
@@ -415,28 +391,6 @@
       #review-status { color: var(--warn); }
       #review-status.approved { color: var(--ok); }
 
-      .diff-browser {
-        display: flex;
-        align-items: center;
-        flex-wrap: wrap;
-        gap: 0.75rem;
-        margin: 0 1.25rem 1rem;
-      }
-
-      .diff-browser[hidden] { display: none; }
-
-      .diff-browser button {
-        background: var(--panel);
-        color: var(--text);
-        border: 1px solid var(--border);
-        border-radius: 6px;
-        padding: 0.5rem;
-      }
-
-      .diff-browser button:disabled { opacity: 0.5; }
-      .diff-browser .primary { background: var(--accent-soft); border-color: var(--accent); }
-      #diff-position { font-variant-numeric: tabular-nums; }
-      .diff-browser .muted { color: var(--muted); font-size: 0.85rem; }
 
       .empty {
         color: var(--muted);
@@ -505,18 +459,6 @@
           <button type="button" id="refresh-reviews">Check status</button>
           <span id="review-status" role="status" aria-live="polite"></span>
         </div>
-        <div class="diff-browser" id="diff-browser" hidden>
-          <label><input type="checkbox" id="diff-mode" /> Browse legacy/current differences</label>
-          <span class="diff-browser-nav" id="diff-nav" hidden>
-            <button type="button" id="diff-prev">&larr; Previous difference</button>
-            <span id="diff-position" role="status" aria-live="polite"></span>
-            <button type="button" id="diff-next">Next difference &rarr;</button>
-            <button type="button" class="primary" id="diff-approve-next">Approve &amp; next</button>
-            <label><input type="checkbox" id="diff-show-approved" /> Include approved</label>
-            <span class="muted" id="diff-summary"></span>
-          </span>
-        </div>
-        <div class="baseline-tabs" id="baseline-tabs" role="tablist" aria-label="Left comparison" hidden></div>
         <div class="stage" id="stage">
           <div class="empty">Pick a screenshot set from the sidebar.</div>
         </div>
@@ -547,28 +489,11 @@
       const pixelCache = new Map()
       const expandedSections = new Map()
       let navFiltered = false
-      const baselineModes = new Map()
       let stageRenderVersion = 0
 
       let reviewLoading = false
       let captureJob = null
       let captureError = null
-
-      let diffMode = false
-
-      // A screen "differs from legacy" when its Legacy/Current comparison is not pixel identical.
-      function differsFromLegacy(item) {
-        const comparison = item.legacyComparison
-        if (!comparison) return false
-        const diff = comparison.diff
-        return !(comparison.byteIdentical || (diff && !diff.error && !diff.dimensionMismatch && diff.pixelIdentical))
-      }
-
-      function inDiffQueue(item) {
-        if (!differsFromLegacy(item)) return false
-        // The active screen stays listed after approval so "Approve & next" doesn't shift the queue under you.
-        return item.id === activeId || document.getElementById("diff-show-approved").checked || item.review?.status !== "approved"
-      }
 
       function matchesSearch(item, query) {
         return !query || item.title.toLowerCase().includes(query) || item.id.toLowerCase().includes(query) || (item.topic || "").toLowerCase().includes(query)
@@ -579,53 +504,8 @@
         return items.filter((item) => matchesReview(item) && matchesSearch(item, q))
       }
 
-      function renderDiffBrowser() {
-        const bar = document.getElementById("diff-browser")
-        bar.hidden = archiveView
-        const nav = document.getElementById("diff-nav")
-        nav.hidden = !diffMode
-        if (!diffMode) return
-        const queue = visibleItems()
-        const index = queue.findIndex((item) => item.id === activeId)
-        const differing = items.filter(differsFromLegacy)
-        const approved = differing.filter((item) => item.review?.status === "approved").length
-        document.getElementById("diff-position").textContent = queue.length ? `${index + 1} of ${queue.length}` : "None"
-        document.getElementById("diff-summary").textContent = `${differing.length} differ from legacy · ${approved} approved`
-        const active = items.find((item) => item.id === activeId)
-        document.getElementById("diff-prev").disabled = queue.length < 2
-        document.getElementById("diff-next").disabled = queue.length < 2
-        document.getElementById("diff-approve-next").disabled = reviewLoading || captureJob?.state === "running" || !active?.review || active.review.status === "approved" || !["current", "stale"].includes(active.review.captureStatus)
-      }
-
-      async function approveAndNext() {
-        const item = items.find((entry) => entry.id === activeId)
-        if (!item || item.review?.status === "approved") return
-        await approveCurrent()
-        if (activeId === item.id && items.find((entry) => entry.id === item.id)?.review?.status === "approved") selectRelative(1)
-      }
-
-      function setDiffMode(enabled) {
-        diffMode = enabled
-        const current = items.find((item) => item.id === activeId)
-        if (!enabled) {
-          renderNav(document.getElementById("search").value)
-          return
-        }
-        const next = current && differsFromLegacy(current) ? current : items.find(matchesReview)
-        if (next) select(next.id)
-        else {
-          renderNav(document.getElementById("search").value)
-          activeId = null
-          ++stageRenderVersion
-          document.getElementById("stage").textContent = "No screens differ from legacy."
-          document.getElementById("baseline-tabs").hidden = true
-          renderReview(null)
-        }
-      }
-
       function matchesReview(item) {
         const filter = document.getElementById("review-filter").value
-        if (!archiveView && diffMode && !inDiffQueue(item)) return false
         if (!archiveView && item.id !== activeId) {
           const duplicates = document.getElementById("duplicate-filter").value
           if ((duplicates === "identical" && item.duplicateShadowed) || (duplicates === "similar" && item.similarShadowed)) return false
@@ -732,7 +612,6 @@
           if (saved && items.some((item) => item.id === saved.id)) {
             document.getElementById("search").value = saved.search
             document.getElementById("review-filter").value = saved.filter
-            baselineModes.set(saved.id, saved.baseline)
             viewMode = saved.viewMode
             showRegions = saved.showRegions
             select(saved.id)
@@ -768,7 +647,7 @@
           const data = await response.json()
           if (!response.ok) throw new Error(data.error || "Could not start capture")
           captureJob = data
-          sessionStorage.setItem("screenshotCapture", JSON.stringify({ jobId: data.jobId, id: item.id, search: document.getElementById("search").value, filter: document.getElementById("review-filter").value, baseline: baselineModes.get(item.id) || "previous", viewMode, showRegions }))
+          sessionStorage.setItem("screenshotCapture", JSON.stringify({ jobId: data.jobId, id: item.id, search: document.getElementById("search").value, filter: document.getElementById("review-filter").value, viewMode, showRegions }))
           await watchCapture()
           if (captureJob.state !== "succeeded") {
             sessionStorage.removeItem("screenshotCapture")
@@ -843,7 +722,7 @@
           })
         }
         const q = filter.trim().toLowerCase()
-        navFiltered = Boolean(q) || diffMode || document.getElementById("review-filter").value !== "all" || document.getElementById("duplicate-filter").value !== "all"
+        navFiltered = Boolean(q) || document.getElementById("review-filter").value !== "all" || document.getElementById("duplicate-filter").value !== "all"
         const match = (item) => matchesReview(item) && matchesSearch(item, q)
 
         const topicNavs = document.getElementById("topic-navs")
@@ -914,7 +793,6 @@
           li.appendChild(btn)
           singlesList.appendChild(li)
         }
-        renderDiffBrowser()
       }
 
       // Clicking a screenshot toggles the actual-size view, which keeps the
@@ -1261,45 +1139,7 @@
       async function renderStage(item) {
         const renderVersion = ++stageRenderVersion
         renderReview(item)
-        const original = item
-        const tabs = document.getElementById("baseline-tabs")
-        tabs.replaceChildren()
-        tabs.hidden = archiveView
-        let baseline = baselineModes.get(item.id) || "previous"
-        if (!archiveView) {
-          for (const mode of ["previous", "legacy"]) {
-            const button = document.createElement("button")
-            button.type = "button"
-            button.role = "tab"
-            button.textContent = mode === "previous" ? "Previous" : "Legacy"
-            button.setAttribute("aria-selected", String(mode === baseline))
-            button.tabIndex = mode === baseline ? 0 : -1
-            const change = () => {
-              baselineModes.set(original.id, mode)
-              renderStage(original)
-              tabs.querySelector('[aria-selected="true"]').focus()
-            }
-            button.addEventListener("click", change)
-            button.addEventListener("keydown", (event) => {
-              if (["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) {
-                event.preventDefault()
-                event.stopPropagation()
-                const next = event.key === "Home" ? "previous" : event.key === "End" ? "legacy" : mode === "previous" ? "legacy" : "previous"
-                baselineModes.set(original.id, next)
-                renderStage(original)
-                tabs.querySelector('[aria-selected="true"]').focus()
-              }
-            })
-            tabs.append(button)
-          }
-          if (baseline === "legacy" && item.legacyComparison) {
-            item = { ...item, ...item.legacyComparison, kind: "pair", baselineLabel: "Legacy" }
-          } else if (baseline === "legacy") {
-            item = { ...item, kind: "single", image: item.now.image }
-          } else {
-            item = { ...item, baselineLabel: "Previous" }
-          }
-        }
+        if (!archiveView) item = { ...item, baselineLabel: "Previous" }
         const stage = document.getElementById("stage")
         document.getElementById("title").textContent = item.title
         const info = document.getElementById("capture-info")
@@ -1307,7 +1147,7 @@
         if (item.now) {
           const describe = (version) => `${version.capturedAt} · ${version.commit.slice(0, 8)}${version.dirty ? " + edits" : ""}`
           const before = item.versions.at(-2)
-          info.append(`${baseline === "legacy" && item.legacy?.image ? `Legacy: ${item.legacy.ref.slice(0, 8)} · ` : before ? `Previous: ${describe(before)} · ` : ""}Current: ${describe(item.now)}${item.stale ? " · Source changed since capture (advisory)" : ""} · `)
+          info.append(`${before ? `Previous: ${describe(before)} · ` : ""}Current: ${describe(item.now)}${item.stale ? " · Source changed since capture (advisory)" : ""} · `)
           const link = document.createElement("a")
           link.href = `?view=archive&screen=${encodeURIComponent(item.screenId)}`
           link.textContent = `History (${item.versions.length})`
@@ -1375,26 +1215,17 @@
           return
         }
 
-        let baselineMessage
-        if (["missing", "corrupt"].includes(item.captureStatus)) {
-          baselineMessage = "The Current screenshot file is missing or corrupt. Restore the original bytes to compare recorded captures."
-        } else if (baseline === "legacy") {
-          baselineMessage = item.legacy?.absent
-            ? "This screen did not exist on the recorded legacy baseline."
-            : item.legacy?.image
-              ? "The recorded Legacy screenshot file is missing or corrupt. Restore the original image."
-              : "Legacy capture not recorded yet."
-        } else {
-          baselineMessage = item.versions?.at(-2)
+        const baselineMessage = ["missing", "corrupt"].includes(item.captureStatus)
+          ? "The Current screenshot file is missing or corrupt. Restore the original bytes to compare recorded captures."
+          : item.versions?.at(-2)
             ? "The recorded Previous screenshot file is missing or corrupt. Restore the original image."
             : "No previous code version has been captured yet."
-        }
         stage.innerHTML = `
           <div class="compare${archiveView ? " single" : ""}">
-            ${archiveView ? "" : `<figure class="panel"><header>${baseline === "legacy" ? "Legacy" : "Previous"}</header><div class="empty">${baselineMessage}</div></figure>`}
+            ${archiveView ? "" : `<figure class="panel"><header>Previous</header><div class="empty">${baselineMessage}</div></figure>`}
             ${panel(archiveView ? item.note || "Image" : "Current", shotSrc(item.image), item.title)}
           </div>
-          <p class="hint">${archiveView ? "Single image — no pair to compare." : ["missing", "corrupt"].includes(item.captureStatus) || (baseline === "legacy" ? item.legacy?.image : item.versions?.at(-2)) ? "Restore missing screenshot files to compare the recorded captures." : "The first capture establishes this screen’s history. Recording another capture will create a Previous / Current comparison."} Arrow keys: previous / next set.</p>
+          <p class="hint">${archiveView ? "Single image — no pair to compare." : ["missing", "corrupt"].includes(item.captureStatus) || item.versions?.at(-2) ? "Restore missing screenshot files to compare the recorded captures." : "The first capture establishes this screen’s history. Recording another capture will create a Previous / Current comparison."} Arrow keys: previous / next set.</p>
         `
       }
 
@@ -1402,7 +1233,6 @@
         const item = items.find((entry) => entry.id === id)
         if (!item) return
         activeId = id
-        if (diffMode && !archiveView) baselineModes.set(id, "legacy")
         renderNav(document.getElementById("search").value)
         renderStage(item)
       }
@@ -1443,8 +1273,8 @@
         const summary = manifest.summary || {}
         document.getElementById("subtitle").textContent =
           archiveView
-            ? `${historyScreen ? "Screen history" : "Archive — older captures; legacy folders have no recorded source version"} · ${items.length} entries`
-            : `${manifest.current?.branch || "Current branch"} · ${items.length} screens · Left: Previous or Legacy · Right: Current`
+            ? `${historyScreen ? "Screen history" : "Archive — older captures; topic folders have no recorded source version"} · ${items.length} entries`
+            : `${manifest.current?.branch || "Current branch"} · ${items.length} screens · Left: Previous · Right: Current`
 
         document.getElementById("review-controls").hidden = archiveView
         renderNav(document.getElementById("search").value)
@@ -1472,16 +1302,10 @@
           activeId = null
           ++stageRenderVersion
           document.getElementById("stage").textContent = "No screens match this filter."
-          document.getElementById("baseline-tabs").hidden = true
           renderReview(null)
         }
       })
       document.getElementById("duplicate-filter").addEventListener("change", () => renderNav(document.getElementById("search").value))
-      document.getElementById("diff-mode").addEventListener("change", (event) => setDiffMode(event.target.checked))
-      document.getElementById("diff-show-approved").addEventListener("change", () => renderNav(document.getElementById("search").value))
-      document.getElementById("diff-prev").addEventListener("click", () => selectRelative(-1))
-      document.getElementById("diff-next").addEventListener("click", () => selectRelative(1))
-      document.getElementById("diff-approve-next").addEventListener("click", approveAndNext)
       window.addEventListener("focus", refreshReviews)
 
       window.addEventListener("keydown", (event) => {

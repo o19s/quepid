@@ -56,7 +56,7 @@ class Score < ApplicationRecord
        LIMIT 1)
     SQL
 
-    where(id: latest_ids).select(:id, :case_id, :score, :updated_at, :user_id).includes(:user)
+    where(id: latest_ids).select(:id, :case_id, :score, :all_rated, :updated_at, :user_id).includes(:user)
   end
 
   # We have an index on updated_at, created_at, id to support this lookup.

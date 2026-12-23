@@ -13,8 +13,7 @@ This guide provides detailed instructions for developers who want to set up, run
 		- [Docker Based Setup](#docker-based-setup)
 			- [1. Prerequisites](#1-prerequisites)
 			- [2. Setup your environment](#2-setup-your-environment)
-			- [3. Initialize the database (First-time setup only)](#3-initialize-the-database-first-time-setup-only)
-			- [4. Running the app](#4-running-the-app)
+			- [3. Running the app](#3-running-the-app)
 		- [Local Setup](#local-setup)
 			- [Prerequisites](#prerequisites)
 			- [Database Setup](#database-setup)
@@ -111,24 +110,17 @@ Run the Bash based setup script to setup your Docker images:
 bin/setup_docker
 ```
 
-#### 3. Initialize the database (First-time setup only)
+It builds the images, installs dependencies, builds the frontend, and creates, migrates and seeds the database with the sample data. It does not start the server. Re-running it starts from scratch: it deletes all development data, including the database volumes, a running dev server and the `bin/ui_diff_up` baseline.
 
-For first-time Docker users, you need to create and seed the initial database structure. Run this command:
-
-```bash
-docker compose run --rm app bin/rails db:setup
-```
-
-#### 4. Running the app
-
-For a simultaneous pre-Angular-removal / Bootstrap 3 baseline with its own database
-and ports, see [Historical Quepid comparison instance](docs/legacy_comparison.md).
+#### 3. Running the app
 
 Now fire up Quepid locally at http://localhost:3000 (or the port set by `APP_PORT`):
 
 ```bash
 bin/docker server
 ```
+
+The server runs in the `quepid_app` container (the `app` service in `docker-compose.yml`). `bin/docker server` starts it and attaches your terminal: logs stream there, `binding.irb` / `debugger` breakpoints take input there, and Ctrl-C stops the server while the databases and other services keep running. Ctrl-P Ctrl-Q detaches and leaves it running; `bin/docker daemon` starts it in the background, and running `bin/docker server` again re-attaches.
 
 It can take up to a minute for the server to respond as it compiles all the front end assets on the first call.
 
@@ -381,7 +373,7 @@ docker compose exec app yarn test:e2e:ui          # Playwright's interactive UI 
 docker compose exec app yarn test:e2e:update-baselines   # regenerate baseline screenshots
 ```
 
-One-time setup: the Playwright browser binaries aren't part of `node_modules` and don't ship in the app image, so install them once (they only need to be reinstalled if `@playwright/test`'s version changes):
+The Playwright browser isn't part of `node_modules` or the app image. `bin/setup_docker` installs Chromium into the `playwright-browsers` Docker volume, which keeps it across container rebuilds; reinstall it only after `@playwright/test`'s version changes:
 
 ```bash
 docker compose exec app npx playwright install chromium
@@ -436,7 +428,7 @@ For CSS/layout changes, run `yarn test:visual` inside the existing server contai
 (`docker compose exec app`, or `docker exec <actual-server-name>` for a wrapper-started
 server). This focused suite compares 20 representative desktop/narrow captures
 using native Playwright/Pixelmatch; the full behavioral E2E suite remains separate.
-The screenshot viewer retains dated manual/migration evidence and is not this gate.
+The screenshot viewer retains dated manual-testing evidence and is not this gate.
 
 The suite uses the existing static-search case selected by `QUEPID_E2E_CASE_ID`,
 blocks external browser requests, and exercises forms without submitting writes.
@@ -445,7 +437,7 @@ score PUTs are fulfilled locally while the browser still calculates real scores.
 case must retain the static snapshot and expected queries; an unavailable/drifted
 fixture is a setup failure, not permission to accept different baselines. Run in
 the same container/browser environment as baseline generation. Real external
-search, persistence and wider migration parity remain covered separately.
+search and persistence remain covered separately.
 
 Inspect failures in Playwright's HTML report at
 `test/playwright/test-results/visual-report/index.html` (host-mounted, gitignored).
@@ -594,6 +586,8 @@ Additionally, there are some Docker-specific convenience scripts in the `bin/` d
 
 - `bin/docker` - Wrapper for common Docker Compose operations (see `bin/docker` for usage)
 - `bin/setup_docker` - Initial Docker environment setup
+- `bin/ci` - Runs the local CI steps in `config/ci.rb` (style, security audits, tests); GitHub Actions mirrors them
+- `bin/cleanup_branches.sh` - Deletes stale branches on GitHub after asking for confirmation: branches whose pull request is merged or closed and whose last commit is over 90 days old (`--days N` to change), and Renovate branches with no open pull request. It never deletes the default branch, branches with an open pull request, or branches that never had one (those are listed for review). A deleted branch can be brought back from its closed PR's "Restore branch" button. Needs the GitHub CLI (`gh`), logged in; run with `--dry-run` first
 
 Rake is great for simple tasks that depend on the application environment, and default tasks that come by default with Rails.
 

@@ -177,6 +177,33 @@ module Api
                 assert_response :ok
               end
             end
+
+            test 'trims a space after the header comma instead of clearing the need' do
+              query.update!(information_need: 'original need')
+              csv_text = "query, information_need\n#{query.query_text},Updated information need\n"
+
+              assert_no_difference 'Query.count' do
+                post :create, params: { case_id: acase.id, csv_text: csv_text }
+
+                assert_response :ok
+              end
+
+              assert_equal 'Updated information need', query.reload.information_need
+            end
+
+            test 'trims padded query text instead of creating another query' do
+              query.update!(information_need: 'original need')
+              csv_text = "query,information_need\n  #{query.query_text}  ,  Updated information need  \n"
+
+              assert_no_difference 'Query.count' do
+                post :create, params: { case_id: acase.id, csv_text: csv_text, create_queries: true }
+
+                assert_response :ok
+              end
+
+              assert_equal 'Updated information need', query.reload.information_need
+              assert_nil Query.find_by(query_text: "  #{query.query_text}  ", case: acase)
+            end
           end
         end
       end

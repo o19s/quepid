@@ -46,7 +46,6 @@ class ImportBookJobTest < ActiveJob::TestCase
       book.reload
       assert_equal 'Imported Book', book.name
       assert_equal users(:doug), book.owner
-      assert_nil book.import_job
 
       query_doc_pair = book.query_doc_pairs.find_by(query_text: 'imported query', doc_id: 'doc_1')
       assert_not_nil query_doc_pair
@@ -71,7 +70,7 @@ class ImportBookJobTest < ActiveJob::TestCase
       assert_equal user, ownerless_book.reload.owner
     end
 
-    test 'keeps the payload and import status when no judgements are saved' do
+    test 'keeps the payload for a retry when no judgements are saved' do
       attach_import_file book, { judgements: [ { query_doc_pair_id: 999_999, rating: 1 } ] }
 
       error = assert_raises ActiveRecord::RecordInvalid do
@@ -80,7 +79,6 @@ class ImportBookJobTest < ActiveJob::TestCase
 
       assert_includes error.message, 'No judgements could be imported'
       assert_predicate book.reload.import_file, :attached?
-      assert_not_nil book.import_job
     end
 
     test 'handles data with no query_doc_pairs without error' do
@@ -97,8 +95,19 @@ class ImportBookJobTest < ActiveJob::TestCase
 
       book.reload
       assert_equal 'Book With No Pairs', book.name
-      assert_nil book.import_job
       assert_not book.import_file.attached?
+    end
+  end
+
+  describe 'knowing whether a book is being imported' do
+    test 'a queued import counts until it fails' do
+      assert_not ImportBookJob.importing?(book)
+
+      job = queued_solid_queue_job ImportBookJob, user, book
+      assert ImportBookJob.importing?(book)
+
+      job.failed_with(ActiveRecord::RecordInvalid.new(book))
+      assert_not ImportBookJob.importing?(book)
     end
   end
 end

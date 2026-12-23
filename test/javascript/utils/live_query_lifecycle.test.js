@@ -102,7 +102,7 @@ describe("createLiveQueryLifecycleRuntime", () => {
   })
 
   it("refreshes case scores before reporting a single-query book sync failure", async () => {
-    const syncError = new Error("Book auto-sync could not submit all new results")
+    const syncError = new Error("Book auto-sync could not accept new case results")
     const updateScores = vi.fn()
     const syncToBook = vi.fn(() => {
       expect(updateScores).toHaveBeenCalledOnce()

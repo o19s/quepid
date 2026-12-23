@@ -198,11 +198,7 @@ export function recordScreen(
     paths,
     image,
     source,
-    legacyImage,
-    legacyRef,
-    legacyAbsent,
     capturedAt,
-    legacyCapturedAt,
     recapture = false,
     expectedBranch,
     expectedCurrent,
@@ -217,7 +213,6 @@ export function recordScreen(
     return date.toISOString()
   }
   const currentTime = captureTime(capturedAt)
-  const legacyTime = captureTime(legacyCapturedAt)
   const location = historyLocation(root)
   fs.mkdirSync(location.directory, { recursive: true })
   const lock = path.join(location.directory, "record.lock")
@@ -243,8 +238,7 @@ export function recordScreen(
     ) {
       throw new Error("Current capture changed during replay; reload before retrying")
     }
-    const unchanged = screenshotSourceCurrent(root, existing, paths, fingerprint) && !recapture
-    if (unchanged) {
+    if (screenshotSourceCurrent(root, existing, paths, fingerprint) && !recapture) {
       const current = existing.versions.at(-1)
       const target = path.join(root, ".playwright-mcp", current.image)
       if (storedImageStatus(root, current).status !== "available") {
@@ -259,14 +253,8 @@ export function recordScreen(
         }
         fs.writeFileSync(target, bytes)
       }
-      if (!legacyImage && !legacyAbsent) return { updated: false, id, source: fingerprint }
+      return { updated: false, id, source: fingerprint }
     }
-    if (legacyImage && legacyAbsent)
-      throw new Error("Supply a legacy image or mark it absent, not both")
-    if ((legacyImage || legacyAbsent) && !legacyRef)
-      throw new Error("A legacy source ref is required")
-    if ((legacyImage || legacyAbsent) && existing?.legacy)
-      throw new Error("Legacy is already recorded for this screen")
     const screen = existing || { id, title, area, paths, versions: [] }
     const copyImage = (input, label) => {
       const bytes = fs.readFileSync(input)
@@ -276,38 +264,25 @@ export function recordScreen(
       if (!fs.existsSync(target)) fs.writeFileSync(target, bytes, { flag: "wx" })
       return `${location.relative}/${filename}`
     }
-    const legacy =
-      legacyImage || legacyAbsent
-        ? {
-            image: legacyImage ? copyImage(legacyImage, "legacy") : null,
-            absent: Boolean(legacyAbsent),
-            ref: git(root, "rev-parse", "--verify", `${legacyRef}^{commit}`),
-            capturedAt: legacyTime
-          }
-        : null
-    if (!unchanged && !image) throw new Error("A screenshot is required for changed source")
-    Object.assign(screen, { title, area, ...(!unchanged ? { paths } : {}) })
-    const imageSize = unchanged
-      ? null
-      : (({ width, height }) => ({ width, height }))(decodePng(fs.readFileSync(image)))
-    if (!unchanged)
-      screen.versions.push({
-        image: copyImage(image, screen.versions.length + 1),
-        imageSize,
-        source: fingerprint,
-        sourcePaths: paths,
-        sourceFiles,
-        commit: git(root, "rev-parse", "HEAD"),
-        dirty: Boolean(git(root, "status", "--porcelain", "--", ...paths)),
-        capturedAt: currentTime
-      })
+    if (!image) throw new Error("A screenshot is required for changed source")
+    Object.assign(screen, { title, area, paths })
+    const { width, height } = decodePng(fs.readFileSync(image))
+    screen.versions.push({
+      image: copyImage(image, screen.versions.length + 1),
+      imageSize: { width, height },
+      source: fingerprint,
+      sourcePaths: paths,
+      sourceFiles,
+      commit: git(root, "rev-parse", "HEAD"),
+      dirty: Boolean(git(root, "status", "--porcelain", "--", ...paths)),
+      capturedAt: currentTime
+    })
     // A new image that looks the same as the approved one (under the viewer's comparison)
     // keeps its approval: the reviewer already accepted those pixels. Anything visibly
     // different needs a new review.
     const previous = screen.versions.at(-2)
     const approval = screen.approval
     const approvedPrevious =
-      !unchanged &&
       approval &&
       previous &&
       approval.source === previous.source &&
@@ -325,13 +300,12 @@ export function recordScreen(
     } else if (recapture) delete screen.approval
     // Context (URL, viewport, page-text hash, ...) is kept for every new
     // version so a capture can later be checked against the page it claimed.
-    if (capture && !unchanged) screen.versions.at(-1).capture = capture
-    if (legacy) screen.legacy = legacy
+    if (capture) screen.versions.at(-1).capture = capture
     history.screens[id] = screen
     const temporary = path.join(location.directory, "index.json.tmp")
     fs.writeFileSync(temporary, `${JSON.stringify(history, null, 2)}\n`)
     fs.renameSync(temporary, path.join(location.directory, "index.json"))
-    const duplicateOf = unchanged ? [] : duplicateCaptures(root, id, history)
+    const duplicateOf = duplicateCaptures(root, id, history)
     return {
       updated: true,
       id,

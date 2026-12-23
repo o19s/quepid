@@ -3,17 +3,23 @@
 require 'test_helper'
 
 class RunJudgeJudyJobTest < ActiveJob::TestCase
+  include Turbo::Broadcastable::TestHelper
+
   let(:book) { books(:james_bond_movies) }
   let(:judge_judy) { users(:judge_judy) }
 
   setup { register_default_openai_stubs }
 
+  # An AI judge on an OpenAI connection of its own, whose key the OpenAI stubs accept or refuse.
+  def openai_judge name, key, **attributes
+    AiJudge.create!(name: name, owner: users(:random), connection: llm_connection(key, owner: users(:random)),
+                    system_prompt: judge_judy.system_prompt, **attributes)
+  end
+
   describe 'failure scenarios' do
     test 'not authorized to access OpenAI' do
       # Tell webmock to return a 401 by matching the below key.
-      judge_judy.llm_key = 'BAD_OPENAI_KEY'
-      judge_judy.options = nil # no idea why
-      judge_judy.save!
+      judge_judy.connection.update!(secret: OPENAI_BAD_KEY)
 
       assert_difference 'book.judgements.count', 1 do
         assert_difference 'book.judgements.where(unrateable: true).count', 1 do
@@ -46,6 +52,7 @@ class RunJudgeJudyJobTest < ActiveJob::TestCase
       assert judgement.unrateable
       assert_nil judgement.rating
       assert_match(/outside this book's scale/, judgement.explanation)
+      assert_equal "its rating wasn't one of the book's scale values", judgement.unrateable_reason
     end
 
     test 'a non-numeric judgment value is marked unrateable, not silently saved as a "0" rating' do
@@ -120,11 +127,11 @@ class RunJudgeJudyJobTest < ActiveJob::TestCase
     # judge_judy's key is refused (401), so every answer it gives is unrateable;
     # the on-call judges below use the valid key and rate 0.
     let(:on_call) do
-      AiJudge.create!(name: 'On Call', llm_key: OPENAI_VALID_KEY, system_prompt: judge_judy.system_prompt)
+      openai_judge('On Call', OPENAI_VALID_KEY)
     end
 
     setup do
-      judge_judy.update!(llm_key: 'BAD_OPENAI_KEY', options: nil)
+      judge_judy.connection.update!(secret: OPENAI_BAD_KEY)
     end
 
     test 'an unrateable answer wakes the on-call judge, which rates the pair and links back' do
@@ -143,6 +150,19 @@ class RunJudgeJudyJobTest < ActiveJob::TestCase
       assert_match(/\AEscalated from Judge Judy, whose answer was unrateable: BOOM/, escalated.explanation)
     end
 
+    test "an on-call judge's failed call counts as an error on the book" do
+      on_call.connection.update!(secret: OPENAI_BAD_KEY)
+      judge_judy.update!(escalates_to: on_call)
+
+      perform_enqueued_jobs(only: RunJudgeJudyJob) do
+        RunJudgeJudyJob.perform_later(book, judge_judy, 1)
+      end
+
+      labels = book.judge_label_counts([ judge_judy.id, on_call.id ])
+      assert_equal({ error: 1 }, labels[judge_judy.id])
+      assert_equal({ error: 1 }, labels[on_call.id])
+    end
+
     test 'wakes nobody when the judge has no on-call judge' do
       RunJudgeJudyJob.new.perform(book, judge_judy, 1)
 
@@ -150,7 +170,8 @@ class RunJudgeJudyJobTest < ActiveJob::TestCase
     end
 
     test 'wakes nobody when every answer was usable' do
-      judge_judy.update!(llm_key: OPENAI_VALID_KEY, escalates_to: on_call)
+      judge_judy.connection.update!(secret: OPENAI_VALID_KEY)
+      judge_judy.update!(escalates_to: on_call)
 
       RunJudgeJudyJob.new.perform(book, judge_judy, 1)
 
@@ -163,6 +184,24 @@ class RunJudgeJudyJobTest < ActiveJob::TestCase
       assert_enqueued_with(job: RunJudgeJudyJob, args: [ book, on_call, nil, { escalating_from_judge: judge_judy } ]) do
         RunJudgeJudyJob.new.perform(book, judge_judy, 1)
       end
+    end
+
+    test 'does not wake an on-call judge limited to other scales than the book' do
+      on_call.update!(judge_options: on_call.judge_options.merge(supported_scales: '0,1,2,3,4'))
+      judge_judy.update!(escalates_to: on_call)
+
+      RunJudgeJudyJob.new.perform(book, judge_judy, 1)
+
+      assert_no_enqueued_jobs(only: RunJudgeJudyJob)
+    end
+
+    test 'does not wake an on-call judge with no connection' do
+      on_call.update_column(:connection_id, nil)
+      judge_judy.update!(escalates_to: on_call)
+
+      RunJudgeJudyJob.new.perform(book, judge_judy, 1)
+
+      assert_no_enqueued_jobs(only: RunJudgeJudyJob)
     end
 
     test 'a pair the on-call judge already judged is skipped, not raised' do
@@ -189,8 +228,7 @@ class RunJudgeJudyJobTest < ActiveJob::TestCase
     end
 
     test 'an on-call judge that is also unsure wakes the next one down the chain' do
-      unsure_on_call = AiJudge.create!(name: 'Unsure On Call', llm_key: 'BAD_OPENAI_KEY',
-                                       system_prompt: judge_judy.system_prompt, escalates_to: on_call)
+      unsure_on_call = openai_judge('Unsure On Call', OPENAI_BAD_KEY, escalates_to: on_call)
       judge_judy.update!(escalates_to: unsure_on_call)
 
       perform_enqueued_jobs(only: RunJudgeJudyJob) do
@@ -203,6 +241,48 @@ class RunJudgeJudyJobTest < ActiveJob::TestCase
       assert_equal book.judgements.find_by!(user: judge_judy), middle.escalated_from_judgement
       assert_equal middle, last.escalated_from_judgement
       assert_in_delta(0.0, last.rating)
+    end
+  end
+
+  describe 'scale limits' do
+    test 'a judge with no connection says why it stopped, and calls no provider' do
+      judge_judy.update_column(:connection_id, nil) # its connection was destroyed outside the app
+      notices = capture_turbo_stream_broadcasts([ book.owner, :notifications ]) do
+        assert_no_difference 'book.judgements.count' do
+          RunJudgeJudyJob.new.perform(book, judge_judy, 1)
+        end
+      end
+
+      assert_includes notices.map(&:text).join, 'Judge Judy stopped: it has no connection (choose one on its page).'
+      assert_not_requested :post, 'https://api.openai.com/v1/chat/completions'
+    end
+
+    test 'says why it stopped, rather than announcing the run complete' do
+      judge_judy.update!(judge_options: judge_judy.judge_options.merge(supported_scales: '0,1,2,3')) # book is 0,1
+      modal = nil
+
+      notices = capture_turbo_stream_broadcasts([ book.owner, :notifications ]) do
+        modal = capture_turbo_stream_broadcasts(book.judgements_broadcast_channel) do
+          assert_enqueued_with(job: BroadcastJudgeActivityJob, args: [ book, judge_judy ]) do
+            RunJudgeJudyJob.new.perform(book, judge_judy, 1)
+          end
+        end
+      end
+
+      assert_includes notices.map(&:text).join, "Judge Judy stopped: it can't rate this book's scale (0,1)."
+      assert_not_includes notices.map(&:text).join, 'completed'
+      assert_includes modal.map(&:text).join, 'Judging Stopped'
+    end
+
+    test 'a judge limited to other scales than the book does not judge it' do
+      judge_judy.judge_options = judge_judy.judge_options.merge(supported_scales: '0,1,2,3') # book is 0,1
+      judge_judy.save!
+
+      assert_no_difference 'book.judgements.count' do
+        perform_enqueued_jobs do
+          RunJudgeJudyJob.perform_later(book, judge_judy, 1)
+        end
+      end
     end
   end
 
@@ -259,7 +339,7 @@ class RunJudgeJudyJobTest < ActiveJob::TestCase
     end
 
     test 'cancellation with pending escalations does not wake the on-call judge' do
-      on_call = AiJudge.create!(name: 'On Call', llm_key: OPENAI_VALID_KEY, system_prompt: judge_judy.system_prompt)
+      on_call = openai_judge('On Call', OPENAI_VALID_KEY)
       judge_judy.update!(escalates_to: on_call)
       source = Judgement.create!(query_doc_pair: book.query_doc_pairs.first, user: judge_judy,
                                  unrateable: true, explanation: 'Unsure')

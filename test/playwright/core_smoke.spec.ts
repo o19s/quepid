@@ -1,10 +1,12 @@
 import { test, expect, type Page } from "@playwright/test"
 import {
   CASE_ID,
+  caseIdByName,
   cloneRichCase,
   deleteCaseViaApi,
   expandFirstQuery,
-  gotoCase
+  gotoCase,
+  LIVE_SOLR_CASE
 } from "./case_helpers"
 
 // Golden-path smoke suite for the core case UI (case branch of application.html.erb).
@@ -34,11 +36,11 @@ test.describe("core layout golden paths", () => {
   })
 
   test("explain modal — switch tabs", async ({ page }) => {
-    // Deliberately pinned to live-Solr case 6, not the suite's default static
+    // Deliberately pinned to the live-Solr "10s of Queries" case, not the suite's default static
     // fixture (case 219): the "Parsing" tab renders Solr's debug payload, which
     // a static search endpoint never returns (see case_helpers.ts's
     // RICH_CASE_FIXTURE_ID comment).
-    await gotoCase(page, "", 6)
+    await gotoCase(page, "", await caseIdByName(page, LIVE_SOLR_CASE))
     await expandFirstQuery(page)
 
     await page.getByRole("button", { name: "Explain Query", exact: true }).first().click()
@@ -96,7 +98,7 @@ test.describe("core layout golden paths", () => {
   })
 
   test("missing documents finder is Stimulus-owned", async ({ page }) => {
-    await gotoCase(page, "", 6)
+    await gotoCase(page, "", await caseIdByName(page, LIVE_SOLR_CASE))
     await expandFirstQuery(page)
 
     await page.getByRole("button", { name: "Missing Documents", exact: true }).first().click()
@@ -187,6 +189,8 @@ test.describe("core layout golden paths", () => {
     const rows = queryList.locator("ul.results-list-element > li")
     await expect(rows.first()).toBeVisible()
 
+    // The filter stays readonly until focused (it keeps password managers from autofilling it).
+    await page.locator("#queries-filter").focus()
     await page.locator("#queries-filter").fill("this-query-does-not-exist")
     await expect(rows).toHaveCount(0)
 
@@ -314,7 +318,8 @@ test.describe("core layout golden paths", () => {
   })
 
   test("add query reports a persistence failure", async ({ page }) => {
-    await page.route("**/api/cases/6/queries*", async (route) => {
+    const caseId = await caseIdByName(page, LIVE_SOLR_CASE)
+    await page.route(`**/api/cases/${caseId}/queries*`, async (route) => {
       if (route.request().method() !== "POST") {
         await route.continue()
         return
@@ -327,7 +332,7 @@ test.describe("core layout golden paths", () => {
       })
     })
 
-    await gotoCase(page, "", 6)
+    await gotoCase(page, "", caseId)
     await page.locator("#add-query").fill("forced add-query failure")
     await page.locator("#add-query-submit").click()
 
@@ -480,7 +485,7 @@ test.describe("core layout golden paths", () => {
   })
 
   test("browse query opens the Stimulus curl modal", async ({ page }) => {
-    await gotoCase(page, "", 6)
+    await gotoCase(page, "", await caseIdByName(page, LIVE_SOLR_CASE))
     await expandFirstQuery(page)
 
     const browse = page.locator('button[data-controller="browse-query"]').first()

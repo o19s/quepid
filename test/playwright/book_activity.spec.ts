@@ -1,8 +1,9 @@
 import { test, expect } from "@playwright/test"
 import { createServer, Server } from "node:http"
-import { apiHeaders } from "./case_helpers"
+import { apiHeaders, createConnectionViaApi, deleteConnectionViaApi } from "./case_helpers"
 
 let server: Server
+let connectionId: string | undefined
 let judgeId: string | undefined
 let bookId: number | undefined
 let caseId: number | undefined
@@ -88,6 +89,8 @@ test.afterAll(async ({ browser }) => {
         expect(response.ok()).toBeTruthy()
       })
     }
+    // Last: a connection can't be deleted while the judge uses it.
+    if (connectionId) await attempt(() => deleteConnectionViaApi(page, connectionId!))
   } finally {
     await context.close()
     await new Promise<void>((resolve) => server.close(() => resolve()))
@@ -99,19 +102,18 @@ test("automatic judging, live activity, cancellation, synchronization and recove
   page
 }) => {
   test.setTimeout(90000)
+  await page.goto("ai_judges")
+  // An OpenAI-style connection to this file's fixture server, which answers like a chat model.
+  connectionId = await createConnectionViaApi(page, {
+    name,
+    provider: "openai",
+    base_url: providerUrl,
+    auth_scheme: "bearer",
+    secret: "fixture-key"
+  })
   await page.goto("ai_judges/new")
   await page.getByLabel("Name", { exact: true }).fill(name)
-  await page.getByRole("tab", { name: "JSON", exact: true }).click()
-  await page.locator('textarea[name="user[options]"]').fill(
-    JSON.stringify({
-      judge_options: {
-        llm_provider: "ollama",
-        llm_service_url: providerUrl,
-        llm_model: "fixture",
-        llm_timeout: 20
-      }
-    })
-  )
+  await page.getByLabel("Connection", { exact: true }).selectOption(connectionId)
   await page.getByRole("button", { name: "Save", exact: true }).click()
   await page.waitForURL(/\/ai_judges\/\d+$/)
   judgeId = page.url().split("/").at(-1)

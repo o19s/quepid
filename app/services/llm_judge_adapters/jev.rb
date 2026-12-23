@@ -26,6 +26,9 @@ module LlmJudgeAdapters
 
     NO_SCALE_MESSAGE = 'Jev judges against a rating scale, so it needs one -- run it from a book that has a scale.'
 
+    # Jev refuses a request carrying an image unless it is asked for (ADR 0009 D3).
+    IMAGES_HEADER = { 'TypeSafe-Danger-Zone-Images' => 'true' }.freeze
+
     # The scale is sent as the question's criteria rather than described in the prompt,
     # so there is nothing to ask without one.
     def self.scale_as_criteria?
@@ -39,15 +42,22 @@ module LlmJudgeAdapters
     # Overridden rather than filling in Base's body_for: for a chat model the
     # scale is context that colours a prompt, but here the scale *is* the
     # question, so it has to reach the request builder as an argument.
+    #
+    # An image is sent as an asset and referenced from `state` by a key that can't occur in
+    # document text by chance, kept outside `document` so cap_state never truncates it (ADR
+    # 0009 D7). The question is built first, so a missing scale fails before any download.
     def request_envelope query_doc_pair, system_prompt:, scale: JudgeScale::NONE
+      questions = { QUESTION_ID => question(system_prompt, scale) }
+      state = user_prompt(query_doc_pair)
+      image = base64_image(query_doc_pair)
+      return { path: path, headers: headers, body: body(state, questions) } unless image
+
+      reference = "quepid-image-#{Digest::SHA256.hexdigest(image.bytes)[0, 16]}"
+      asset = { type: 'image', format: image.format, data_base64: image.base64 }
       {
         path:    path,
-        headers: headers,
-        body:    {
-          model:     options[:llm_model].presence || DEFAULT_MODEL,
-          state:     user_prompt(query_doc_pair),
-          questions: { QUESTION_ID => question(system_prompt, scale) },
-        },
+        headers: headers.merge(IMAGES_HEADER),
+        body:    body(state.merge(image: reference), questions).merge(assets: { reference => asset }),
       }
     end
 
@@ -58,10 +68,9 @@ module LlmJudgeAdapters
       raise NO_SCALE_MESSAGE
     end
 
-    # Jev accepts text only -- a string, a JSON object, or an array of text
-    # values -- so a document's image field travels as the URL it is, and is
-    # not fetched. Objects beat serialized strings here: the field names stay
-    # visible to the model.
+    # The text state -- a JSON object rather than a serialized string, so the field names stay
+    # visible to the model. A document's image fields travel as the text they are; the image
+    # itself, when the judge sends images, is attached by request_envelope.
     def user_prompt query_doc_pair
       state = {
         query:            query_doc_pair.query_text,
@@ -79,7 +88,12 @@ module LlmJudgeAdapters
       answer = answer_from(response_body)
 
       judgement.rating = rating_from(answer, scale)
-      judgement.explanation = explanation_from(answer, response_body, scale)
+      judgement.explanation = with_image_note(explanation_from(answer, response_body, scale))
+      judgement.confidence = confidence_from(answer)
+      if judgement.confidence.nil? && !answer['confidence'].nil?
+        judgement.explanation = "#{judgement.explanation} [confidence #{answer['confidence'].inspect} is not " \
+                                'between 0 and 1, so it was not stored]'
+      end
 
       # Two answers can share a score and mean very different things, so a run
       # can be told to treat a flat distribution as no answer at all. Say so in
@@ -96,6 +110,10 @@ module LlmJudgeAdapters
     end
 
     private
+
+    def body state, questions
+      { model: options[:llm_model].presence || DEFAULT_MODEL, state: state, questions: questions }
+    end
 
     def question system_prompt, scale
       raise NO_SCALE_MESSAGE if scale.empty?
@@ -143,11 +161,19 @@ module LlmJudgeAdapters
       nil
     end
 
+    # A missing or unreadable confidence is still below any floor, as it always was: a judge
+    # that can't say how sure it is hasn't cleared the bar. It is just never stored as 0.
     def below_confidence_floor? answer
       floor = options[:jev_min_confidence]
       return false if floor.blank?
 
-      answer['confidence'].to_f < floor.to_f
+      confidence = numeric_value(answer['confidence'])
+      confidence.nil? || confidence < floor.to_f
+    end
+
+    def confidence_from answer
+      confidence = numeric_value(answer['confidence'])
+      confidence if confidence&.between?(0, 1)
     end
 
     # Jev writes no prose, so say what it actually answered: the rating, the raw
@@ -183,28 +209,34 @@ module LlmJudgeAdapters
       value.to_s.inspect
     end
 
+    # A pair tested from an untouched Test & Refine form has "" for its fields, not a Hash.
     def truncated_fields document_fields, limit = MAX_FIELD_CHARS
-      document_fields.to_h.transform_values { |value| truncate(value, limit) }
+      (document_fields.presence || {}).to_h.transform_values { |value| truncate(value, limit) }
     end
 
     # Shrinks the document fields (the only part of state large enough to matter)
-    # by the state's actual overage, split evenly across fields, rather than
-    # truncating by some fixed amount that ignores how far over the limit the
-    # query/information_need push the whole state.
+    # to the largest limit that fits. The limit is searched for because what it
+    # saves depends on each field's own length, the marker and JSON escaping.
     def cap_state state
-      serialized = state.to_json
-      return state if serialized.length <= MAX_STATE_CHARS
+      return state if fits?(state)
 
-      document = state[:document] || {}
-      overage = serialized.length - MAX_STATE_CHARS
-      per_field_limit = [ ((MAX_FIELD_CHARS * document.size) - overage) / [ document.size, 1 ].max, 0 ].max
-
-      state.merge(document: truncated_fields(document, per_field_limit))
+      # Descending, so bsearch finds the largest limit that fits.
+      limit = MAX_FIELD_CHARS.downto(0).to_a.bsearch { |chars| fits?(with_fields_cut(state, chars)) }
+      with_fields_cut(state, limit || 0)
     end
 
+    def fits? state
+      state.to_json.length <= MAX_STATE_CHARS
+    end
+
+    def with_fields_cut state, limit
+      state.merge(document: truncated_fields(state[:document], limit))
+    end
+
+    # Leaves alone a value the marker would make no shorter.
     def truncate value, limit
       text = value.is_a?(String) ? value : value.to_s
-      return value if text.length <= limit
+      return value if text.length <= limit + TRUNCATION_MARKER.length
 
       "#{text[0, limit]}#{TRUNCATION_MARKER}"
     end

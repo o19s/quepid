@@ -111,10 +111,7 @@ export function linkedScreenshotStatus(
           ...(currentOnly
             ? {}
             : {
-                previous: imageStatus(screen?.versions.at(-2)),
-                legacy: screen?.legacy?.absent
-                  ? { status: "absent", image: null }
-                  : imageStatus(screen?.legacy?.image ? screen.legacy : null)
+                previous: imageStatus(screen?.versions.at(-2))
               })
         })
       }

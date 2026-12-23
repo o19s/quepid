@@ -36,7 +36,7 @@ else {
     console.log(
       `${row.scenario} / ${row.state}${variant} → ${row.id}: ${describe(row.current.status)}`
     )
-    for (const side of ["current", "previous", "legacy"]) {
+    for (const side of ["current", "previous"]) {
       console.log(
         `  ${side}: ${describe(row[side].status)}${row[side].image ? ` — ${row[side].image}` : ""}`
       )

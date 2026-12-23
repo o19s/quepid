@@ -1,6 +1,6 @@
 # Quepid: Complete Feature & Function Enumeration
 
-> **Role:** Broad app-wide inventory (all surfaces, backend, infra). For the core case UI deep dive see [`QUEPID_COREUI_FEATURES.md`](./QUEPID_COREUI_FEATURES.md). For per-table schema, HTML routes, and business rules see [`complete_application_specification.md`](../complete_application_specification.md). For frontend cleanup after Angular removal see [`after-angular-removal.md`](./after-angular-removal.md).
+> **Role:** Broad app-wide inventory (all surfaces, backend, infra). For the core case UI deep dive see [`QUEPID_COREUI_FEATURES.md`](./QUEPID_COREUI_FEATURES.md). For per-table schema, HTML routes, and business rules see [`complete_application_specification.md`](../complete_application_specification.md). For outstanding work see [`backlog.md`](./backlog.md).
 >
 > **Last reviewed:** October 2026 against branch `cleanup-new` (`Rails 8.1.4` / `Ruby 4.0.7` / AngularJS removed). Re-check `Gemfile`, `Gemfile.lock`, and `package.json` before citing exact versions.
 
@@ -160,7 +160,7 @@ Use that section as the authoritative source for columns, associations, and migr
 | Length | 8-72 characters |
 | Reset Window | 6-hour token expiry |
 | No Auto-Login | Manual login required after password reset |
-| Encryption | ActiveRecord encryption for `llm_key` (deterministic: false) |
+| Encryption | ActiveRecord encryption for connection secrets and basic-auth credentials (deterministic: false); see `docs/ENCRYPTION_SETUP.md` |
 | Parameter Filtering | password, email, secret, token, crypt, salt, certificate, OTP, SSN, CVV filtered from logs |
 
 ### Authorization Features
@@ -227,7 +227,7 @@ end
 | Public/Private Toggle (Analytics) | The tries-visualization analytics page can flip a case between public and private (`analytics/cases/visibilities#update`) |
 | Server-Rendered Case Header | The core case header is a Turbo Frame: `GET /case/:id/header`, `PATCH …/header/case_name`, `PATCH …/header/try_name/:try_number` |
 | Annotations | Notes attached to specific scores |
-| Name Grouping (Disabled) | Colon-delimited prefix grouping (e.g., "Typeahead: Dairy", "Typeahead: Meats" → "Typeahead" group); currently **commented out** in HomeController due to performance issues |
+| Name Grouping (Disabled) | Colon-delimited prefix grouping (e.g., "Typeahead: Title", "Typeahead: Actor" → "Typeahead" group); currently **commented out** in HomeController due to performance issues |
 
 ### Case Lifecycle
 
@@ -655,7 +655,7 @@ Export includes CSV injection protection via `make_csv_safe()` method.
 
 | Feature | Description |
 |---------|-------------|
-| AI Judge Users | `AiJudge` is an STI subclass of `User` with `llm_key` (encrypted at rest) and `system_prompt` |
+| AI Judge Users | `AiJudge` is an STI subclass of `User` with a `system_prompt`, calling its provider through a `Connection` |
 | LLM Providers | `LlmProvider` is a code registry (not a table): OpenAI, Azure OpenAI, Azure AI Foundry (plus serverless and Anthropic variants), Anthropic, Google Gemini, Ollama and TypeSafe Jev. A judge stores only the provider key in its options; each provider sets default URL, model, prompt text and whether images are supported |
 | Adapters | `LlmJudgeAdapters` (`OpenAi`, `Anthropic`, `Jev`) build the request and parse the reply with no I/O; judges with no provider fall back to the OpenAI adapter |
 | AI Judge CRUD | Dedicated controller for creating, editing, and deleting AI judges |
@@ -707,7 +707,7 @@ Export includes CSV injection protection via `make_csv_safe()` method.
 | URL Fetch | Fetch HTML/JSON from search endpoint URLs |
 | Auth Support | Basic auth and custom headers (CodeMirror JSON editor) |
 | GET/POST | Support for both HTTP methods with context-sensitive placeholders |
-| AI Generation | LLM-powered mapper code generation (GPT-4o via RubyLLM) |
+| AI Generation | LLM-powered mapper code generation (the default OpenAI model via RubyLLM) |
 | Test Mapper | Execute mapper against fetched content in V8 with result display |
 | Refine Mapper | AI-assisted improvement based on user feedback |
 | Console Logging | Capture and display console.log/error/warn output from mappers |
@@ -1504,7 +1504,7 @@ Each judge points at an `LlmProvider` registry entry (OpenAI, Azure variants, An
 
 ### AI Judge as STI on User
 
-AI judges are `AiJudge` records (STI subclass of `User`, `users.type`). Validations differ by class: email/password are required for humans, name/llm_key/system_prompt for AI judges. `User#ai_judge?` is just `is_a?(AiJudge)`.
+AI judges are `AiJudge` records (STI subclass of `User`, `users.type`). Validations differ by class: email/password are required for humans, name/system_prompt for AI judges. `User#ai_judge?` is just `is_a?(AiJudge)`.
 
 ### `really_destroy` Pattern
 

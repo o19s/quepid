@@ -82,12 +82,14 @@ class RunJudgeJudyJob < ApplicationJob
   # @example Judge all pairs
   #   RunJudgeJudyJob.perform_later(book, ai_judge, nil)
   def perform book, judge, number_of_pairs, escalating_from_judge: nil
+    scale = JudgeScale.for(book)
+    return if refused?(book, judge, scale)
+
     counter = 0
     cancelled = false
     total_pairs = book.query_doc_pairs_within_rank_depth.count
     cancellable = provider_job_id.present? || SolidQueue::Job.exists?(active_job_id: job_id)
     llm_service = judge.llm_service
-    scale = JudgeScale.for(book)
     loop do
       break if number_of_pairs && counter >= number_of_pairs
 
@@ -122,6 +124,17 @@ class RunJudgeJudyJob < ApplicationJob
   end
 
   private
+
+  # Says why, when this judge can't judge this book at all (it has no connection, or was limited
+  # to other scales after it was put on the book or this run was queued), and returns whether.
+  def refused? book, judge, scale
+    reason = judge.judging_problem(scale.values)
+    return false unless reason
+
+    Rails.logger.warn("RunJudgeJudyJob: #{judge.name} (#{judge.id}) didn't judge book #{book.id}: #{reason}")
+    broadcast_refused(book, judge, reason)
+    true
+  end
 
   def cancellation_requested?
     arguments = SolidQueue::Job.where(active_job_id: job_id).pick(:arguments)
@@ -160,7 +173,7 @@ class RunJudgeJudyJob < ApplicationJob
   # The on-call judge's own run ends here too, so chains (A -> B -> C) follow.
   def wake_on_call_judge book, judge
     on_call = judge.try(:escalates_to)
-    return if on_call.nil?
+    return if on_call.nil? || on_call.judging_problem(book.scale)
     return unless Judgement.awaiting_escalation(book, from: judge, to: on_call).exists?
 
     RunJudgeJudyJob.perform_later(book, on_call, nil, escalating_from_judge: judge)
@@ -168,7 +181,7 @@ class RunJudgeJudyJob < ApplicationJob
 
   def escalation_note source
     why = source.explanation.presence&.squish&.truncate(ESCALATION_NOTE_REASON_LENGTH) || 'it gave no rating'
-    "Escalated from #{source.user.name}, whose answer was unrateable: #{why}\n\n"
+    "#{Judgement::ESCALATION_NOTE_PREFIX} #{source.user.name}, whose answer was unrateable: #{why}\n\n"
   end
 
   def broadcast_judging_detail book, judge, counter, total_pairs, judgement
@@ -197,6 +210,24 @@ class RunJudgeJudyJob < ApplicationJob
       partial: 'books/update_kraken_mode',
       locals:  { book: book, counter: counter, qdp: query_doc_pair, judge: judge }
     )
+  end
+
+  # Says why a run stopped before judging anything, rather than announcing it complete, and
+  # refreshes the judge's activity row (which a queued run shows as busy).
+  def broadcast_refused book, judge, reason
+    ProgressBroadcaster.render(
+      book,
+      target:  'notifications',
+      partial: 'books/judging_refused',
+      locals:  { book: book, judge: judge, reason: reason }
+    )
+    Turbo::StreamsChannel.broadcast_update_to(
+      book.judgements_broadcast_channel,
+      target:  "judging-activity-#{judge.id}",
+      partial: 'books/judging_activity_refused',
+      locals:  { book: book, judge: judge, reason: reason }
+    )
+    BroadcastJudgeActivityJob.perform_later(book, judge)
   end
 
   def broadcast_complete book, judge

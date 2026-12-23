@@ -6,7 +6,8 @@ class AiJudgesControllerTest < ActionDispatch::IntegrationTest
   let(:user) { users(:random) }
   # On a connection: a judge from before connections can't be saved until it is moved onto one.
   let(:ai_judge) { users(:judge_judy).tap { |judge| judge.update_column(:connection_id, connections(:openai).id) } }
-  let(:legacy_judge) { users(:judge_judy) }
+  # A judge whose connection was destroyed outside the app (or that never had one): its provider is whatever it was saved with.
+  let(:unconnected_judge) { users(:judge_judy).tap { |judge| judge.update_column(:connection_id, nil) } }
   let(:team) { teams(:shared) }
   let(:random_openai) do
     Connection.create!(name: 'Random OpenAI', provider: 'openai', base_url: 'https://api.openai.com',
@@ -30,7 +31,6 @@ class AiJudgesControllerTest < ActionDispatch::IntegrationTest
     assert_select 'form[action=?]', team_ai_judges_path(team)
     assert_select 'input[name="user[name]"][value=?]', "Clone of #{ai_judge.name}"
     # A copy never takes the original's key or connection: the cloner picks one of theirs.
-    assert_select 'input[name="user[llm_key]"]', count: 0
     assert_select 'select[name="user[connection_id]"] option[selected]', count: 0
     assert_includes response.body, 'Connection is required: choose one of your connections for this copy'
     assert_select 'input[name="user[team_ids][]"][checked][value=?]', team.id.to_s
@@ -40,7 +40,7 @@ class AiJudgesControllerTest < ActionDispatch::IntegrationTest
 
   test 'saving a clone creates a distinct requester-owned judge without account state' do
     configuration = { name: "Clone of #{ai_judge.name}", connection_id: random_openai.id,
-                      system_prompt: ai_judge.system_prompt, options: { judge_options: ai_judge.judge_options }.to_json,
+                      system_prompt: ai_judge.system_prompt, judge_options: ai_judge.judge_options,
                       team_ids: [ team.id ], administrator: true, reset_password_token: 'source-token' }
     original = ai_judge.attributes
     assert_difference 'AiJudge.count' do
@@ -51,7 +51,6 @@ class AiJudgesControllerTest < ActionDispatch::IntegrationTest
     cloned = AiJudge.order(:id).last
     assert_equal user, cloned.owner
     assert_equal random_openai, cloned.connection
-    assert_nil cloned.llm_key
     assert_equal ai_judge.system_prompt, cloned.system_prompt
     assert_equal ai_judge.judge_options.except(:llm_service_url, :llm_timeout).merge(llm_provider: 'openai'), cloned.judge_options
     assert_equal [ team.id ], cloned.team_ids
@@ -75,21 +74,20 @@ class AiJudgesControllerTest < ActionDispatch::IntegrationTest
   test 'clone validation failure retains input and the nested create route for retry' do
     assert_no_difference 'User.count' do
       post team_ai_judges_url(team), params: { user: {
-        name: 'Retry clone', connection_id: random_openai.id, system_prompt: '', options: '{broken', team_ids: [ team.id ]
+        name: 'Retry clone', connection_id: random_openai.id, system_prompt: '', team_ids: [ team.id ]
       } }
     end
     assert_response :unprocessable_content
     assert_select 'form[action=?]', team_ai_judges_path(team)
     assert_select 'input[name="user[name]"][value="Retry clone"]'
     assert_select 'select[name="user[connection_id]"] option[selected][value=?]', random_openai.id.to_s
-    assert_select 'textarea[name="user[options]"]', text: '{broken'
     assert_select 'input[name="user[team_ids][]"][checked][value=?]', team.id.to_s
   end
 
-  test 'update announces success and retains the team-context redirect' do
+  test 'update announces success and returns to the judges index from team context' do
     patch team_ai_judge_url(team, ai_judge), params: { user: { name: 'Updated judge' } }
     assert_response :see_other
-    assert_redirected_to team_url(team)
+    assert_redirected_to ai_judges_url
     assert_equal 'AI Judge was successfully updated.', flash[:notice]
   end
 
@@ -100,7 +98,7 @@ class AiJudgesControllerTest < ActionDispatch::IntegrationTest
     assert_select '#judge_options_llm_provider option[selected]', count: 0
     # The URL and timeout belong to the connection now.
     assert_select '#judge_options_llm_service_url', count: 0
-    assert_select '#judge_options_llm_model[value="gpt-4o"]'
+    assert_select '#judge_options_llm_model[value="gpt-6-luna"]'
     assert_select '#judge_options_llm_timeout', count: 0
     assert_select '#judge_options_llm_api_version[value=""]'
     assert_select 'textarea[name="user[system_prompt]"]', text: LlmProvider::CHAT_SYSTEM_PROMPT
@@ -168,7 +166,8 @@ class AiJudgesControllerTest < ActionDispatch::IntegrationTest
             name: 'Renamed Judge', system_prompt: ai_judge.system_prompt
           } }
 
-    assert_redirected_to ai_judge_url(ai_judge)
+    assert_response :see_other
+    assert_redirected_to ai_judges_url
     assert_equal 'AI Judge was successfully updated.', flash[:notice]
     assert_equal 'Renamed Judge', ai_judge.reload.name
   end
@@ -219,8 +218,20 @@ class AiJudgesControllerTest < ActionDispatch::IntegrationTest
 
     assert_not_nil stock, 'stock prompts were not rendered into the wizard'
     assert_equal LlmProvider.stock_system_prompts, JSON.parse(stock)
-    defaults = JSON.parse(css_select('[data-controller~="ai-judge-form"]').first['data-ai-judge-form-option-defaults-value'])
-    assert_equal LlmService::DEFAULT_OPTIONS.except(:llm_service_url, :llm_timeout).stringify_keys.merge('llm_provider' => 'openai', 'llm_api_version' => ''), defaults
+    assert_select 'input#judge_options_llm_model[value=?]', LlmService::DEFAULT_OPTIONS[:llm_model]
+    # The options are edited as fields only; there is no raw JSON to edit them as.
+    assert_select 'textarea[name=?]', 'user[options]', count: 0
+  end
+
+  test 'update ignores a raw options hash, taking judge options only from the fields' do
+    patch ai_judge_url(ai_judge), params: { user: {
+      name: 'Renamed', options: { judge_options: { llm_model: 'from-raw-json' }, other: 'kept out' }.to_json
+    } }
+
+    assert_response :see_other
+    assert_equal 'Renamed', ai_judge.reload.name
+    assert_not_equal 'from-raw-json', ai_judge.reload.judge_options[:llm_model]
+    assert_nil ai_judge.options['other']
   end
 
   test 'new offers a provider own option as a field, inert until that provider is chosen' do
@@ -277,10 +288,113 @@ class AiJudgesControllerTest < ActionDispatch::IntegrationTest
     assert_select 'input#judge_options_llm_include_images[checked]', count: 0
   end
 
-  test 'edit shows the include images switch disabled for a provider that cannot take images' do
-    legacy_judge.update!(judge_options: { llm_provider: 'ollama', llm_include_images: 'true' })
+  describe 'images on Jev and the Advanced section (ADR 0009)' do
+    let(:jev_judge) do
+      AiJudge.create!(name: 'Jev Judge', system_prompt: 'Judge it.', owner: user, connection: random_jev,
+                      judge_options: { llm_provider: 'typesafe_jev' })
+    end
+    let(:openai_judge) do
+      AiJudge.create!(name: 'OpenAI Judge', system_prompt: 'Judge it.', owner: user, connection: random_openai,
+                      judge_options: { llm_provider: 'openai' })
+    end
 
-    get edit_ai_judge_url(legacy_judge)
+    test 'a Jev judge that never chose gets the switch enabled and off' do
+      get edit_ai_judge_url(jev_judge)
+
+      assert_select 'input#judge_options_llm_include_images'
+      assert_select 'input#judge_options_llm_include_images[disabled]', count: 0
+      assert_select 'input#judge_options_llm_include_images[checked]', count: 0
+    end
+
+    test "a Jev judge's own switch never sets the preference other providers take" do
+      [ nil, 'false', 'true' ].each do |setting|
+        jev_judge.update!(judge_options: jev_judge.judge_options.merge(llm_include_images: setting))
+        get edit_ai_judge_url(jev_judge)
+
+        assert_select %(input#judge_options_llm_include_images[data-wanted="true"]), { count: 1 }, setting.inspect
+      end
+    end
+
+    test 'a Jev judge gets a closed Advanced section with base64 fixed and its own bounds' do
+      get edit_ai_judge_url(jev_judge)
+
+      assert_select '[data-ai-judge-form-target="advanced"]:not([style*="display:none"])'
+      assert_select '#ai-judge-advanced.collapse:not(.show)'
+      assert_select 'select#judge_options_llm_image_type[disabled] option', count: 1, text: 'Base64'
+      assert_select 'input[type=hidden][name=?][value=?]', 'user[judge_options][llm_image_type]', 'base64'
+      assert_select 'input#judge_options_llm_image_dimensions[type=number][min=?][max=?][step=?][placeholder=?]', '280', '1568', '1', '300'
+      assert_includes response.body, 'Blank uses the recommended 300 px.'
+      assert_select 'input#judge_options_llm_image_timeout[type=number][min=?][max=?][step=?][placeholder=?][disabled]', '0.1', '60', '0.1', '0.3'
+    end
+
+    test 'an OpenAI judge can pick URL or base64' do
+      get edit_ai_judge_url(openai_judge)
+
+      assert_select 'select#judge_options_llm_image_type option', count: 2
+      assert_select 'select#judge_options_llm_image_type option[selected][value=?]', 'url'
+    end
+
+    test 'Advanced settings holds the model, API version and scale limits, for any provider' do
+      get edit_ai_judge_url(openai_judge)
+
+      assert_select '#ai-judge-advanced.collapse:not(.show)' do
+        assert_select '#judge_options_llm_model'
+        assert_select '#judge_options_llm_api_version'
+        assert_select '#judge_options_supported_scales'
+      end
+      assert_select '#judge_options_llm_model', count: 1
+    end
+
+    test 'an image timeout out of range is refused, with Advanced settings open' do
+      patch ai_judge_url(jev_judge), params: { user: { judge_options: {
+        llm_provider: 'typesafe_jev', llm_include_images: 'true', llm_image_type: 'base64', llm_image_timeout: '90'
+      } } }
+
+      assert_response :unprocessable_content
+      assert_includes response.body, 'Image timeout must be a number of seconds between 0.1 and 60'
+      assert_select '#ai-judge-advanced.collapse.show'
+    end
+
+    test 'a bad scale limit reopens Advanced settings with the error' do
+      patch ai_judge_url(openai_judge), params: { user: { judge_options: { llm_provider: 'openai', supported_scales: '0,x' } } }
+
+      assert_response :unprocessable_content
+      assert_includes response.body, 'Limit to scales must be whole numbers'
+      assert_select '#ai-judge-advanced.collapse.show'
+    end
+
+    test 'a new judge with no connection yet shows no Advanced section' do
+      get new_ai_judge_url
+
+      assert_select '[data-ai-judge-form-target="advanced"][style*="display:none"]'
+    end
+
+    test 'the image settings are stored with the judge' do
+      patch ai_judge_url(jev_judge), params: { user: { judge_options: {
+        llm_provider: 'typesafe_jev', llm_include_images: 'true', llm_image_type: 'base64', llm_image_dimensions: '400'
+      } } }
+
+      assert_response :see_other
+      assert_equal({ llm_provider: 'typesafe_jev', llm_include_images: 'true', llm_image_type: 'base64', llm_image_dimensions: '400' },
+                   jev_judge.reload.judge_options)
+    end
+
+    test 'dimensions outside the provider bounds are refused, with the Advanced section open' do
+      patch ai_judge_url(jev_judge), params: { user: { judge_options: {
+        llm_provider: 'typesafe_jev', llm_include_images: 'true', llm_image_type: 'base64', llm_image_dimensions: '279'
+      } } }
+
+      assert_response :unprocessable_content
+      assert_includes response.body, 'Image dimensions must be a whole number between 280 and 1568 px for TypeSafe Jev'
+      assert_select '#ai-judge-advanced.collapse.show'
+      assert_nil jev_judge.reload.judge_options[:llm_image_dimensions]
+    end
+  end
+
+  test 'edit shows the include images switch disabled for a provider that cannot take images' do
+    unconnected_judge.update!(judge_options: { llm_provider: 'ollama', llm_include_images: 'true' })
+
+    get edit_ai_judge_url(unconnected_judge)
 
     assert_select 'input#judge_options_llm_include_images[disabled]'
     assert_select 'input#judge_options_llm_include_images[checked]', count: 0
@@ -358,12 +472,13 @@ class AiJudgesControllerTest < ActionDispatch::IntegrationTest
   end
 
   test 'a saved Jev judge renders a disabled preview without an accessible scale' do
-    legacy_judge.update!(judge_options: { llm_provider: 'typesafe_jev' })
-    get edit_ai_judge_url(legacy_judge)
+    unconnected_judge.update!(judge_options: { llm_provider: 'typesafe_jev' })
+    get edit_ai_judge_url(unconnected_judge)
     assert_response :success
     assert_select '[data-ai-judge-wizard-target=runPromptButton][disabled]'
     assert_select '[data-ai-judge-form-target=needsScaleNotice]:not([style*="display:none"])', text: /Judgement Stats/
-    assert_select '#judge_options_llm_include_images[disabled]:not([checked])'
+    # Jev takes images now, opt-in (ADR 0009).
+    assert_select '#judge_options_llm_include_images:not([disabled]):not([checked])'
   end
 
   describe 'edit, as the page to refine a prompt on' do
@@ -376,9 +491,9 @@ class AiJudgesControllerTest < ActionDispatch::IntegrationTest
     # level instead (test/javascript/controllers/ai_judge_form_controller.test.js).
 
     test 'shows the book scale as the criteria a typed model will be sent' do
-      legacy_judge.update!(judge_options: { llm_provider: 'typesafe_jev' })
+      unconnected_judge.update!(judge_options: { llm_provider: 'typesafe_jev' })
 
-      get edit_ai_judge_url(legacy_judge, book_id: book.id)
+      get edit_ai_judge_url(unconnected_judge, book_id: book.id)
 
       assert_response :success
       assert_select '[data-ai-judge-form-target=criteriaTable]:not([style*="display:none"])',
@@ -397,20 +512,21 @@ class AiJudgesControllerTest < ActionDispatch::IntegrationTest
     end
 
     test 'a judge that needs a book cannot be run without one, and offers a scale picker instead' do
-      legacy_judge.update!(judge_options: { llm_provider: 'typesafe_jev' })
+      unconnected_judge.update!(judge_options: { llm_provider: 'typesafe_jev' })
 
-      get edit_ai_judge_url(legacy_judge)
+      get edit_ai_judge_url(unconnected_judge)
 
       assert_response :success
       assert_select '[data-ai-judge-wizard-target=runPromptButton][disabled]'
-      assert_select '[data-ai-judge-form-target=needsScaleNotice]:not([style*="display:none"]) select'
+      assert_select '[data-ai-judge-form-target=needsScaleNotice]:not([style*="display:none"])'
       # a plain select navigated via each option's own data-url, not a <form> -
       # this whole partial already renders inside the page's outer judge-save
       # form_with, and a nested <form> here would silently submit THAT one
       # instead (see the view's comment).
-      assert_select '[data-ai-judge-form-target=needsScaleNotice] form', count: 0
-      assert_select '[data-ai-judge-form-target=needsScaleNotice] select option[data-url*="scorer_id="]',
-                    minimum: 1
+      assert_select '#test-and-refine form', count: 0
+      assert_select '[data-ai-judge-wizard-target=scalePicker] option[data-url*="scorer_id="]', minimum: 1
+      # Each scale the frame loads carries the URL Run Prompt then tests against.
+      assert_select '[data-ai-judge-wizard-target=scaleState][data-test-url*="test_prompt"]'
     end
 
     test 'the scale picker is deduplicated across every scorer the user has access to' do
@@ -421,7 +537,7 @@ class AiJudgesControllerTest < ActionDispatch::IntegrationTest
 
       get edit_ai_judge_url(ai_judge)
 
-      options = css_select('[data-ai-judge-form-target=needsScaleNotice] select option').map(&:text)
+      options = css_select('[data-ai-judge-wizard-target=scalePicker] option').map(&:text)
       assert_equal(1, options.count { |text| text.include?('1,2,3,4') })
     end
 
@@ -436,17 +552,34 @@ class AiJudgesControllerTest < ActionDispatch::IntegrationTest
     end
 
     test 'a judge that needs a book can also be run against a scorer picked without one' do
-      legacy_judge.update!(judge_options: { llm_provider: 'typesafe_jev' })
+      unconnected_judge.update!(judge_options: { llm_provider: 'typesafe_jev' })
       scorer = scorers(:random_scorer)
 
-      get edit_ai_judge_url(legacy_judge, scorer_id: scorer.id)
+      get edit_ai_judge_url(unconnected_judge, scorer_id: scorer.id)
 
       assert_response :success
       assert_select '[data-ai-judge-wizard-target=runPromptButton][disabled]', count: 0
-      # Unlike the book case, the picker stays visible even once a scale is
-      # set, so the user can switch to a different scorer.
-      assert_select '[data-ai-judge-form-target=needsScaleNotice]:not([style*="display:none"]) select'
+      assert_select '[data-ai-judge-form-target=needsScaleNotice][style*="display:none"]'
+      # Unlike the book case, the picker stays, so the user can switch to a different scorer.
+      assert_select '[data-ai-judge-wizard-target=scalePicker]'
       assert_select '[data-ai-judge-form-target=criteriaTable]', text: /#{Regexp.escape(scorer.name)}/
+    end
+
+    test 'offers a chat judge without a book a scale to test with, without requiring one' do
+      get edit_ai_judge_url(ai_judge)
+
+      assert_response :success
+      assert_select 'label[for=ai-judge-scale-picker]', text: 'Rating scale to test with'
+      assert_select '[data-ai-judge-wizard-target=scalePicker] option[data-url*="scorer_id="]', minimum: 1
+      assert_select '[data-ai-judge-form-target=needsScaleNotice][style*="display:none"]'
+      assert_select '[data-ai-judge-wizard-target=runPromptButton][disabled]', count: 0
+    end
+
+    test 'offers no scale picker when the scale comes from a book' do
+      get edit_ai_judge_url(ai_judge, book_id: book.id)
+
+      assert_response :success
+      assert_select '[data-ai-judge-wizard-target=scalePicker]', count: 0
     end
 
     test 'shows no criteria when there is no book to take them from' do
@@ -459,7 +592,7 @@ class AiJudgesControllerTest < ActionDispatch::IntegrationTest
 
   describe 'index' do
     it 'lists AI judges the user owns or shares a team with' do
-      owned_judge = AiJudge.create!(name: 'My Judge', llm_key: '1234', owner: user)
+      owned_judge = AiJudge.create!(name: 'My Judge', owner: user)
 
       get ai_judges_url
 
@@ -470,11 +603,27 @@ class AiJudgesControllerTest < ActionDispatch::IntegrationTest
 
     it 'excludes AI judges owned by, or only shared with, someone else' do
       other_user = users(:doug)
-      private_judge = AiJudge.create!(name: 'Not Mine', llm_key: '1234', owner: other_user)
+      private_judge = AiJudge.create!(name: 'Not Mine', owner: other_user)
 
       get ai_judges_url
 
       assert_not_includes assigns(:ai_judges), private_judge
+    end
+
+    it 'flags a judge without a connection, linking to where to choose one' do
+      unconnected_judge
+
+      get ai_judges_url
+
+      assert_select 'a.badge[href=?]', edit_ai_judge_path(unconnected_judge), text: /No connection/
+    end
+
+    it 'does not flag a judge on a connection' do
+      ai_judge
+
+      get ai_judges_url
+
+      assert_select '.badge', text: /No connection/, count: 0
     end
   end
 
@@ -495,7 +644,7 @@ class AiJudgesControllerTest < ActionDispatch::IntegrationTest
     it 'saves the judge to wake, and shows that judge as on call' do
       patch ai_judge_url(ai_judge), params: { user: { escalates_to_id: sleeper.id, team_ids: [ team.id ] } }
 
-      assert_redirected_to ai_judge_url(ai_judge)
+      assert_redirected_to ai_judges_url
       assert_equal sleeper, ai_judge.reload.escalates_to
 
       get edit_ai_judge_url(sleeper)
@@ -540,7 +689,7 @@ class AiJudgesControllerTest < ActionDispatch::IntegrationTest
 
       patch ai_judge_url(ai_judge), params: { user: { name: 'Renamed', escalates_to_id: private_judge.id } }
 
-      assert_redirected_to ai_judge_url(ai_judge)
+      assert_redirected_to ai_judges_url
       assert_equal private_judge, ai_judge.reload.escalates_to
     end
 
@@ -557,7 +706,7 @@ class AiJudgesControllerTest < ActionDispatch::IntegrationTest
   describe 'access control' do
     it 'cannot edit an AI judge owned by, and not shared with, another user' do
       other_user = users(:doug)
-      private_judge = AiJudge.create!(name: 'Not Mine', llm_key: '1234', owner: other_user)
+      private_judge = AiJudge.create!(name: 'Not Mine', owner: other_user)
 
       get edit_ai_judge_url(private_judge)
 
@@ -592,27 +741,26 @@ class AiJudgesControllerTest < ActionDispatch::IntegrationTest
       end
     end
 
-    test 'a legacy judge with no connection hides its provider field, and cannot be saved until it is on one' do
-      get edit_ai_judge_url(legacy_judge)
+    test 'a judge with no connection hides its provider field, and cannot be saved until it is on one' do
+      get edit_ai_judge_url(unconnected_judge)
       assert_select '.row.d-none #judge_options_llm_provider'
       assert_select '#llm_provider_help', count: 0
 
-      patch ai_judge_url(legacy_judge), params: { user: { name: 'Still own', judge_options: { llm_service_url: 'https://api.openai.com', llm_model: 'gpt-4o' } } }
+      patch ai_judge_url(unconnected_judge), params: { user: { name: 'Still own', judge_options: { llm_service_url: 'https://api.openai.com', llm_model: 'gpt-4o' } } }
       assert_response :unprocessable_content
       assert_includes response.body, 'is required: choose a connection first'
-      assert_not_equal 'Still own', legacy_judge.reload.name
-      assert_equal '1234asdf5678', legacy_judge.llm_key
+      assert_not_equal 'Still own', unconnected_judge.reload.name
     end
 
-    test 'legacy judges no longer offer manual migration to a connection' do
-      get edit_ai_judge_url(legacy_judge)
+    test 'a judge with no connection offers no manual migration to one' do
+      get edit_ai_judge_url(unconnected_judge)
 
       assert_select 'a', text: 'Migrate to connection', count: 0
     end
 
     test 'the manual connection migration route is removed' do
       assert_raises(ActionController::RoutingError) do
-        Rails.application.routes.recognize_path("/ai_judges/#{legacy_judge.id}/migrate_connection", method: :post)
+        Rails.application.routes.recognize_path("/ai_judges/#{unconnected_judge.id}/migrate_connection", method: :post)
       end
     end
 

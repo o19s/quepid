@@ -1,5 +1,5 @@
 import { test, expect } from "@playwright/test"
-import { expandFirstQuery, gotoCase } from "./case_helpers"
+import { caseIdByName, expandFirstQuery, gotoCase, LIVE_SOLR_CASE } from "./case_helpers"
 
 test("a document event action delivers once and follows a controller reconnect", async ({
   page
@@ -55,8 +55,8 @@ test("a document event action delivers once and follows a controller reconnect",
 test("generated result and match-explain controls route through declared actions", async ({
   page
 }) => {
-  // Live-Solr case 6 returns explain data, so its results render hot-match bars.
-  await gotoCase(page, "", 6)
+  // The live-Solr "10s of Queries" case returns explain data, so its results render hot-match bars.
+  await gotoCase(page, "", await caseIdByName(page, LIVE_SOLR_CASE))
   await expandFirstQuery(page)
 
   await page.locator("search-result").first().locator(".subTitle button").click()
@@ -97,7 +97,7 @@ test("missing-document rating actions stay inside the dynamic modal", async ({ p
     writes.push(`${route.request().method()} ${new URL(route.request().url()).pathname}`)
     return route.fulfill({ json: {} })
   })
-  await gotoCase(page, "", 6)
+  await gotoCase(page, "", await caseIdByName(page, LIVE_SOLR_CASE))
   await expandFirstQuery(page)
   await page.getByRole("button", { name: "Missing Documents", exact: true }).first().click()
   const root = page.locator('.modal.show [data-controller="missing-documents"]')

@@ -12,6 +12,7 @@ function buildController() {
     targets: {
       form: { action: "/api/import/cases" },
       fileInput: { files: [] },
+      forceCreateUsers: { checked: false },
       alert: document.createElement("div"),
       submitButton: document.createElement("button"),
       submitText: document.createElement("span"),
@@ -158,9 +159,27 @@ describe("ImportCaseController validation and errors", () => {
       "/api/import/cases",
       expect.objectContaining({
         method: "POST",
-        body: JSON.stringify({ case: { case_name: "test" } })
+        body: JSON.stringify({ case: { case_name: "test" }, force_create_users: false })
       })
     )
+  })
+
+  it("asks the API to create missing raters when Force create users is checked", async () => {
+    const controller = buildController()
+    controller.forceCreateUsersTarget.checked = true
+    controller.fileInputTarget.files = [jsonFile()]
+    controller.fileInputTarget.files[0].text = vi.fn().mockResolvedValue('{"case_name":"test"}')
+    apiFetch.mockResolvedValue({
+      text: async function () {
+        return JSON.stringify(await this.json()) || ""
+      },
+      ok: false,
+      json: () => Promise.resolve({})
+    })
+
+    await controller.submit({ preventDefault: vi.fn() })
+
+    expect(JSON.parse(apiFetch.mock.calls[0][1].body).force_create_users).toBe(true)
   })
 
   it.each([

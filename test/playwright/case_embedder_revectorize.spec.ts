@@ -1,5 +1,5 @@
 import { test, expect } from "@playwright/test"
-import { gotoCase } from "./case_helpers"
+import { caseIdByName, EMBEDDER_CASE, gotoCase } from "./case_helpers"
 
 test("re-vectorization shows activity on its button until polling finds completion", async ({
   page
@@ -27,7 +27,8 @@ test("re-vectorization shows activity on its button until polling finds completi
     vectors: { ...runningState.vectors, running: false, counts: { current: 20 } }
   }
 
-  await page.route("**/api/cases/6/embedders**", async (route) => {
+  const caseId = await caseIdByName(page, EMBEDDER_CASE)
+  await page.route(`**/api/cases/${caseId}/embedders**`, async (route) => {
     if (route.request().method() === "POST") {
       await route.fulfill({ json: runningState })
       return
@@ -42,7 +43,7 @@ test("re-vectorization shows activity on its button until polling finds completi
     })
   })
 
-  await gotoCase(page, "", 6)
+  await gotoCase(page, "", caseId)
   await page.getByRole("button", { name: "Select embedder" }).click()
 
   const modal = page.locator("#caseEmbedderModal")

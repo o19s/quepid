@@ -222,7 +222,7 @@ Accessing the Quepid API like http://localhost:3000/api/cases/5.json is protecte
 
 ```
 curl -X GET -H 'Authorization: Bearer 53e41835979d649775243ababd4312e8' http://localhost:3000/api/cases/5.json
->> {"name":"Book of Ratings","book_id":1,"query_doc_pairs":[{"query_doc_pair_id":1,"position":1,"query":"adsf","doc_id":"asdf","judgements":[]}]}%
+>> {"name":"Book of Star Movies","book_id":1,"query_doc_pairs":[{"query_doc_pair_id":1,"position":1,"query":"adsf","doc_id":"asdf","judgements":[]}]}%
 ```
 Here is an example of creating a query doc pair:
 

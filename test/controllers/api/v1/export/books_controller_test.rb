@@ -31,22 +31,27 @@ module Api
           test 'duplicate calls report back in progress work' do
             post :update, params: { book_id: book.id }
             assert_response :ok
-
             assert_enqueued_with(job: ExportBookJob, args: [ book ])
-            book.reload
-            assert book.export_job.starts_with? 'queued at'
-            # assert book.job_statuses
 
-            # duplicate call
-            post :update, params: { book_id: book.id }
-            assert_response :ok
-            body = response.parsed_body
-            assert body['message'].start_with? 'Currently exporting book as file.  Status is queued at'
+            # The test adapter keeps no Solid Queue row, so stand one in for the queued export.
+            queued_solid_queue_job ExportBookJob, book
 
-            post :update, params: { book_id: book.id }
-            assert_response :ok
-            body = response.parsed_body
-            assert body['message'].start_with? 'Currently exporting book as file.  Status is queued at'
+            2.times do
+              assert_no_enqueued_jobs only: ExportBookJob do
+                post :update, params: { book_id: book.id }
+              end
+              assert_response :ok
+              assert_equal 'Currently exporting book as file.', response.parsed_body['message']
+            end
+          end
+
+          test 'a failed export frees the book for the next one' do
+            queued_solid_queue_job(ExportBookJob, book).failed_with(RuntimeError.new('worker died'))
+
+            assert_enqueued_jobs 1, only: ExportBookJob do
+              post :update, params: { book_id: book.id }
+            end
+            assert_equal 'Starting export of book as file.', response.parsed_body['message']
           end
 
           test 'running a job and waiting gives you the resulting zip file' do
@@ -74,8 +79,8 @@ module Api
               post :update, params: { book_id: book.id }
             end
 
-            assert_nil book.reload.export_job
-            assert_equal original_blob_id, book.export_file.blob.id
+            assert_not ExportBookJob.exporting?(book)
+            assert_equal original_blob_id, book.reload.export_file.blob.id
             assert_equal 'completed export', book.export_file.download
             assert_no_enqueued_jobs only: ActiveStorage::PurgeJob
           ensure
@@ -84,14 +89,14 @@ module Api
 
           test 'polling a running export never returns an older attachment' do
             book.export_file.attach(io: StringIO.new('old export'), filename: 'old.zip')
-            book.update!(export_job: 'running')
+            queued_solid_queue_job ExportBookJob, book
 
             assert_no_enqueued_jobs only: ExportBookJob do
               get :show, params: { book_id: book.id }
             end
             assert_response :ok
             assert_nil response.parsed_body['download_file_url']
-            assert_includes response.parsed_body['message'], 'running'
+            assert_equal 'Currently exporting book as file.', response.parsed_body['message']
           end
 
           test 'update rebuilds completed exports while GET polls without queuing jobs' do
@@ -112,10 +117,13 @@ module Api
             assert_equal 'Starting export of book as file.', response.parsed_body['message']
             assert_not book.reload.export_file.attached?
 
+            # Stand in for the queued export's Solid Queue row, which the test adapter doesn't write.
+            in_flight = queued_solid_queue_job ExportBookJob, book
             assert_no_enqueued_jobs only: ExportBookJob do
               post :update, params: { book_id: book.id }
             end
             perform_enqueued_jobs only: ExportBookJob
+            in_flight.update!(finished_at: Time.current)
 
             assert_no_enqueued_jobs only: ExportBookJob do
               get :show, params: { book_id: book.id }

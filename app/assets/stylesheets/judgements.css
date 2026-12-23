@@ -251,3 +251,44 @@
   position: relative;
   background-color: var(--bs-body-bg);
 }
+
+/* Book page Judge Activity table. Fixed layout so the sparklines size to their column.
+   On narrow screens a 10% Judged column is too thin for its header and counts, so it
+   gets a fixed width and the Activity sparkline takes whatever is left. */
+.judge-activity-table {
+  table-layout: fixed;
+}
+
+.judge-activity-col-judge {
+  width: 35%;
+}
+
+.judge-activity-col-judged {
+  width: 10%;
+}
+
+.judge-activity-col-last {
+  width: 25%;
+}
+
+.judge-activity-col-activity {
+  width: 30%;
+}
+
+@media (width < 768px) {
+  .judge-activity-col-judge {
+    width: 32%;
+  }
+
+  .judge-activity-col-judged {
+    width: 4.75rem;
+  }
+
+  .judge-activity-col-last {
+    width: 24%;
+  }
+
+  .judge-activity-col-activity {
+    width: auto;
+  }
+}
