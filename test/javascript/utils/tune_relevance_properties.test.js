@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs"
 import { evaluateMapperFunctions } from "utils/query_service"
-import fc from "fast-check"
+import * as fc from "fast-check"
 import { expect, it } from "vitest"
 import { fieldSpecTokens, mapQueryParamsSettings } from "utils/tune_relevance"
 
