@@ -693,6 +693,38 @@ class FetchServiceTest < ActiveSupport::TestCase
 
       assert_in_delta(0.0, score_data[:score])
     end
+
+    it 'leaves queries whose fetch failed unscored and out of the case average' do
+      snapshot_query.update!(error: 'Response was not valid JSON')
+
+      fetch_service = FetchService.new options
+      fetch_service.begin acase, atry
+      score_data = fetch_service.score_snapshot(asnapshot, atry, nil)
+
+      assert_nil score_data[:queries][snapshot_query.query_id][:score]
+      assert_in_delta(0.0, score_data[:score]) # only the other, unrated query is left
+    end
+
+    it 'keeps a scoreless row, not a 0, when every query in the run failed' do
+      previous = acase.scores.create!(score: 0.7, try: atry, updated_at: 1.day.ago)
+      fetch_service = FetchService.new options
+      fetch_service.begin acase, atry
+      acase.queries.each do |query|
+        fetch_service.store_query_results(query, [], 200, '<html>', error: 'Response was not valid JSON')
+      end
+
+      score = nil
+      assert_difference 'acase.scores.count', 1 do
+        score = fetch_service.score_run(nil)
+      end
+
+      assert_nil score.score
+      assert_equal atry, score.try
+      assert_equal acase.scorer, score.scorer
+      assert_not_equal previous, score
+      assert_equal score, acase.reload.last_score # a failed latest run is not hidden
+      assert_equal acase.queries.count, fetch_service.errored_queries.count
+    end
   end
 
   describe 'Engine-specific GET parameter handling' do

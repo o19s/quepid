@@ -387,6 +387,9 @@ User:
   company:
     LengthConstraintChecker:
       enabled: true
+  devise_invitations:
+    ForeignKeyTypeChecker:
+      enabled: false
   email:
     ColumnPresenceChecker:
       enabled: false
@@ -395,18 +398,9 @@ User:
   id:
     PrimaryKeyTypeChecker:
       enabled: false
-  index_users_on_invitation_token:
-    UniqueIndexChecker:
-      enabled: false
   index_users_on_reset_password_token:
     UniqueIndexChecker:
       enabled: false
-  invitation_token:
-    LengthConstraintChecker:
-      enabled: true
-  invited_by:
-    ForeignKeyChecker:
-      enabled: true
   locked:
     ThreeStateBooleanChecker:
       enabled: false
@@ -432,6 +426,9 @@ User:
   reset_password_token:
     LengthConstraintChecker:
       enabled: true
+  sent_invitations:
+    ForeignKeyTypeChecker:
+      enabled: false
   stored_raw_invitation_token:
     LengthConstraintChecker:
       enabled: true

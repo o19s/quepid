@@ -20,8 +20,11 @@ module Api
             create_queries = deserialize_bool_param(params[:create_queries])
 
             csv_data = CSV.parse(text, liberal_parsing: true, skip_blanks: true)
-            headers = csv_data.shift.map(&:to_s)
-            string_data = csv_data.map { |row| row.map(&:to_s) }
+            # The browser trims every field before it accepts the file, then
+            # posts the raw text. Keep the same trimming here so a space after
+            # a comma does not miss the header or look up a different query.
+            headers = csv_data.shift.map { |header| header.to_s.strip }
+            string_data = csv_data.map { |row| row.map { |cell| cell.to_s.strip } }
             data = string_data.map { |row| Hash[*headers.zip(row).flatten] }
 
             missing_queries = []

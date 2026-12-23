@@ -244,6 +244,7 @@ class Book < ApplicationRecord
       .where(judgements: { updated_at: start_date.beginning_of_day.. })
       .group(:user_id, Arel.sql('DATE(judgements.updated_at)'))
       .count
+      .transform_keys { |uid, day| [ uid, day.to_date ] } # SQLite returns DATE() as a String
     totals = judgements.where(user_id: user_ids).group(:user_id).count
     last_ats = judgements.where(user_id: user_ids).group(:user_id).maximum(:updated_at)
 
@@ -347,7 +348,7 @@ class Book < ApplicationRecord
   # Every judge maps to a hash that answers 0 for a key it has no judgements under.
   def judge_label_counts judge_ids
     counts = Hash.new { |hash, uid| hash[uid] = Hash.new(0) }
-    failed_call = Judgement.arel_table[:explanation].matches("#{Judgement::FAILED_CALL_PREFIX}%")
+    failed_call = Judgement.failed_call_condition
     grouped = judgements.where(user_id: judge_ids).group(:user_id, :rating, :unrateable, :judge_later, failed_call).count
 
     grouped.each do |(uid, rating, unrateable, judge_later, failed), n|

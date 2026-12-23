@@ -121,6 +121,15 @@ test.describe("Case creation wizard behaviour", () => {
   }
 
   /** Answers the stubbed engine for the browser, so no external search engine is involved. */
+  /** The fields the wizard discovered, as offered by the Title Field's Tom Select. */
+  async function discoveredFields(page: Page): Promise<string[]> {
+    return page
+      .locator("#wizardTitleField")
+      .evaluate((select) =>
+        Object.keys((select as unknown as { tomselect: { options: object } }).tomselect.options)
+      )
+  }
+
   async function stubEngine(
     page: Page,
     handler: (route: Route) => unknown = (route) =>
@@ -234,9 +243,7 @@ test.describe("Case creation wizard behaviour", () => {
     await expect(modal(page).getByRole("heading", { name: /How Should We Display/i })).toBeVisible({
       timeout: 20_000
     })
-    const discovered = await page
-      .locator("#wizardSearchFields option")
-      .evaluateAll((options) => options.map((option) => (option as HTMLOptionElement).value))
+    const discovered = await discoveredFields(page)
     expect(discovered.sort()).toEqual([...DISCOVERED_FIELDS].sort())
     await chooseTitleAndId(page)
     await next(page).click()
@@ -399,9 +406,7 @@ test.describe("Case creation wizard behaviour", () => {
     await expect(modal(page).getByRole("heading", { name: /How Should We Display/i })).toBeVisible({
       timeout: 20_000
     })
-    const discovered = await page
-      .locator("#wizardSearchFields option")
-      .evaluateAll((options) => options.map((option) => (option as HTMLOptionElement).value))
+    const discovered = await discoveredFields(page)
     expect(discovered.sort()).toEqual(["body", "id", "title", "year"])
   })
 
@@ -767,10 +772,12 @@ test.describe("Case creation wizard behaviour", () => {
     await options.first().click()
     await expect(fields).toHaveValue("cast,thumb:poster_path")
     await expect(wrapper.locator(".item")).toHaveText(["cast×", "thumb:poster_path×"])
+    // The field picker is `create: true, selectOnTab: true`, so Tab adds a typed field
+    // that isn't among the suggestions.
     await input.fill("custom_field")
     await page.keyboard.press("Tab")
-    await expect(fields).toHaveValue("cast,thumb:poster_path")
-    await expect(wrapper.locator(".item")).toHaveCount(2)
+    await expect(fields).toHaveValue("cast,thumb:poster_path,custom_field")
+    await expect(wrapper.locator(".item")).toHaveCount(3)
   })
 
   test("keeps Finish disabled while queries and onboarding save, then closes the wizard", async ({

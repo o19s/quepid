@@ -91,7 +91,7 @@ A Scorer is a JavaScript formula that turns a set of graded judgements into a si
 
 ### 8.8 Confirm the seeded communal scorers
 
-- [ ] **Steps:** After a fresh `db:seed`, confirm all 7 ship and match:
+- [ ] **Steps:** After a fresh `db:seed`, confirm all 8 ship and match:
 
 | Name | Scale | Labels |
 |---|---|---|
@@ -102,5 +102,6 @@ A Scorer is a JavaScript formula that turns a set of graded judgements into a si
 | AP@10 | 0–1 | Irrelevant / Relevant |
 | RR@10 | 0–1 | Irrelevant / Relevant |
 | ERR@10 | 0–3 | Poor / Fair / Good / Perfect |
+| XDCG@10 | 0–3 | Poor / Fair / Good / Perfect |
 
-- **Expected:** All 7 appear with Owner "System"; AP@10 is the system-wide default for users who haven't set their own.
+- **Expected:** All 8 appear with Owner "System"; AP@10 is the system-wide default for users who haven't set their own.

@@ -61,7 +61,7 @@ test("account deletion preserves an owner whose connection is used by an embedde
 
   await page.goto("embedders/new")
   await page.locator("#embedder_name").fill("Deletion guard embedder")
-  await page.locator("#embedder_provider").selectOption("ollama")
+  // The provider comes from the connection (#embedder_provider is a hidden field).
   await page.locator("#embedder_connection_id").selectOption(connectionId!)
   await page.getByRole("button", { name: "Save", exact: true }).click()
   await expect(page).toHaveURL(/\/embedders\/\d+\/edit$/)
