@@ -49,6 +49,19 @@ class RatingsImporterTest < ActiveSupport::TestCase
       assert_equal [ 4 ], imported.map(&:rating)
     end
 
+    test 'treats doc ids that differ only by case as different documents' do
+      query = queries(:import_ratings_query)
+      upper = query.ratings.create!(doc_id: 'ABC', rating: 1)
+
+      RatingsImporter.new(query.case, [ [ query.query_text, 'abc', '3' ] ], format: :csv, force: true).import
+
+      assert_in_delta 1.0, upper.reload.rating
+      lower = query.ratings.where(doc_id: 'abc').sole
+
+      assert_equal 'abc', lower.doc_id
+      assert_in_delta 3.0, lower.rating
+    end
+
     test 'strips header row when configured with :drop_header true' do
       ratings = [
         { query_text: 'query_text', doc_id: 'doc_id', rating: 'rating' },

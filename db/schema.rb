@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_11_29_120000) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_17_120000) do
   create_table "active_storage_attachments", charset: "utf8mb4", collation: "utf8mb4_bin", force: :cascade do |t|
     t.bigint "blob_id", null: false
     t.datetime "created_at", null: false
@@ -371,7 +371,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_29_120000) do
   create_table "query_doc_pairs", charset: "utf8mb3", collation: "utf8mb3_unicode_ci", force: :cascade do |t|
     t.bigint "book_id", null: false
     t.datetime "created_at", null: false
-    t.string "doc_id", limit: 500
+    t.string "doc_id", limit: 500, collation: "utf8mb4_bin"
     t.text "document_fields", size: :medium, collation: "utf8mb4_0900_ai_ci"
     t.string "information_need"
     t.text "notes"
@@ -594,7 +594,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_29_120000) do
 
   create_table "ratings", id: :integer, charset: "latin1", force: :cascade do |t|
     t.datetime "created_at", precision: nil, null: false
-    t.string "doc_id", limit: 500
+    t.string "doc_id", limit: 500, collation: "utf8mb4_bin"
     t.integer "query_id"
     t.float "rating"
     t.datetime "updated_at", precision: nil, null: false
@@ -637,7 +637,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_29_120000) do
   end
 
   create_table "snapshot_docs", id: :integer, charset: "latin1", force: :cascade do |t|
-    t.string "doc_id", limit: 500
+    t.string "doc_id", limit: 500, collation: "utf8mb4_bin"
     t.text "explain", size: :medium, collation: "utf8mb4_0900_ai_ci"
     t.text "fields", size: :medium, collation: "utf8mb4_0900_ai_ci"
     t.integer "position"
