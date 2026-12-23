@@ -12,7 +12,7 @@ Quepid runs in Docker.
 2. Start the app: `bin/docker s`.
 3. Visit the app at `http://localhost:3000` (the port `bin/docker s` publishes by default, per `.env`'s `APP_PORT`).
 
-If you need to reset to a clean database: `bin/docker r bin/rake db:drop db:create db:migrate db:seed`.
+If you need to reset to a clean database, run these in the running server container: `docker compose exec app bin/rake db:reset`, then `docker compose exec app thor sample_data:sample_data` for the seed accounts below. `db:reset` loads `db/schema.rb`; don't replay `db:migrate` from an empty database, because the oldest migrations no longer run. If gems changed (`bundle install`), restart the server with `docker compose restart app` before testing — the running process keeps the old gem versions loaded.
 
 ## Seed accounts
 
