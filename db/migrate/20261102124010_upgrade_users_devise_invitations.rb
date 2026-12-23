@@ -32,7 +32,8 @@ class UpgradeUsersDeviseInvitations < ActiveRecord::Migration[8.1]
         invite_key_digest:      Digest::SHA256.hexdigest(([ 'User' ] + digest_components).join("\0")),
         invitable_type:         'User',
         invitable_id:           resource.id,
-        invited_by_type:        resource.invited_by_type,
+        # Quepid's users table never had invited_by_type; inviters are always Users.
+        invited_by_type:        resource.has_attribute?(:invited_by_type) ? resource.invited_by_type : ('User' if resource.invited_by_id),
         invited_by_id:          resource.invited_by_id,
         created_at:             resource.invitation_created_at,
         updated_at:             resource.invitation_accepted_at || resource.invitation_sent_at || resource.invitation_created_at
