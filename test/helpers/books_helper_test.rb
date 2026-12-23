@@ -3,6 +3,23 @@
 require 'test_helper'
 
 class BooksHelperTest < ActionView::TestCase
+  include JudgementHelper
+
+  describe '#judge_label_segments' do
+    let(:book) { books(:james_bond_movies) }
+
+    it 'names each scale value from the book, skips empty segments and adds failed calls last' do
+      segments = judge_label_segments({ 0 => 1, 1 => 2, error: 1 }, book)
+
+      assert_equal [ 'Not Relevant: 0', 'Relevant: 1', 'Error' ], segments.pluck(:name)
+      assert_equal [ 25.0, 50.0, 25.0 ], segments.pluck(:percent)
+    end
+
+    it 'is empty for a judge with no judgements' do
+      assert_empty judge_label_segments({}, book)
+    end
+  end
+
   test 'duplicate scales use the same lowest-id representative for options and selection' do
     user = users(:doug)
     first = Scorer.create!(owner: user, name: 'First scale', scale: [ 81, 82 ], code: 'pass();')
@@ -10,7 +27,7 @@ class BooksHelperTest < ActionView::TestCase
     book = Book.new(scale: second.scale)
 
     assert_equal first.id, matching_scorer_id_for_book(user, book)
-    assert_equal [ first.id ], scorer_options_for_select(user).select { |_, id| [ first.id, second.id ].include?(id) }.map(&:last)
+    assert_equal [ first.id ], scorer_options_for_select(user).select { |_, id| [ first.id, second.id ].include?(id) }.map(&:second)
   end
 
   describe '#available_ai_judges_for_book' do
@@ -41,10 +58,10 @@ class BooksHelperTest < ActionView::TestCase
       assert_not_includes available_judges, judge_judy
     end
 
-    it 'only returns actual AI judges (users with llm_key)' do
+    it 'only returns actual AI judges' do
       book = books(:empty_book)
-      judge_judy = users(:judge_judy)  # Has llm_key (is AI judge)
-      doug = users(:doug)              # Regular user, no llm_key
+      judge_judy = users(:judge_judy)  # an AiJudge
+      doug = users(:doug)              # a human user
 
       # Both are members of shared team, but only judge_judy is AI judge
       available_judges = available_ai_judges_for_book(book, users(:doug))

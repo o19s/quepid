@@ -11,21 +11,22 @@ AI Judges let an LLM stand in for a human judge. `AiJudge` is a `User` subclass 
 - [ ] **Steps:**
   1. Open **AI Judges → Create AI Judge**, or **Create AI Judge** on a Team page (that team starts selected).
   2. Enter a Name; confirm **Test & Refine** appears. Leave teams unchecked for a private judge, or select teams to share it.
-  3. Choose an LLM Provider. Confirm registry presets and help, provider-specific options and read-only fields. Switching between chat models and Jev replaces untouched stock prompts while retaining custom instructions.
-  4. Enter a key if the provider requires one. Local Ollama can save with a blank key.
-  5. Switch between Structured Fields and JSON; confirm only the active representation submits.
-     Remove `jev_min_confidence` in JSON and switch tabs both ways; confirm the old floor is cleared.
-     Omit OpenAI's URL/model/timeout in JSON and repeat; confirm the effective defaults return instead of blank connection settings.
+  3. Choose connections to different providers (the provider follows the connection). Confirm registry presets and help, provider-specific options and read-only fields. Switching between chat models and Jev replaces untouched stock prompts while retaining custom instructions.
+  4. Choose a **Connection**; choosing one sets the provider. The **Llm Provider** field appears read-only once a connection is chosen, and stays hidden (with a "Choose a connection first" placeholder) until then. Only your own and instance-wide connections whose provider can judge are offered; create one under **Connections** first if you have none yet.
+  5. Confirm the options are edited as fields only (there is no JSON tab). Clear Jev's **Minimum confidence**, save and reopen; confirm the old floor is cleared. There are no URL or timeout fields: they come from the connection.
   6. Review the System Prompt, test it as described in 12.4, then Save.
   7. Reload and confirm name, provider, prompt and sharing persist; the index shows the owner and teams.
 - **Expected:** Top-level Save redirects to the judge form. Legacy nested team submissions return to the team. Successful mutations use Turbo-compatible redirects.
 - **Edge cases:**
-  - [ ] Blank name/prompt or malformed configuration JSON returns validation errors, retains entered values and team selections, and creates no judge.
-  - [ ] Keyless judges still appear as AI judges rather than human accounts.
+  - [ ] Blank name/prompt returns validation errors, retains entered values and team selections, and creates no judge.
+  - [ ] AI judges never appear as human accounts (a judge is told apart by its type, not by a key).
+  - [ ] Try to delete a connection that an AI judge uses: it's refused with "{connection} is used by 1 AI judge. Point them at another connection first."
+  - [ ] A judge with no connection (the migration skipped judges with neither a key nor a URL, or its connection was destroyed outside the app; to set one up, clear `connection_id` on a disposable judge from a Rails console). On the AI judges list it has a **No connection** badge that opens its page. The judge's form hides its **Llm Provider** field and says to choose a connection; saving is refused until one is chosen, and choosing one saves the rest of the form's changes too. Until then it doesn't run: on a book it's assigned to, its ▶ is disabled with "Can't run: it has no connection (choose one on its page)", a direct run is refused with "AI Judge {name} can't run: it has no connection (choose one on its page).", auto-run and escalation skip it (the book settings warn "but {judge} won't be woken here: it has no connection…" on a judge that wakes it), and a run already queued stops with "Judging by {judge} stopped: it has no connection (choose one on its page)."
+  - [ ] Saving without a connection is refused with the reason and creates no judge.
 
 ### 12.2 Edit / delete an AI Judge
 
-Successful edits display **AI Judge was successfully updated.**, retaining the existing standalone/team redirect.
+Successful edits return to the AI Judges index and display **AI Judge was successfully updated.**, including updates submitted with team context. Validation failures keep the edit form and its entered values.
 
 - [ ] **Steps:**
   1. From AI Judges or a team member list, edit an owned or team-shared judge.
@@ -60,9 +61,9 @@ Successful edits display **AI Judge was successfully updated.**, retaining the e
   7. Save explicitly and reload to verify persistence.
 - **Expected:** Testing uses current form values and the selected book's rating scale; missing or off-scale ratings appear as Unrateable, using the same acceptance rules as a judging run. Samples respect the requesting user's book access. Legacy prompt routes remain compatible.
 - **Edge cases:**
-  - [ ] Malformed Document Fields, Options or provider JSON produces a recoverable error; correct it and retry.
+  - [ ] Malformed Document Fields or Options JSON produces a recoverable error; correct it and retry.
   - [ ] A provider failure re-enables Run Prompt and retains input for retry.
-  - [ ] Without a book scale, change `llm_provider` directly in JSON between Jev and OpenAI; confirm Run Prompt is disabled only for Jev. Malformed JSON remains runnable to show its recoverable error.
+  - [ ] Without a book, switch between a Jev connection and an OpenAI connection; confirm Run Prompt is disabled only for Jev, until a scale is picked under **Rating scale to test with**. The picker shows for every provider.
   - [ ] An empty book uses a blank sample. Leaving the page during sampling must not update a disconnected form.
 
 ### 12.5 Trigger a judging run ("Judge Judy")
@@ -85,12 +86,15 @@ Successful edits display **AI Judge was successfully updated.**, retaining the e
 - [ ] **Steps:**
   1. Create an OpenAI judge. Confirm **Judge with images** is checked by default.
   2. Turn it off, save and reopen; then turn it on, save and reopen. Confirm both choices persist.
-  3. Select Ollama or TypeSafe Jev. Confirm the image checkbox is disabled and off, with a provider notice. Switch back to OpenAI and confirm your previous choice returns; save/reload with a text-only provider and repeat.
-  4. Switch to the JSON tab and confirm structured inputs are disabled. Set `llm_include_images` to false there, save and reopen.
-- **Expected:** The saved option controls whether absolute HTTP(S) document image or thumbnail URLs enter the judging prompt. Ollama and Jev omit image content regardless of the saved option. Text-only document fields remain available.
+  3. Select Ollama. Confirm the image checkbox is disabled and off, with a provider notice. Switch back to OpenAI and confirm your previous choice returns; save/reload with a text-only provider and repeat.
+  4. Select TypeSafe Jev. Confirm the image checkbox is enabled and starts off even when OpenAI had it on. Tick it, switch back to OpenAI and confirm OpenAI's own earlier choice returns.
+  5. On an OpenAI or Jev judge, open the collapsed **Advanced settings** section below Images. Confirm it holds Llm Model, Llm Api Version and Limit to scales for any provider (they are no longer in the main form), and that a bad Limit to scales value reopens it with the error. Confirm Image type offers URL and Base64 for OpenAI and is fixed to Base64 for Jev; Image dimensions takes the provider's range (Jev 280–1568, OpenAI 32–2048) and, when left blank, shows the recommended size as its placeholder and hint (Jev 300, OpenAI 768). The Advanced settings toggle shows a chevron that turns down when open. Confirm both fields are disabled while Judge with images is off, and dimensions is disabled while the type is URL. Save a value out of range (e.g. 279 on Jev) and confirm the save is refused with the Advanced section open; save a valid value and confirm it persists after reload. Confirm Image timeout (0.1–60 seconds in tenths, blank uses 0.3) is enabled only for Base64 images and that 90 is refused with the section open. Confirm a provider with nothing to pick (e.g. Anthropic) shows Advanced settings without the image rows.
+- **Expected:** The saved option controls whether document images reach the judge. Ollama omits image content regardless of the saved option. Images are opt-in on Jev; Jev judges saved before this had the switch turned off by a migration. The Advanced settings are stored with the judge and refused when outside what the provider accepts. Text-only document fields remain available.
 - **Edge cases:**
   - [ ] With images enabled, provide only `thumb`, or a relative `image` plus absolute `thumb`; confirm the absolute thumbnail is used. If both are absolute, prefer `image`.
   - [ ] With images disabled, confirm neither URL is sent as image content.
+  - [ ] Jev with images on: Test & Refine a pair whose `image` is an absolute URL. Confirm the request carries the image as a base64 asset with the `TypeSafe-Danger-Zone-Images: true` header (fixture provider or a live key). Point `image` at a missing file or an SVG; confirm the judgement is still rated and its explanation ends with "[document image not sent: ...; judged on text only]". With a working image, the explanation ends with "[with document image, W×H]"; with images off, neither note appears.
+  - [ ] OpenAI with Image type Base64: confirm the image is sent as a `data:image/jpeg;base64,` URL at the chosen (or recommended) size; with URL, the link is sent as before.
 
 ### 12.7 Escalate from one AI judge to an on-call judge
 
@@ -143,7 +147,7 @@ A judge can name a second judge to wake when it can't give a usable rating ("esc
 ### 12.10 TypeSafe Jev and provider acceptance rules
 
 - [ ] **Steps:**
-  1. Select TypeSafe Jev in Create/Edit AI Judge. Confirm Judging instructions, the Minimum confidence number field (0–1), fixed URL/model/version and disabled images.
+  1. Select TypeSafe Jev in Create/Edit AI Judge. Confirm Judging instructions, the Minimum confidence number field (0–1), fixed URL/model/version, and the Judge with images switch enabled and off (see 12.6).
   2. Without a book scale, confirm Run Prompt is disabled with guidance to open Refine Prompt from a book. A direct preview request without an accessible scale returns 422 without contacting the provider.
   3. Open Refine Prompt from a book with a nonstandard scale such as `[1, 3, 5]`. Confirm the displayed criteria and labels match the book. Run a judgement; confirm the fractional provider score maps to a scale value and the explanation records score, confidence and distribution.
   4. Set a confidence floor above the provider's confidence. Confirm Unrateable with the numeric explanation retained. Save/reload and confirm the confidence setting persists.
@@ -155,8 +159,32 @@ A judge can name a second judge to wake when it can't give a usable rating ("esc
 
 - [ ] **Steps:**
   1. Open `/teams/:team_id/ai_judges/:id/clone` for a judge shared with your team (the route is supported; no Clone button is provided).
-  2. Confirm the unsaved form has `Clone of {name}`, the original key/prompt/provider settings and only the originating team checked. Opening must not create a judge.
-  3. Clear the system prompt and Save. Confirm validation retains name, key, options, team selection and the nested create action; correct the prompt and retry.
+  2. Confirm the unsaved form has `Clone of {name}`, the original prompt/provider settings and only the originating team checked, no connection chosen, and an error asking for one of your connections. Opening must not create a judge.
+  3. Choose a connection, clear the system prompt and Save. Confirm validation retains name, connection, options, team selection and the nested create action; correct the prompt and retry.
   4. Confirm the redirect to the team with creation notice. Reopen the new judge and verify settings, requester ownership and a distinct ID; the source is unchanged.
-- **Expected:** Only judge configuration is copied. Account privileges/tokens, book assignments and judgements are not copied; saving uses the existing create contract.
-- **Edge cases:** Inaccessible teams/private judges and sources outside the specified team return 404. Malformed Options JSON retains input for retry. Uncheck the team before Save to make the clone private.
+- **Expected:** Only judge configuration is copied. The original's key and connection, account privileges/tokens, book assignments and judgements are not copied; saving uses the existing create contract.
+- **Edge cases:** Inaccessible teams/private judges and sources outside the specified team return 404. Uncheck the team before Save to make the clone private.
+
+### 12.12 Limit an AI judge to the scales it can predict
+
+A judge whose model only predicts certain labels (for example a classifier trained on 0–3) can list the scales it supports in **Limit to scales**, one per line. Blank means any scale. The match is exact: a 0–3 judge can't fill a 0/1 or 0–4 book.
+
+- [ ] **Steps:**
+  1. Edit an OpenAI judge, open it without a book, and type `0,1,2,3` in **Limit to scales** (don't save yet). In **Test & Refine**, open **Rating scale to test with**.
+  2. Pick a 0/1 scale, then the 0–3 scale.
+  3. Type `abc` in **Limit to scales** and Save; then set it back to `0,1,2,3` and Save.
+  4. Open the **Settings** of a book on a 0/1 scale that doesn't have this judge yet, and of one on 0–3.
+  5. On the 0–3 book, assign the judge and turn on **Auto-run on new pairs**; save. Then change the judge's limit to `0,1` and add a query/doc pair to that book.
+  6. Make another judge wake this one when unsure (on the judge's page), and open the 0/1 book's **Settings** with that other judge assigned.
+- **Expected:**
+  - Step 1: the picker splits into **Supported scales** and **Unsupported scales** groups as you type; with nothing that fits, it says "None of your scorers uses a scale this judge is limited to."
+  - Step 2: picking 0/1 keeps the typed limit, shows "Rating scale added to the prompt — from …", disables **Run Prompt** and shows "This judge can't rate on this scale (see Limit to scales above)". Picking 0–3 re-enables it.
+  - Step 3: `abc` is refused with "Limit to scales must be whole numbers separated by commas, one scale per line (e.g. 0,1,2,3)"; the valid limit saves.
+  - Step 4: on the 0/1 book the judge's checkbox is disabled with an "Incompatible with this book's scale (0,1)" badge; on the 0–3 book it reads "only rates on scale 0,1,2,3".
+  - Step 5: the book page shows the judge's ▶ disabled with "Can't run: it can't rate this book's scale (0,1,2,3)" on hover, and adding the pair queues no judging for it.
+  - Step 6: the other judge's line reads "wakes {judge} when unsure", followed by "but {judge} won't be woken here: it can't rate this book's scale (0,1)".
+- **Edge cases:**
+  - [ ] Select the incompatible judge anyway (e.g. by editing the form's HTML) and save the book: it isn't assigned, and the page says "Not assigned: {judge} can't rate on this book's scale (0,1)." If the save also fails (blank book name), that note shows once, not again on the next page.
+  - [ ] On a book that already has judgements, pick a scorer with a different scale together with a judge that only fits the new scale: the scale change is refused, and the judge isn't assigned.
+  - [ ] Request a run of the incompatible judge directly (`PATCH /books/:id/run_judge_judy/:judge_id`): it is refused with "AI Judge {name} can't run: it can't rate this book's scale (…)".
+  - [ ] Limit a judge while a run of it is queued: the run stops before judging, and the book page says "Judging by {judge} stopped: it can't rate this book's scale (…)", not "completed".

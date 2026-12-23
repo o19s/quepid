@@ -39,13 +39,15 @@ class ScoreTest < ActiveSupport::TestCase
     kase.scores.delete_all
     timestamp = Time.utc(2020, 1, 1)
     kase.scores.create!(score: 0.1, created_at: timestamp, updated_at: timestamp)
-    winner = kase.scores.create!(user: users(:doug), score: 0.8, queries: { 'large' => 'payload' },
+    winner = kase.scores.create!(user: users(:doug), score: 0.8, all_rated: false, queries: { 'large' => 'payload' },
                                  created_at: timestamp, updated_at: timestamp)
     records = Score.latest_summaries_for_cases([ kase.id, cases(:two).id ]).to_a
     summary = records.find { |record| record.case_id == kase.id }
 
     assert_equal winner.id, summary.id
     assert_in_delta 0.8, summary.score
+    assert_not_nil summary.all_rated
+    assert_not summary.all_rated
     assert_not summary.has_attribute?(:queries)
     assert_predicate summary.association(:user), :loaded?
     assert_equal users(:doug), summary.user

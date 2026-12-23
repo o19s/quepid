@@ -115,9 +115,15 @@ deployment/
 .ssl/
 nginx.conf
 
-# Local development tools
-bin/dev
-bin/setup*
+# Local development tools. bin/ is an allow-list: only the scripts the production image runs
+# (entrypoint, Rails/Rake, the Solid Queue worker in Procfile, importmap) ship; new dev
+# scripts stay out by default.
+bin/*
+!bin/docker-entrypoint
+!bin/rails
+!bin/rake
+!bin/jobs
+!bin/importmap
 claude-swarm.yml
 
 # Output and build artifacts

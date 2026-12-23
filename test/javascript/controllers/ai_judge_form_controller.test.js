@@ -2,19 +2,12 @@ import { describe, expect, it } from "vitest"
 import AiJudgeFormController from "controllers/ai_judge_form_controller"
 import { buildControllerFixture } from "../support/controller_fixture"
 
-it("restores the active tab and only overwrites provider fields on a provider change", () => {
+it("shows the provider's help and only overwrites provider fields on a provider change", () => {
   const preset = document.createElement("template")
   preset.innerHTML = "<strong>Provider help</strong>"
-  Object.assign(preset.dataset, {
-    provider: "ollama",
-    url: "http://ollama:11434",
-    version: "",
-    model: "qwen"
-  })
+  preset.dataset.provider = "ollama"
   const provider = document.createElement("select")
   provider.innerHTML = '<option value="ollama">Ollama</option>'
-  const jsonTab = document.createElement("button")
-  jsonTab.classList.add("active")
   const url = document.createElement("input")
   url.value = "custom URL"
   const controller = buildControllerFixture(AiJudgeFormController, {
@@ -35,35 +28,25 @@ it("restores the active tab and only overwrites provider fields on a provider ch
       provider,
       preset: [preset],
       help: document.createElement("div"),
-      structured: [url],
-      json: document.createElement("textarea"),
-      jsonTab,
       url,
       version: null,
       model: null
     }
   })
   controller.connect()
-  expect(url.disabled).toBe(true)
   expect(url.value).toBe("custom URL")
-  expect(controller.jsonTarget.disabled).toBe(false)
   expect(controller.helpTarget.textContent).toBe("Provider help")
   controller.providerChanged()
   expect(url.value).toBe("http://ollama:11434")
-  jsonTab.classList.remove("active")
-  controller.syncTab()
-  expect(url.disabled).toBe(false)
-  expect(controller.jsonTarget.disabled).toBe(true)
 })
 
-it("keeps image options disabled for Ollama and JSON editing and restores the saved checkbox state", () => {
+it("keeps image options disabled for Ollama and restores the saved checkbox state", () => {
   const images = document.createElement("input")
   images.type = "checkbox"
   images.checked = false
   const provider = document.createElement("select")
   provider.innerHTML =
     '<option value="ollama">Ollama</option><option value="openai">OpenAI</option>'
-  const jsonTab = document.createElement("button")
   const controller = buildControllerFixture(AiJudgeFormController, {
     values: {
       presets: {
@@ -82,21 +65,15 @@ it("keeps image options disabled for Ollama and JSON editing and restores the sa
       provider,
       preset: [],
       help: document.createElement("div"),
-      structured: [images],
-      images,
-      json: document.createElement("textarea"),
-      jsonTab
+      images
     }
   })
   controller.connect()
   expect(images.disabled).toBe(true)
   provider.value = "openai"
-  controller.syncTab()
+  controller.updateProviderPanels()
   expect(images.disabled).toBe(false)
   expect(images.checked).toBe(false)
-  jsonTab.classList.add("active")
-  controller.syncTab()
-  expect(images.disabled).toBe(true)
 })
 
 function buildController(overrides = {}) {
@@ -192,16 +169,23 @@ describe("AiJudgeFormController provider switching", () => {
     expect(notice.style.display).toBe("none")
   })
 
-  it("lets a provider that needs a scale run once there is one", () => {
-    const controller = buildController({ hasScaleValue: true })
+  it("lets a provider that needs a scale run once there is one, and drops the notice", () => {
+    const notice = document.createElement("div")
+    const controller = buildController({
+      hasScaleValue: true,
+      hasNeedsScaleNoticeTarget: true,
+      needsScaleNoticeTarget: notice
+    })
     controller.hasRunPromptButtonTarget = true
 
     AiJudgeFormController.prototype.updateRunAvailability.call(controller, { needs_scale: true })
     expect(controller.runPromptButtonTarget.disabled).toBe(false)
+    // The scale picker lives outside the notice, so it stays without it.
+    expect(notice.style.display).toBe("none")
   })
 })
 
-it("keeps the wanted image choice across unsupported providers and JSON edits", () => {
+it("keeps the wanted image choice across unsupported providers", () => {
   const images = document.createElement("input")
   images.id = "judge_options_llm_include_images"
   images.type = "checkbox"
@@ -210,9 +194,6 @@ it("keeps the wanted image choice across unsupported providers and JSON edits", 
   const provider = document.createElement("select")
   provider.innerHTML =
     '<option value="openai">OpenAI</option><option value="typesafe_jev">Jev</option>'
-  const jsonTab = document.createElement("button")
-  const json = document.createElement("textarea")
-  json.value = '{"other":{"retained":true},"judge_options":{"custom":"retained"}}'
   const controller = buildControllerFixture(AiJudgeFormController, {
     values: {
       presets: { openai: { supports_images: true }, typesafe_jev: { supports_images: false } },
@@ -223,11 +204,8 @@ it("keeps the wanted image choice across unsupported providers and JSON edits", 
       provider,
       preset: [],
       help: document.createElement("div"),
-      structured: [images],
       images,
-      imagesHidden: hidden,
-      json,
-      jsonTab
+      imagesHidden: hidden
     }
   })
   controller.connect()
@@ -235,64 +213,23 @@ it("keeps the wanted image choice across unsupported providers and JSON edits", 
   controller.syncImages()
   expect(images.checked).toBe(false)
   expect(hidden.value).toBe("true")
-  jsonTab.classList.add("active")
-  controller.syncTab()
-  expect(JSON.parse(json.value)).toEqual({
-    other: { retained: true },
-    judge_options: { custom: "retained", llm_include_images: "true" }
-  })
-  json.value = '{"judge_options":{"llm_include_images":false}}'
-  jsonTab.classList.remove("active")
-  controller.syncTab()
-  provider.value = "openai"
-  controller.syncImages()
-  expect(images.checked).toBe(false)
-  expect(images.disabled).toBe(false)
-  images.checked = true
-  provider.value = "typesafe_jev"
-  controller.syncImages()
   provider.value = "openai"
   controller.syncImages()
   expect(images.checked).toBe(true)
+  expect(images.disabled).toBe(false)
+  images.checked = false
+  provider.value = "typesafe_jev"
+  controller.syncImages()
+  expect(hidden.value).toBe("false")
+  provider.value = "openai"
+  controller.syncImages()
+  expect(images.checked).toBe(false)
 })
 
-it("clears a removed confidence floor across JSON and structured tab switches", () => {
-  const confidence = document.createElement("input")
-  confidence.id = "judge_options_jev_min_confidence"
-  confidence.type = "number"
-  confidence.value = "0.9"
-  const json = document.createElement("textarea")
-  json.value = '{"judge_options":{"jev_min_confidence":"0.9"}}'
-  const jsonTab = document.createElement("button")
-  const controller = buildControllerFixture(AiJudgeFormController, {
-    values: { presets: {}, stockPrompts: [] },
-    targets: {
-      providerOptionField: [],
-      preset: [],
-      help: document.createElement("div"),
-      structured: [confidence],
-      json,
-      jsonTab
-    }
-  })
-  controller.connect()
-  jsonTab.classList.add("active")
-  controller.syncTab()
-  json.value = '{"judge_options":{}}'
-  jsonTab.classList.remove("active")
-  controller.syncTab()
-  expect(confidence.value).toBe("")
-  jsonTab.classList.add("active")
-  controller.syncTab()
-  expect(JSON.parse(json.value).judge_options.jev_min_confidence).toBe("")
-})
-
-it("gates the active JSON provider and allows malformed JSON errors to be retried", () => {
-  const jsonTab = document.createElement("button")
-  jsonTab.classList.add("active")
-  const json = document.createElement("textarea")
+it("gates Run Prompt on whether the chosen provider needs a scale", () => {
   const provider = document.createElement("select")
-  provider.innerHTML = '<option value="typesafe_jev">Jev</option>'
+  provider.innerHTML =
+    '<option value="typesafe_jev">Jev</option><option value="openai">OpenAI</option>'
   const run = document.createElement("button")
   const notice = document.createElement("div")
   const controller = buildControllerFixture(AiJudgeFormController, {
@@ -306,71 +243,289 @@ it("gates the active JSON provider and allows malformed JSON errors to be retrie
       preset: [],
       provider,
       help: document.createElement("div"),
-      structured: [],
-      json,
-      jsonTab,
       runPromptButton: run,
       needsScaleNotice: notice
     }
   })
-  json.value = '{"judge_options":{"llm_provider":"typesafe_jev"}}'
   controller.connect()
   expect(run.disabled).toBe(true)
-  json.value = '{"judge_options":{"llm_provider":"openai"}}'
-  controller.jsonChanged()
+  expect(notice.style.display).toBe("")
+  provider.value = "openai"
+  controller.updateRunAvailability()
   expect(run.disabled).toBe(false)
   expect(notice.style.display).toBe("none")
-  json.value = '{"judge_options":{"llm_provider":"typesafe_jev"}}'
-  controller.jsonChanged()
+  provider.value = "typesafe_jev"
+  controller.updateRunAvailability()
   expect(run.disabled).toBe(true)
-  json.value = "{"
-  controller.jsonChanged()
-  expect(run.disabled).toBe(false)
-  json.value = '{"judge_options":{"llm_provider":"typesafe_jev"}}'
   controller.hasScaleValue = true
-  controller.jsonChanged()
+  controller.updateRunAvailability()
   expect(run.disabled).toBe(false)
 })
 
-it("restores effective connection defaults for omitted keys without restoring a deleted confidence floor", () => {
-  const defaults = {
-    llm_provider: "openai",
-    llm_service_url: "https://api.openai.com",
-    llm_model: "gpt-4o",
-    llm_timeout: 30
-  }
-  const fields = Object.keys(defaults)
-    .concat("jev_min_confidence")
-    .map((key) => {
-      const input = document.createElement("input")
-      input.id = `judge_options_${key}`
-      input.value = "old value"
-      return input
-    })
-  const json = document.createElement("textarea")
+it("takes the provider from a chosen connection", () => {
+  const provider = document.createElement("select")
+  provider.innerHTML =
+    '<option value="openai">OpenAI</option><option value="ollama">Ollama</option>'
+  const row = document.createElement("div")
+  row.className = "row d-none"
+  row.append(provider)
+  const connection = document.createElement("select")
+  connection.innerHTML =
+    '<option value="">Choose a connection</option><option value="3" data-provider="ollama">Local (Ollama)</option>'
+  const model = document.createElement("input")
   const controller = buildControllerFixture(AiJudgeFormController, {
-    values: { optionDefaults: defaults },
-    targets: { structured: fields, json }
+    values: {
+      presets: { ollama: { llm_model: "qwen" }, openai: { llm_model: "gpt-4o" } },
+      stockPrompts: []
+    },
+    overrides: { offerDefaultSystemPrompt() {}, updateProviderPanels() {} },
+    targets: { provider, connection, model }
   })
-  for (const config of [{ judge_options: {} }, {}]) {
-    json.value = JSON.stringify(config)
-    controller.applyJsonToFields()
-    controller.showFieldsAsJson()
-    expect(JSON.parse(json.value).judge_options).toEqual({
-      ...defaults,
-      llm_timeout: "30",
-      jev_min_confidence: ""
-    })
+
+  connection.value = "3"
+  controller.connectionChanged()
+  expect(provider.value).toBe("ollama")
+  expect(model.value).toBe("qwen")
+  expect(row.classList.contains("d-none")).toBe(false)
+})
+
+it("hides the provider row again when the connection is cleared", () => {
+  // A fresh <select> per assertion: happy-dom's selectedOptions goes stale after the first
+  // read on a given element, so re-reading it post-clear on the same node this test built
+  // for "chosen" wouldn't reflect the real browser's live-updating selectedOptions.
+  const provider = document.createElement("select")
+  provider.innerHTML =
+    '<option value="openai">OpenAI</option><option value="ollama">Ollama</option>'
+  const row = document.createElement("div")
+  row.className = "row" // Already visible, as if a connection was chosen earlier.
+  row.append(provider)
+  const connection = document.createElement("select")
+  connection.innerHTML =
+    '<option value="" selected>Choose a connection</option><option value="3" data-provider="ollama">Local (Ollama)</option>'
+  const model = document.createElement("input")
+  const controller = buildControllerFixture(AiJudgeFormController, {
+    values: {
+      presets: { ollama: { llm_model: "qwen" }, openai: { llm_model: "gpt-4o" } },
+      stockPrompts: []
+    },
+    overrides: { offerDefaultSystemPrompt() {}, updateProviderPanels() {} },
+    targets: { provider, connection, model }
+  })
+
+  controller.connectionChanged()
+  expect(row.classList.contains("d-none")).toBe(true)
+})
+
+describe("images on an opt-in provider and the Advanced section (ADR 0009)", () => {
+  const presets = {
+    openai: {
+      label: "OpenAI",
+      supports_images: true,
+      images_by_default: true,
+      image_types: ["url", "base64"],
+      image_dimensions: { min: 32, max: 2048, recommended: 768 }
+    },
+    typesafe_jev: {
+      label: "TypeSafe Jev",
+      supports_images: true,
+      images_by_default: false,
+      image_types: ["base64"],
+      image_dimensions: { min: 280, max: 1568, recommended: 300 }
+    },
+    anthropic: {
+      label: "Anthropic",
+      supports_images: true,
+      images_by_default: true,
+      image_types: ["url"],
+      image_dimensions: null
+    }
   }
-  json.value =
-    '{"judge_options":{"llm_service_url":"https://custom.example","llm_model":"","llm_timeout":null}}'
-  controller.applyJsonToFields()
-  controller.showFieldsAsJson()
-  expect(JSON.parse(json.value).judge_options).toEqual({
-    llm_provider: "openai",
-    llm_service_url: "https://custom.example",
-    llm_model: "",
-    llm_timeout: "",
-    jev_min_confidence: ""
+
+  function build(checked = true) {
+    const images = document.createElement("input")
+    images.type = "checkbox"
+    images.checked = checked
+    const provider = document.createElement("select")
+    provider.innerHTML = Object.keys(presets)
+      .map((key) => `<option value="${key}">${key}</option>`)
+      .join("")
+    const imageType = document.createElement("select")
+    const imageDimensions = document.createElement("input")
+    imageDimensions.type = "number"
+    const imageTimeout = document.createElement("input")
+    imageTimeout.type = "number"
+    const targets = {
+      providerOptionField: [],
+      provider,
+      preset: [],
+      help: document.createElement("div"),
+      images,
+      imagesHidden: document.createElement("input"),
+      advanced: document.createElement("div"),
+      imageSettings: document.createElement("div"),
+      imageType,
+      imageTypeHidden: document.createElement("input"),
+      imageTypeHint: document.createElement("div"),
+      imageDimensions,
+      imageDimensionsHint: document.createElement("div"),
+      imageTimeout
+    }
+    const controller = buildControllerFixture(AiJudgeFormController, {
+      values: { presets, stockPrompts: [] },
+      targets
+    })
+    controller.connect()
+    return { controller, ...targets }
+  }
+
+  function switchTo(controller, provider, key) {
+    provider.value = key
+    controller.providerChanged()
+  }
+
+  it("starts the switch off when switching to Jev, and restores the other choice on the way back", () => {
+    const { controller, provider, images } = build(true)
+    switchTo(controller, provider, "typesafe_jev")
+    expect(images.disabled).toBe(false)
+    expect(images.checked).toBe(false)
+    images.checked = true
+    controller.syncImageSettings()
+    switchTo(controller, provider, "openai")
+    expect(images.checked).toBe(true)
+    images.checked = false
+    switchTo(controller, provider, "typesafe_jev")
+    expect(images.checked).toBe(false)
+    switchTo(controller, provider, "openai")
+    expect(images.checked).toBe(false)
+  })
+
+  it("keeps a saved Jev choice when the page loads", () => {
+    const images = document.createElement("input")
+    images.type = "checkbox"
+    images.checked = true
+    const provider = document.createElement("select")
+    provider.innerHTML = '<option value="typesafe_jev">Jev</option>'
+    buildControllerFixture(AiJudgeFormController, {
+      values: { presets, stockPrompts: [] },
+      targets: {
+        providerOptionField: [],
+        provider,
+        preset: [],
+        help: document.createElement("div"),
+        images
+      }
+    }).connect()
+    expect(images.checked).toBe(true)
+  })
+
+  it("leaves the shared choice alone when the page loads on Jev with images off", () => {
+    const images = document.createElement("input")
+    images.type = "checkbox"
+    images.checked = false
+    images.dataset.wanted = "true"
+    const provider = document.createElement("select")
+    provider.innerHTML =
+      '<option value="typesafe_jev">Jev</option><option value="openai">OpenAI</option>'
+    const controller = buildControllerFixture(AiJudgeFormController, {
+      values: { presets, stockPrompts: [] },
+      targets: {
+        providerOptionField: [],
+        provider,
+        preset: [],
+        help: document.createElement("div"),
+        images
+      }
+    })
+    controller.connect()
+    expect(images.checked).toBe(false)
+    switchTo(controller, provider, "openai")
+    expect(images.checked).toBe(true)
+  })
+
+  it("locks Jev to base64 and offers both types for OpenAI", () => {
+    const { controller, provider, images, imageType, imageTypeHidden, imageTypeHint } = build()
+    switchTo(controller, provider, "typesafe_jev")
+    images.checked = true
+    controller.syncImageSettings()
+    expect([...imageType.options].map((option) => option.value)).toEqual(["base64"])
+    expect(imageType.disabled).toBe(true)
+    expect(imageTypeHidden.value).toBe("base64")
+    expect(imageTypeHidden.disabled).toBe(false)
+    expect(imageTypeHint.textContent).toBe("Fixed for TypeSafe Jev.")
+
+    switchTo(controller, provider, "openai")
+    expect([...imageType.options].map((option) => option.value)).toEqual(["url", "base64"])
+    expect(imageType.disabled).toBe(false)
+    expect(imageType.value).toBe("url")
+    expect(imageTypeHint.textContent).toBe("")
+  })
+
+  it("takes the dimension bounds and recommended size from the provider, and only for base64", () => {
+    const { controller, provider, images, imageType, imageDimensions, imageDimensionsHint } =
+      build()
+    switchTo(controller, provider, "typesafe_jev")
+    images.checked = true
+    controller.syncImageSettings()
+    expect(imageDimensions.min).toBe("280")
+    expect(imageDimensions.max).toBe("1568")
+    expect(imageDimensions.value).toBe("")
+    expect(imageDimensions.placeholder).toBe("300")
+    expect(imageDimensionsHint.textContent).toContain("Blank uses the recommended 300 px.")
+    expect(imageDimensionsHint.textContent).toContain(
+      "fewer tokens, but can make judgements less accurate"
+    )
+    expect(imageDimensions.disabled).toBe(false)
+
+    switchTo(controller, provider, "openai")
+    expect(imageDimensions.max).toBe("2048")
+    expect(imageDimensions.placeholder).toBe("768")
+    expect(imageDimensions.disabled).toBe(true)
+    imageType.value = "base64"
+    controller.syncImageSettings()
+    expect(imageDimensions.disabled).toBe(false)
+  })
+
+  it("sends nothing from the image settings while images are off, and hides them when there is nothing to pick", () => {
+    const {
+      controller,
+      provider,
+      images,
+      advanced,
+      imageSettings,
+      imageType,
+      imageTypeHidden,
+      imageDimensions
+    } = build()
+    switchTo(controller, provider, "openai")
+    images.checked = false
+    controller.syncImageSettings()
+    expect(imageType.disabled).toBe(true)
+    expect(imageTypeHidden.disabled).toBe(true)
+    expect(imageDimensions.disabled).toBe(true)
+    expect(imageSettings.style.display).toBe("")
+
+    switchTo(controller, provider, "anthropic")
+    expect(imageSettings.style.display).toBe("none")
+    // The model and scale limits are still there for any provider.
+    expect(advanced.style.display).toBe("")
+  })
+
+  it("enables the image timeout only for a base64 image, and clears it on a provider switch", () => {
+    const { controller, provider, images, imageType, imageTimeout } = build()
+    switchTo(controller, provider, "typesafe_jev")
+    images.checked = true
+    controller.syncImageSettings()
+    expect(imageTimeout.disabled).toBe(false)
+    imageTimeout.value = "30"
+
+    switchTo(controller, provider, "openai")
+    expect(imageTimeout.value).toBe("")
+    expect(imageTimeout.disabled).toBe(true)
+    imageType.value = "base64"
+    controller.syncImageSettings()
+    expect(imageTimeout.disabled).toBe(false)
+    images.checked = false
+    controller.syncImageSettings()
+    expect(imageTimeout.disabled).toBe(true)
   })
 })

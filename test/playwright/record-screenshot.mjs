@@ -17,14 +17,10 @@ const args = process.argv.slice(2)
 while (args.length) {
   const flag = args.shift()
   if (flag === "--check") options.check = true
-  else if (flag === "--legacy-absent") options.legacyAbsent = true
-  else if (flag === "--legacy-image") options.legacyImage = args.shift()
-  else if (flag === "--legacy-ref") options.legacyRef = args.shift()
   else if (flag === "--path") options.paths.push(args.shift())
   else if (flag === "--page-url") options.pageUrl = args.shift()
   else if (flag === "--page-text") options.pageText = args.shift()
   else if (flag === "--captured-at") options.capturedAt = args.shift()
-  else if (flag === "--legacy-captured-at") options.legacyCapturedAt = args.shift()
   else if (
     ["--id", "--title", "--area", "--image", "--source", "--scenario", "--state"].includes(flag)
   ) {

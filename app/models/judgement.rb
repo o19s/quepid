@@ -5,6 +5,7 @@
 # Table name: judgements
 #
 #  id                          :bigint           not null, primary key
+#  confidence                  :float(24)
 #  explanation                 :text(65535)
 #  judge_later                 :boolean          default(FALSE)
 #  rating                      :float(24)
@@ -27,6 +28,7 @@
 #  fk_rails_...  (query_doc_pair_id => query_doc_pairs.id)
 #
 class Judgement < ApplicationRecord
+  after_validation :reset_confidence_tracking
   after_commit :sync_case_ratings
   after_commit :broadcast_judge_activity
 
@@ -48,12 +50,44 @@ class Judgement < ApplicationRecord
   validates :user_id, :uniqueness => { :scope => :query_doc_pair_id }, unless: -> { user_id.nil? }
   validates :rating,
             presence: true, unless: :rating_not_required?
+  # How sure the judge was of this rating, as it reported it (ADR 0008). nil means it reported
+  # none, which is not the same as 0 or 1.
+  validates :confidence, numericality: { in: 0..1 }, allow_nil: true
 
   def rating_not_required?
     unrateable || judge_later
   end
 
+  # Who made the judgement, as a book's judgement merge tiers name it (ADR 0007).
+  JUDGE_KINDS = %w[human ai anonymous].freeze
+
+  def judge_kind
+    if user.nil? then 'anonymous'
+    elsif user.ai_judge? then 'ai'
+    else 'human'
+    end
+  end
+
   scope :rateable, -> { where(unrateable: false).where(judge_later: false) }
+
+  # LlmService starts an unrateable judgement's explanation with this when the call to the model
+  # failed, as opposed to the judge declining to rate.
+  FAILED_CALL_PREFIX = 'BOOM'
+
+  # RunJudgeJudyJob opens an on-call judge's explanation with a note that starts with this and
+  # ends with a blank line.
+  ESCALATION_NOTE_PREFIX = 'Escalated from'
+
+  # SQL condition: the explanation is a failed call's, with or without an escalation note before it.
+  # The note has no blank line inside it (it squishes the reason it quotes), so a failed call must
+  # follow the note's own blank line, not one in a later paragraph.
+  def self.failed_call_condition
+    explanation = arel_table[:explanation]
+    note = "#{ESCALATION_NOTE_PREFIX} %\n\n"
+    after_note = explanation.matches("#{note}#{FAILED_CALL_PREFIX}%")
+      .and(explanation.does_not_match("#{note}%\n\n#{FAILED_CALL_PREFIX}%"))
+    explanation.matches("#{FAILED_CALL_PREFIX}%").or(after_note)
+  end
 
   # `from`'s unrateable judgements in `book` that nobody has escalated yet,
   # skipping pairs `to` has already judged (it can't judge a pair twice).
@@ -73,6 +107,11 @@ class Judgement < ApplicationRecord
     write_attribute(:rating, val)
   end
 
+  def confidence= val
+    @confidence_assigned = true
+    super
+  end
+
   # Why an AI judge's answer was unrateable, as a phrase ("its confidence
   # (0.64) was below its minimum confidence of 0.8"). Read back from the notes
   # the judging path writes into the explanation; nil for a judgement that is
@@ -83,13 +122,14 @@ class Judgement < ApplicationRecord
     text = explanation.to_s
     # An escalated judgement's explanation opens with a note quoting the
     # judgement it answers (RunJudgeJudyJob#escalation_note); that judge's
-    # reason isn't this one's, so read only what follows it.
-    text = text.split("\n\n", 2).last.to_s if escalated_from_judgement_id
+    # reason isn't this one's, so read only what follows it. Recognize the note by
+    # its text: escalated_from_judgement_id goes NULL when that judgement is deleted.
+    text = text.split("\n\n", 2).last.to_s if text.start_with?(ESCALATION_NOTE_PREFIX)
     if (floor = text.match(/\[confidence (\S+) is below this judge's minimum confidence of ([^,\]]+)/))
       "its confidence (#{floor[1]}) was below its minimum confidence of #{floor[2]}"
-    elsif text.include?('outside the scale')
+    elsif text.match?(JudgementFinalizer::OUT_OF_SCALE_ANNOTATION)
       "its rating wasn't one of the book's scale values"
-    elsif text.start_with?('BOOM')
+    elsif text.start_with?(FAILED_CALL_PREFIX)
       'the call to the model failed'
     else
       'it gave no rating'
@@ -124,13 +164,28 @@ class Judgement < ApplicationRecord
 
   private
 
+  # A confidence is only true of the answer it came with: a save that gives this judgement a new
+  # rating without also assigning a confidence (a person rating in a case, an API update) drops the
+  # old one. Assigning the same value still counts, so a re-run that repeats both keeps it. A rating
+  # cleared by mark_unrateable keeps its confidence -- that is what it was rejected for.
+  #
+  # Runs in after_validation, not before_save: before_save never fires when validation fails, so
+  # a before_save callback would leave @confidence_assigned stuck true after a failed save,
+  # wrongly suppressing this rule if the caller then retries on the same object. after_validation
+  # always runs, pass or fail, so the tracking resets either way.
+  def reset_confidence_tracking
+    self[:confidence] = nil if will_save_change_to_rating? && !rating.nil? && !@confidence_assigned
+    @confidence_assigned = false
+  end
+
   def broadcast_judge_activity
     pair = QueryDocPair.find_by(id: query_doc_pair_id)
     JudgementSync.activity(pair.book, user) if pair && user
   end
 
+  # user_id counts because the judge's kind decides which judgements a book's merge tiers use.
   def sync_case_ratings
-    return unless destroyed? || previous_changes.keys.intersect?(%w[rating unrateable judge_later query_doc_pair_id])
+    return unless destroyed? || previous_changes.keys.intersect?(%w[rating unrateable judge_later query_doc_pair_id user_id])
     return unless QueryDocPair.exists?(query_doc_pair_id)
 
     JudgementSync.changed(query_doc_pair_id)

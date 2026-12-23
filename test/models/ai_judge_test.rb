@@ -16,7 +16,6 @@ require 'test_helper'
 #  email_marketing             :boolean          default(FALSE), not null
 #  invitation_limit            :integer
 #  invitations_count           :integer          default(0)
-#  llm_key                     :string(4000)
 #  locked                      :boolean
 #  locked_at                   :datetime
 #  name                        :string(255)
@@ -31,12 +30,14 @@ require 'test_helper'
 #  type                        :string(255)
 #  created_at                  :datetime         not null
 #  updated_at                  :datetime         not null
+#  connection_id               :bigint
 #  default_scorer_id           :integer
 #  escalates_to_id             :integer
 #  owner_id                    :integer
 #
 # Indexes
 #
+#  index_users_on_connection_id         (connection_id)
 #  index_users_on_default_scorer_id     (default_scorer_id)
 #  index_users_on_escalates_to_id       (escalates_to_id)
 #  index_users_on_name                  (name)
@@ -53,18 +54,18 @@ require 'test_helper'
 class AiJudgeTest < ActiveSupport::TestCase
   describe 'STI classification' do
     it 'is a User' do
-      assert_kind_of User, AiJudge.new(llm_key: '1234', name: 'Judge Judy', system_prompt: 'Judge it.')
+      assert_kind_of User, AiJudge.new(name: 'Judge Judy', system_prompt: 'Judge it.')
     end
 
     it 'reports ai_judge? true, unlike a plain User' do
-      judge = AiJudge.new(llm_key: '1234', name: 'Judge Judy', system_prompt: 'Judge it.')
+      judge = AiJudge.new(name: 'Judge Judy', system_prompt: 'Judge it.')
       assert_predicate judge, :ai_judge?
       assert_not_predicate User.new, :ai_judge?
     end
 
     it 'AiJudge.all only returns AI judges, even mixed in with humans' do
       human = User.create!(email: 'human-for-ai-judge-test@example.com', password: 'password')
-      judge = AiJudge.create!(llm_key: '1234', name: 'Judge Judy', system_prompt: 'Judge it.')
+      judge = AiJudge.create!(name: 'Judge Judy', system_prompt: 'Judge it.')
 
       assert_includes AiJudge.all, judge
       assert_not_includes AiJudge.all, human
@@ -73,37 +74,27 @@ class AiJudgeTest < ActiveSupport::TestCase
 
   describe 'validations' do
     it 'does not require an email or password address to be valid' do
-      judge = AiJudge.new(llm_key: '1234', name: 'Judge Judy', system_prompt: 'Judge it.')
-      assert_predicate judge, :valid?
-    end
-
-    it 'requires a name' do
-      judge = AiJudge.new(llm_key: '1234', system_prompt: 'Judge it.')
-      assert_not judge.valid?
-      judge.name = 'Judge Judy'
-      assert_predicate judge, :valid?
-    end
-
-    it 'does not require an llm_key, since a local LLM provider may not check one' do
       judge = AiJudge.new(name: 'Judge Judy', system_prompt: 'Judge it.')
       assert_predicate judge, :valid?
     end
 
-    it 'still enforces the llm_key length limit when one is provided' do
-      judge = AiJudge.new(name: 'Judge Judy', system_prompt: 'Judge it.', llm_key: 'x' * 256)
+    it 'requires a name' do
+      judge = AiJudge.new(system_prompt: 'Judge it.')
       assert_not judge.valid?
+      judge.name = 'Judge Judy'
+      assert_predicate judge, :valid?
     end
   end
 
   describe 'options to configure the llm server' do
     it 'provides an empty hash' do
-      judge = AiJudge.new(llm_key: '1234', name: 'Judge Judy', system_prompt: 'Judge it.')
+      judge = AiJudge.new(name: 'Judge Judy', system_prompt: 'Judge it.')
       opts_hash = judge.judge_options
       assert_empty(opts_hash)
     end
 
     it 'lets you update the options hash via passing in a hash with new values' do
-      judge = AiJudge.new(llm_key: '1234', name: 'Judge Judy', system_prompt: 'Judge it.')
+      judge = AiJudge.new(name: 'Judge Judy', system_prompt: 'Judge it.')
       opts_hash = judge.judge_options
 
       opts_hash[:model] = 'gpt-3.5-turbo'
@@ -130,7 +121,7 @@ class AiJudgeTest < ActiveSupport::TestCase
       assert_equal('gpt-3.5-turbo', judge_options[:model])
     end
     it 'stores everything under one string key, whatever keys you hand it' do
-      judge = AiJudge.new(llm_key: '1234', name: 'Judge Judy', system_prompt: 'Judge it.')
+      judge = AiJudge.new(name: 'Judge Judy', system_prompt: 'Judge it.')
 
       judge.judge_options = { 'llm_provider' => 'openai' }
       judge.judge_options = { llm_provider: 'ollama', llm_model: 'qwen3:0.6b' }
@@ -147,7 +138,7 @@ class AiJudgeTest < ActiveSupport::TestCase
     end
 
     it 'keeps other options entries when judge options are written' do
-      judge = AiJudge.new(llm_key: '1234', name: 'Judge Judy', system_prompt: 'Judge it.', options: { 'special_options' => { 'key1' => 'opt1' } })
+      judge = AiJudge.new(name: 'Judge Judy', system_prompt: 'Judge it.', options: { 'special_options' => { 'key1' => 'opt1' } })
 
       judge.judge_options = { llm_provider: 'openai' }
       judge.save!
@@ -155,6 +146,142 @@ class AiJudgeTest < ActiveSupport::TestCase
 
       assert_equal 'opt1', judge.options.dig('special_options', 'key1')
       assert_equal 'openai', judge.judge_options[:llm_provider]
+    end
+  end
+
+  describe 'supported scales' do
+    let(:judge) { AiJudge.new(name: 'ESCI Judge') }
+
+    it 'supports any scale when not limited' do
+      assert judge.supports_scale?([ 0, 1 ])
+      assert_empty judge.supported_scales
+    end
+
+    it 'parses one scale per line and only matches those exactly' do
+      judge.judge_options = { supported_scales: "3, 2,1,0\n\n0,1\n" }
+
+      assert_equal [ [ 0, 1, 2, 3 ], [ 0, 1 ] ], judge.supported_scales
+      assert judge.supports_scale?([ 0, 1, 2, 3 ])
+      assert judge.supports_scale?([ 0, 1 ])
+      assert_not judge.supports_scale?([ 0, 1, 2 ])
+      assert_not judge.supports_scale?([ 0, 1, 2, 3, 4 ])
+      assert_predicate judge, :valid?
+    end
+
+    it 'refuses to save anything but whole numbers' do
+      judge.judge_options = { supported_scales: '0,1,x' }
+
+      assert_not judge.valid?
+      assert_match(/Limit to scales/, judge.errors.full_messages.to_sentence)
+    end
+
+    it 'says why it cannot judge a book: no connection first, then the scale' do
+      judge.judge_options = { supported_scales: '0,1,2,3' }
+      assert_equal 'it has no connection (choose one on its page)', judge.judging_problem([ 0, 1 ])
+
+      judge.connection = connections(:openai)
+      assert_equal "it can't rate this book's scale (0,1)", judge.judging_problem([ 0, 1 ])
+      assert_nil judge.judging_problem([ 0, 1, 2, 3 ])
+    end
+
+    it 'cannot be newly assigned to a book on another scale' do
+      judge.judge_options = { supported_scales: '0,1,2,3' }
+      judge.save!
+      book = books(:james_bond_movies) # scale 0,1
+
+      assignment = BooksAiJudge.new(book: book, ai_judge: judge)
+
+      assert_not assignment.valid?
+      assert_match(/can't rate on this book's scale/, assignment.errors.full_messages.to_sentence)
+    end
+  end
+
+  describe 'image settings (ADR 0009)' do
+    def judge_on provider, **options
+      AiJudge.new(name: 'Imaging', judge_options: { llm_provider: provider }.merge(options))
+    end
+
+    it 'accepts dimensions within the provider bounds, and blank' do
+      [ '280', '1568', '300', '', nil ].each do |value|
+        assert_predicate judge_on('typesafe_jev', llm_image_dimensions: value), :valid?, value.inspect
+      end
+    end
+
+    it 'refuses dimensions outside the provider bounds, or not a whole number' do
+      %w[279 1569 300.5 big].each do |value|
+        judge = judge_on('typesafe_jev', llm_image_dimensions: value)
+
+        assert_not judge.valid?, value
+        assert_includes judge.errors[:image_dimensions], 'must be a whole number between 280 and 1568 px for TypeSafe Jev'
+      end
+    end
+
+    it 'takes the bounds from the provider' do
+      assert_predicate judge_on('openai', llm_image_type: 'base64', llm_image_dimensions: '2048'), :valid?
+      assert_not judge_on('openai', llm_image_type: 'base64', llm_image_dimensions: '2049').valid?
+    end
+
+    it 'refuses dimensions on a provider that offers no resizing' do
+      judge = judge_on('anthropic', llm_image_dimensions: '300')
+
+      assert_not judge.valid?
+      assert_includes judge.errors[:image_dimensions], "can't be set for Anthropic"
+    end
+
+    it 'refuses dimensions when the image goes as a URL, picked or by default' do
+      [ { llm_image_type: 'url' }, {} ].each do |type|
+        judge = judge_on('openai', llm_image_dimensions: '768', **type)
+
+        assert_not judge.valid?, type.inspect
+        assert_includes judge.errors[:image_dimensions], 'only apply to base64 images, not URLs'
+      end
+    end
+
+    it 'accepts only the image types the provider allows' do
+      assert_predicate judge_on('openai', llm_image_type: 'url'), :valid?
+      assert_predicate judge_on('openai', llm_image_type: 'base64'), :valid?
+      assert_predicate judge_on('typesafe_jev', llm_image_type: 'base64'), :valid?
+
+      { 'typesafe_jev' => 'url', 'anthropic' => 'base64', 'ollama' => 'url' }.each do |provider, type|
+        judge = judge_on(provider, llm_image_type: type)
+
+        assert_not judge.valid?, provider
+        assert_includes judge.errors[:image_type], "#{type} isn't available for #{LlmProvider.find(provider).label}"
+      end
+    end
+
+    it 'accepts an image timeout of 0.1 to 60 seconds, decimals included, and blank' do
+      [ '0.1', '0.3', '2.5', '60', '', nil ].each do |value|
+        assert_predicate judge_on('typesafe_jev', llm_image_timeout: value), :valid?, value.inspect
+      end
+      %w[0 0.05 61 slow].each do |value|
+        judge = judge_on('typesafe_jev', llm_image_timeout: value)
+
+        assert_not judge.valid?, value
+        assert_includes judge.errors[:image_timeout], 'must be a number of seconds between 0.1 and 60'
+      end
+    end
+
+    it 'refuses an image timeout where nothing is downloaded' do
+      judge = judge_on('openai', llm_image_timeout: '20')
+      assert_not judge.valid?
+      assert_includes judge.errors[:image_timeout], 'only applies to base64 images, not URLs'
+
+      assert_predicate judge_on('openai', llm_image_type: 'base64', llm_image_timeout: '20'), :valid?
+
+      judge = judge_on('anthropic', llm_image_timeout: '20')
+      assert_not judge.valid?
+      assert_includes judge.errors[:image_timeout], "can't be set for Anthropic"
+    end
+
+    it 'rechecks the settings against the provider of a newly picked connection' do
+      judge = AiJudge.create!(name: 'Mover', system_prompt: 'Judge it.', owner: users(:doug), connection: connections(:openai),
+                              judge_options: { llm_image_type: 'base64', llm_image_dimensions: '1024' })
+
+      judge.connection = connections(:anthropic)
+
+      assert_not judge.valid?
+      assert_includes judge.errors[:image_type], "base64 isn't available for Anthropic"
     end
   end
 
@@ -204,6 +331,53 @@ class AiJudgeTest < ActiveSupport::TestCase
       expensive.destroy!
 
       assert_nil cheap.reload.escalates_to_id
+    end
+  end
+
+  describe 'on a connection' do
+    let(:doug) { users(:doug) }
+
+    it 'calls out through the connection and drops its own URL and timeout' do
+      judge = AiJudge.create!(name: 'Connected', system_prompt: 'Judge it.', owner: doug,
+                              judge_options: { llm_service_url: 'https://own.example', llm_timeout: 9, llm_model: 'gpt-4o' })
+
+      judge.update!(connection: connections(:openai))
+
+      assert_equal({ llm_model: 'gpt-4o', llm_provider: 'openai' }, judge.judge_options)
+    end
+
+    it 'takes its provider from the connection' do
+      judge = AiJudge.new(name: 'Mismatch', system_prompt: 'Judge it.', owner: doug, connection: connections(:anthropic),
+                          judge_options: { llm_provider: 'openai', llm_model: 'claude-x' })
+
+      assert_predicate judge, :valid?
+      assert_equal 'anthropic', judge.judge_options[:llm_provider]
+    end
+
+    it 'refuses a connection that cannot judge' do
+      judge = AiJudge.new(name: 'Mismatch', system_prompt: 'Judge it.', owner: doug, connection: connections(:voyage))
+      assert_not judge.valid?
+      assert_includes judge.errors[:connection], "to Voyage AI can't run an AI judge"
+    end
+
+    it 'only takes a connection that both its owner and the person saving it can select' do
+      judge = AiJudge.new(name: 'Borrowed', system_prompt: 'Judge it.', owner: doug,
+                          judge_options: { llm_provider: 'ollama' }, connection: connections(:private_ollama))
+      assert_not judge.valid?
+      assert_includes judge.errors[:connection], "isn't one you can use"
+
+      judge.connection = connections(:shared_ollama)
+      judge.connection_assignment_user = users(:random)
+      assert_not judge.valid?
+      assert_includes judge.errors[:connection], "isn't one you can use"
+    end
+
+    it 'can move to another connection but not back to settings of its own' do
+      judge = AiJudge.create!(name: 'Kept', system_prompt: 'Judge it.', owner: doug, connection: connections(:openai))
+
+      judge.connection = nil
+      assert_not judge.valid?
+      assert_includes judge.errors[:connection], 'can be changed but not removed'
     end
   end
 end

@@ -6,10 +6,10 @@ class LlmProviderTest < ActiveSupport::TestCase
   # Pins each provider's label and form defaults so a change to any of them is
   # deliberate rather than an accidental side effect elsewhere in the registry.
   EXPECTED = {
-    'openai'                      => [ 'OpenAI', 'https://api.openai.com', '', 'gpt-4o' ],
-    'azure_openai'                => [ 'Azure OpenAI', 'https://RESOURCE.openai.azure.com', '', 'gpt-4.1' ],
+    'openai'                      => [ 'OpenAI', 'https://api.openai.com', '', 'gpt-6-luna' ],
+    'azure_openai'                => [ 'Azure OpenAI', 'https://RESOURCE.openai.azure.com', '', 'gpt-6-luna' ],
     'azure_ai_foundry'            => [ 'Azure AI Foundry', 'https://RESOURCE.services.ai.azure.com',
-                                       '2025-01-01-preview', 'gpt-4o' ],
+                                       '2025-01-01-preview', 'gpt-6-luna' ],
     'azure_ai_foundry_serverless' => [ 'Azure AI Foundry (Serverless)',
                                        'https://MODEL-NAME.REGION.models.ai.azure.com', '', '' ],
     'azure_ai_foundry_anthropic'  => [ 'Azure AI Foundry (Anthropic)',
@@ -73,21 +73,54 @@ class LlmProviderTest < ActiveSupport::TestCase
 
     assert_equal [ :llm_service_url, :llm_api_version, :llm_model, :help, :read_only,
                    :system_prompt, :prompt_label, :prompt_hint, :scale_as_criteria, :needs_scale,
-                   :label, :supports_images ],
+                   :label, :supports_images, :images_by_default, :image_types, :image_dimensions ],
                  preset.keys
     assert_equal 'https://api.openai.com', preset[:llm_service_url]
   end
 
-  test 'only providers whose API takes an image URL support images' do
-    assert_equal %w[ollama typesafe_jev], LlmProvider.all.reject(&:supports_images?).map(&:key).sort
+  test 'only providers whose API takes an image support images' do
+    assert_equal %w[ollama], LlmProvider.all.reject(&:supports_images?).map(&:key).sort
     assert LlmProvider.presets.dig('openai', :supports_images)
+    assert LlmProvider.presets.dig('typesafe_jev', :supports_images)
     assert_not LlmProvider.presets.dig('ollama', :supports_images)
+  end
+
+  test 'images are opt-in on Jev and on by default everywhere else' do
+    assert_equal %w[typesafe_jev], LlmProvider.all.reject(&:images_by_default?).map(&:key)
+  end
+
+  test 'each provider declares how images may reach it' do
+    assert_equal %w[base64], LlmProvider.find('typesafe_jev').allowed_image_types
+    assert_equal %w[url base64], LlmProvider.find('openai').allowed_image_types
+    assert_equal %w[url base64], LlmProvider.find('azure_openai').allowed_image_types
+    assert_equal %w[url base64], LlmProvider.find('google_gemini').allowed_image_types
+    assert_equal %w[url], LlmProvider.find('anthropic').allowed_image_types
+    assert_empty LlmProvider.find('ollama').allowed_image_types
+    assert_nil LlmProvider.find('ollama').default_image_type
+  end
+
+  test 'resizing bounds come from the vendor limits' do
+    assert_equal({ min: 280, max: 1568, recommended: 300 }, LlmProvider.find('typesafe_jev').image_dimensions)
+    assert_equal 2048, LlmProvider.find('openai').image_dimensions[:max]
+    assert_equal LlmProvider.find('openai').image_dimensions, LlmProvider.find('azure_openai').image_dimensions
+    assert_equal 384, LlmProvider.find('google_gemini').image_dimensions[:recommended]
+    assert_nil LlmProvider.find('anthropic').image_dimensions
+  end
+
+  test 'a provider that takes base64 declares the bounds to resize to' do
+    LlmProvider.all.select { |provider| provider.allowed_image_types.include?('base64') }.each do |provider|
+      assert provider.image_dimensions&.values_at(:min, :max, :recommended)&.all?(Integer), "#{provider.key} takes base64 but has no image_dimensions"
+    end
+  end
+
+  test 'only providers with something to pick get the advanced image settings' do
+    assert_equal %w[azure_openai google_gemini openai typesafe_jev], LlmProvider.all.select(&:advanced_image_settings?).map(&:key).sort
   end
 
   test 'Model Configuration explains image support either way' do
     assert_includes LlmProvider.find('openai').to_preset[:help], 'Attached as an image URL'
     assert_includes LlmProvider.find('ollama').to_preset[:help], "doesn't support images"
-    assert_includes LlmProvider.find('typesafe_jev').to_preset[:help], "doesn't support images"
+    assert_includes LlmProvider.find('typesafe_jev').to_preset[:help], 'Off unless <b>Judge with images</b> is ticked'
   end
 
   test 'presets serialize to JSON the form can inline' do
@@ -95,14 +128,14 @@ class LlmProviderTest < ActiveSupport::TestCase
     parsed = JSON.parse(json)
 
     assert_equal LlmProvider.all.map(&:key).sort, parsed.keys.sort
-    assert_equal 'gpt-4o', parsed.dig('openai', 'llm_model')
+    assert_equal 'gpt-6-luna', parsed.dig('openai', 'llm_model')
     assert_includes parsed.dig('openai', 'help'), '<strong>OpenAI</strong>'
   end
 
   test 'a caller changing a provider it looked up cannot change the registry' do
     LlmProvider.find('openai').default_model = 'changed'
 
-    assert_equal 'gpt-4o', LlmProvider.find('openai').default_model
+    assert_equal 'gpt-6-luna', LlmProvider.find('openai').default_model
   end
 
   test 'each provider names the dialect it speaks and how its key is sent' do
@@ -201,7 +234,7 @@ class LlmProviderTest < ActiveSupport::TestCase
   test 'jev fixes the endpoint and model it dictates, and says where a key comes from' do
     jev = LlmProvider.find('typesafe_jev')
 
-    assert_equal %w[llm_service_url llm_model llm_api_version], jev.read_only_fields
+    assert_equal %w[llm_service_url llm_api_version], jev.read_only_fields
     assert_equal jev.read_only_fields, jev.to_preset[:read_only]
     assert_includes jev.help_html, 'https://console.typesafe.ai/keys'
   end

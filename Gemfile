@@ -2,7 +2,7 @@
 
 source 'https://rubygems.org'
 
-ruby '4.0.9'
+ruby '4.0.10'
 
 gem 'active_storage_db'
 gem 'acts_as_list'
@@ -42,6 +42,7 @@ gem 'rails_pulse'
 gem 'rack-cors'
 gem 'redcarpet'
 gem 'responders'
+gem 'ruby-vips' # resizes document images sent to AI judges (ADR 0009)
 gem 'ruby_llm'
 gem 'rubyzip'
 gem 'propshaft' # Modern asset pipeline for Rails 8

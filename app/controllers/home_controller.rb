@@ -58,11 +58,15 @@ class HomeController < ApplicationController
 
       puts "we have decided we are stale for case #{@case.id} at #{@case.updated_at}"
 
-      scores = @case.scores.where(scorer: @case.scorer)
+      # Scoreless rows (runs where every query failed) have nothing to plot or fit; their
+      # annotations still show through @annotation_data below.
+      scores = @case.scores.where(scorer: @case.scorer).where.not(score: nil)
 
       unless scores.empty?
         @for_single_day = scores.first.updated_at.all_day.overlaps?(scores.last.updated_at.all_day)
-        @final = @case.scores.last_one.score
+        # When the latest run failed there is no current score to compare, so no trend
+        # either: the card shows "No score" instead of a change since the last good run.
+        @final = @case.scores.where(scorer: @case.scorer).last_one.score
       end
 
       data = scores.collect do |score|
@@ -98,7 +102,7 @@ class HomeController < ApplicationController
         # (case had 0.0 then; common for new cases) the percentage delta is
         # mathematically undefined. Returning 0 means the template just hides
         # the arrow/badge entirely — better than "↓ NaN%".
-        changepoint = initial.zero? ? 0 : (100 * (@final - initial) / initial)
+        changepoint = initial.zero? || @final.nil? ? 0 : (100 * (@final - initial) / initial)
 
       end
 

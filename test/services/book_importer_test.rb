@@ -164,6 +164,18 @@ class BookImporterTest < ActiveSupport::TestCase
       assert_equal [ user, doug ].sort_by(&:id), qdp.judgements.map(&:user).sort_by(&:id)
     end
 
+    test 'keeps a judgement confidence, and skips a judgement whose confidence is out of range like an invalid rating' do
+      data[:query_doc_pairs][0][:judgements] = [
+        { rating: 1.0, confidence: 0.35, user_email: user.email },
+        { rating: 1.0, confidence: 1.5, user_email: doug.email }
+      ]
+      BookImporter.new(book, user, data).import
+
+      judgements = book.query_doc_pairs.find_by(doc_id: '123').judgements
+      assert_in_delta 0.35, judgements.find_by!(user: user).confidence
+      assert_nil judgements.find_by(user: doug)
+    end
+
     test 'creates a query_doc_pair with no judgements when none are given' do
       importer = BookImporter.new book, user, data
       importer.import
@@ -528,6 +540,22 @@ class BookImporterTest < ActiveSupport::TestCase
       assert_equal 'Named', new_book.name
       assert new_book.show_rank
       assert new_book.support_implicit_judgements
+    end
+
+    test 'applies the judgement merge rule and tiers' do
+      new_book = Book.new
+      BookImporter.new(new_book, user, { name: 'Merged', judgement_merge_rule: 'median', judgement_merge_tiers: %w[human ai] }).import
+
+      new_book.reload
+      assert_predicate new_book, :judgement_merge_rule_median?
+      assert_equal %w[human ai], new_book.judgement_merge_tiers
+    end
+
+    test 'validate rejects an unknown judgement merge rule' do
+      new_book = Book.new
+      BookImporter.new(new_book, user, { judgement_merge_rule: 'telepathy' }).validate
+
+      assert_predicate new_book.errors, :any?
     end
 
     test 'explicit false values override what the book already has' do

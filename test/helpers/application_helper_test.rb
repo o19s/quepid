@@ -101,6 +101,18 @@ class ApplicationHelperTest < ActionView::TestCase
     assert_equal 'btn btn-link text-warning p-0', active.at_css('button')['class']
   end
 
+  test 'archive_toggle_button appends info to the confirmation only when archiving, not unarchiving' do
+    urls = { archive: '/cases/1/archive', unarchive: '/cases/1/unarchive' }
+
+    archiving = Nokogiri::HTML.fragment(archive_toggle_button(Case.new(archived: false), name: 'Movies', urls: urls,
+                                                               info: 'Extra detail.')).at_css('form')
+    assert_equal 'Archive Movies? Extra detail.', archiving['data-turbo-confirm']
+
+    unarchiving = Nokogiri::HTML.fragment(archive_toggle_button(Case.new(archived: true), name: 'Movies', urls: urls,
+                                                                 info: 'Extra detail.')).at_css('form')
+    assert_equal 'Unarchive Movies?', unarchiving['data-turbo-confirm']
+  end
+
   test 'metric_card colors the value, icon and border and renders the block below the caption' do
     html = metric_card('42%', 'Fully Judged', '3 of 7 pairs', icon: 'bi-trophy', color: 'success') { 'extra' }
     card = Nokogiri::HTML.fragment(html).at_css('.card')
@@ -165,15 +177,13 @@ class ApplicationHelperTest < ActionView::TestCase
   def test_link_to_core_case
     try_number = 2
     expected_link_text = 'View Case'
-    expected_path = case_core_url(random_case, try_number)
+    expected_path = case_core_path(random_case, try_number)
 
-    # Call the helper method
     result = link_to_core_case(expected_link_text, random_case, try_number)
 
-    # Assertions
     assert_includes result, expected_link_text
-    assert_includes result, expected_path
     assert_includes result, "href=\"#{expected_path}\""
+    assert_includes result, 'data-turbo-prefetch="false"'
   end
 
   def test_link_to_core_case_with_options
@@ -258,9 +268,23 @@ class ApplicationHelperTest < ActionView::TestCase
       options = {}
 
       # Call the helper method
-      result = link_to_core_case('View Case', random_case, try_number, options)
+      link = Nokogiri::HTML.fragment(link_to_core_case('View Case', random_case, try_number, options)).at_css('a')
 
-      assert_includes result, 'https://'
+      # The href stays relative - broadcasts have no request host - and the browser switches protocol.
+      assert_equal case_core_path(random_case, try_number), link['href']
+      assert_equal 'core-case-link', link['data-controller']
+      assert_equal 'https', link['data-core-case-link-protocol-value']
+    end
+
+    test 'an existing data controller is kept alongside the protocol switch' do
+      random_case.tries.first.update!(search_endpoint: https_search_endpoint)
+
+      link = Nokogiri::HTML.fragment(
+        link_to_core_case('View Case', random_case, 1, data: { controller: 'tooltip', turbo: false })
+      ).at_css('a')
+
+      assert_equal 'tooltip core-case-link', link['data-controller']
+      assert_equal 'false', link['data-turbo']
     end
 
     test 'Proxied https endpoints do not change' do
@@ -275,16 +299,19 @@ class ApplicationHelperTest < ActionView::TestCase
       options = { class: 'btn btn-primary' }
 
       # Call the helper method
-      result = link_to_core_case('View Case', random_case, try_number, options)
+      link = Nokogiri::HTML.fragment(link_to_core_case('View Case', random_case, try_number, options)).at_css('a')
 
-      assert_includes result, 'http://'
+      assert_equal case_core_path(random_case, try_number), link['href']
+      assert_nil link['data-controller']
     end
   end
 
-  test 'book and case titles keep names as typed' do
-    assert_equal 'Book ES McKey', book_title(Book.new(name: 'ES McKey'))
-    assert_equal 'book ES', book_title(Book.new(name: 'book ES'))
-    assert_equal 'Case ES McKey', case_title(Case.new(case_name: 'ES McKey'))
-    assert_equal 'case ES', case_title(Case.new(case_name: 'case ES'))
+  describe 'book and case titles' do
+    test 'book and case titles keep names as typed' do
+      assert_equal 'Book ES McKey', book_title(Book.new(name: 'ES McKey'))
+      assert_equal 'book ES', book_title(Book.new(name: 'book ES'))
+      assert_equal 'Case ES McKey', case_title(Case.new(case_name: 'ES McKey'))
+      assert_equal 'case ES', case_title(Case.new(case_name: 'case ES'))
+    end
   end
 end

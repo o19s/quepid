@@ -3,6 +3,8 @@
 require 'test_helper'
 
 class ProxyControllerTest < ActionDispatch::IntegrationTest
+  cover 'ProxyController#validate_proxy_url!'
+
   let(:user) { users(:joey) }
 
   # Hostnames used in this file's stubs that don't resolve via real DNS. The proxy's
@@ -162,6 +164,44 @@ class ProxyControllerTest < ActionDispatch::IntegrationTest
     assert_response :success
   end
 
+  # Runs against the test database's own server, so only when the suite runs on PostgreSQL.
+  test 'answers a postgresql URL with rows, using the endpoint credentials and the sslmode split off the URL' do
+    url = postgres_test_url
+    endpoint = SearchEndpoint.create!(
+      endpoint_url:          url,
+      search_engine:         'searchapi',
+      api_method:            'POST',
+      basic_auth_credential: postgres_search_credentials || skip('needs a database user that can create roles'),
+      proxy_requests:        true,
+      owner:                 user
+    )
+
+    # The browser appends the search URL to the proxy URL unencoded, as here.
+    allowing_every_address do
+      post "/proxy/fetch?search_endpoint_id=#{endpoint.id}&url=#{url}?sslmode=disable",
+           params:  { sql: 'SELECT $1::text AS id', params: [ 'trek' ], limit: 5 }.to_json,
+           headers: { 'Content-Type' => 'application/json' }
+    end
+
+    assert_response :success
+    assert_equal [ { 'id' => 'trek' } ], response.parsed_body['rows']
+  end
+
+  # The wizard validates before the endpoint exists, so the credential arrives as a header.
+  test 'answers a postgresql URL using a forwarded Basic Auth header' do
+    url = postgres_test_url
+    credentials = postgres_search_credentials || skip('needs a database user that can create roles')
+    allowing_every_address do
+      post "/proxy/fetch?url=#{url}?sslmode=disable",
+           params:  { sql: 'SELECT 1 AS id' }.to_json,
+           headers: { 'Content-Type'  => 'application/json',
+                      'Authorization' => "Basic #{Base64.strict_encode64(credentials)}" }
+    end
+
+    assert_response :success
+    assert_equal [ { 'id' => 1 } ], response.parsed_body['rows']
+  end
+
   describe 'should follow 302 redirects' do
     test 'on a get' do
       old_url = 'https://example.com/old-url'
@@ -173,12 +213,14 @@ class ProxyControllerTest < ActionDispatch::IntegrationTest
     end
   end
 
-  test 'handle a proxy error cleanly' do
-    get proxy_fetch_url params: {
-      url: 'https://broken.quepidapp.com:9999/',
-    }
-    assert_response :internal_server_error
-    assert_not_nil response.parsed_body['proxy_error']
+  describe 'error handling' do
+    test 'handle a proxy error cleanly' do
+      get proxy_fetch_url params: {
+        url: 'https://broken.quepidapp.com:9999/',
+      }
+      assert_response :internal_server_error
+      assert_not_nil response.parsed_body['proxy_error']
+    end
   end
 
   describe 'authentication' do
@@ -253,6 +295,12 @@ class ProxyControllerTest < ActionDispatch::IntegrationTest
       Addrinfo.define_singleton_method(:getaddrinfo, &original) if original
     end
 
+    test 'applies the same address checks to a postgresql URL' do
+      post proxy_fetch_url(url: 'postgresql://127.0.0.1:5432/movies'), params: { sql: 'SELECT 1 AS id' }, as: :json
+      assert_response :bad_request
+      assert_equal 'Proxy URL resolves to a disallowed address', response.parsed_body['proxy_error']
+    end
+
     test 'rejects non-http(s) schemes' do
       get proxy_fetch_url params: { url: 'file:///etc/passwd' }
       assert_response :bad_request
@@ -268,6 +316,154 @@ class ProxyControllerTest < ActionDispatch::IntegrationTest
         url: 'http://solr.quepidapp.com:8983/solr/statedecoded/select', fl: 'id,text', q: 'legal', rows: 10, start: 0
       }
       assert_response :success
+    end
+  end
+
+  describe 'admin-managed allowlist entries' do
+    def stored_network value
+      ProxyAllowlistEntry.create!(kind: ProxyAllowlistEntry::NETWORK, value: value)
+    end
+
+    def stored_host value
+      ProxyAllowlistEntry.create!(kind: ProxyAllowlistEntry::HOST, value: value)
+    end
+
+    def stub_ok url
+      stub_request(:get, url).to_return(body: '{}', headers: { 'Content-Type' => 'application/json' })
+    end
+
+    test 'are ignored, without querying them, when the flag is off' do
+      stored_network('10.0.5.0/24')
+      queries = []
+      callback = ->(*, payload) { queries << payload[:sql] if payload[:sql].include?('proxy_allowlist_entries') }
+
+      with_proxy_allowlist_admin_managed(false) do
+        ActiveSupport::Notifications.subscribed(callback, 'sql.active_record') do
+          get proxy_fetch_url params: { url: 'http://10.0.5.20/' }
+        end
+      end
+
+      assert_response :bad_request
+      assert_equal 'Proxy URL resolves to a disallowed address', response.parsed_body['proxy_error']
+      assert_empty queries
+    end
+
+    test 'a stored network allows an address inside it when the flag is on' do
+      stored_network('10.0.5.0/24')
+      stub = stub_ok('http://10.0.5.20/')
+
+      with_proxy_allowlist_admin_managed(true) do
+        get proxy_fetch_url params: { url: 'http://10.0.5.20/' }
+      end
+
+      assert_response :success
+      assert_requested stub
+    end
+
+    test 'a stored host resolving to a private address is allowed' do
+      stored_host('search.internal')
+      stub = stub_ok('http://search.internal/_search')
+
+      resolving('search.internal', '10.1.2.3') do
+        with_proxy_allowlist_admin_managed(true) do
+          get proxy_fetch_url params: { url: 'http://search.internal/_search' }
+        end
+      end
+
+      assert_response :success
+      assert_requested stub
+    end
+
+    test 'a stored host resolving to loopback, unspecified or link-local is blocked' do
+      stored_host('search.internal')
+
+      [ '127.0.0.1', '::1', '0.0.0.0', '::', '169.254.169.254', 'fe80::1' ].each do |ip|
+        resolving('search.internal', ip) do
+          with_proxy_allowlist_admin_managed(true) do
+            get proxy_fetch_url params: { url: 'http://search.internal/_search' }
+          end
+        end
+
+        assert_response :bad_request, "expected #{ip} to stay blocked"
+      end
+    end
+
+    test 'stored network rows covering loopback, inserted directly, still cannot reach it' do
+      now = Time.current
+      ProxyAllowlistEntry.insert_all!(%w[127.0.0.0/8 0.0.0.0/8].map { |value| { kind: ProxyAllowlistEntry::NETWORK, value: value, created_at: now, updated_at: now } })
+
+      with_proxy_allowlist_admin_managed(true) do
+        [ 'http://127.0.0.1/', 'http://0.0.0.0:3000/' ].each do |url|
+          get proxy_fetch_url params: { url: url }
+          assert_response :bad_request, url
+        end
+      end
+    end
+
+    test 'still blocks a private address outside a stored network' do
+      stored_network('10.0.5.0/24')
+
+      with_proxy_allowlist_admin_managed(true) do
+        get proxy_fetch_url params: { url: 'http://10.0.6.1/' }
+      end
+
+      assert_response :bad_request
+      assert_equal 'Proxy URL resolves to a disallowed address', response.parsed_body['proxy_error']
+    end
+
+    test 'a stored network matches a hostname by its resolved IPv4-mapped IPv6 address' do
+      stored_network('10.0.5.0/24')
+      stub = stub_ok('http://solr.internal/solr/select')
+
+      resolving('solr.internal', '::ffff:10.0.5.20') do
+        with_proxy_allowlist_admin_managed(true) do
+          get proxy_fetch_url params: { url: 'http://solr.internal/solr/select' }
+        end
+      end
+
+      assert_response :success
+      assert_requested stub
+    end
+
+    test 'a stored network still blocks a hostname when any resolved address is outside it' do
+      stored_network('10.0.5.0/24')
+
+      resolving('solr.internal', '10.0.5.20', '127.0.0.1') do
+        with_proxy_allowlist_admin_managed(true) do
+          get proxy_fetch_url params: { url: 'http://solr.internal/solr/select' }
+        end
+      end
+
+      assert_response :bad_request
+    end
+
+    test 'still blocks an unstored hostname that resolves to the same private address as a stored one' do
+      stored_host('search.internal')
+
+      resolving('other.internal', '172.18.0.5') do
+        with_proxy_allowlist_admin_managed(true) do
+          get proxy_fetch_url params: { url: 'http://other.internal:9200/_search' }
+        end
+      end
+
+      assert_response :bad_request
+    end
+
+    test 'editing a stored network takes effect on the next request' do
+      entry = stored_network('10.0.5.0/24')
+      stub = stub_ok('http://10.0.6.20/')
+
+      with_proxy_allowlist_admin_managed(true) do
+        entry.update!(value: '10.0.6.0/24')
+
+        get proxy_fetch_url params: { url: 'http://10.0.6.20/' }
+        assert_response :success
+
+        get proxy_fetch_url params: { url: 'http://10.0.5.20/' }
+        assert_response :bad_request
+      end
+
+      assert_requested stub
     end
   end
 
@@ -325,6 +521,17 @@ class ProxyControllerTest < ActionDispatch::IntegrationTest
   end
 
   private
+
+  # Makes `host` resolve to `ips` for the duration of the block.
+  def resolving host, *ips
+    original = Addrinfo.method(:getaddrinfo)
+    Addrinfo.define_singleton_method(:getaddrinfo) do |name, *args|
+      host == name ? ips.map { |ip| Addrinfo.ip(ip) } : original.call(name, *args)
+    end
+    yield
+  ensure
+    Addrinfo.define_singleton_method(:getaddrinfo, &original)
+  end
 
   # rubocop:disable-next Metrics/MethodLength
   def register_proxy_webmock_stubs

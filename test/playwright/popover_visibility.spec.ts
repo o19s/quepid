@@ -1,5 +1,5 @@
 import { test, expect } from "@playwright/test"
-import { expandFirstQuery, gotoCase } from "./case_helpers"
+import { caseIdByName, expandFirstQuery, gotoCase, LIVE_SOLR_CASE } from "./case_helpers"
 
 /**
  * The popover node can exist in the DOM with `aria-describedby` set while
@@ -9,12 +9,12 @@ import { expandFirstQuery, gotoCase } from "./case_helpers"
  * This spec fails fast on that class of regression without relying on pixels.
  */
 
-test.describe("BS3↔BS5 popover paint (trap #5)", () => {
+test.describe("Popover paint (trap #5)", () => {
   test("finder rating choices are keyboard reachable and restore focus after saving", async ({
     page
   }) => {
     // The static fixture cannot look up rated documents; use the existing Solr case.
-    await gotoCase(page, "", 6)
+    await gotoCase(page, "", await caseIdByName(page, LIVE_SOLR_CASE))
     await expandFirstQuery(page)
     await page.getByRole("button", { name: "Missing Documents", exact: true }).click()
     const modal = page.locator(".modal.show")

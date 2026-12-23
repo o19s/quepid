@@ -16,7 +16,6 @@ require 'test_helper'
 #  email_marketing             :boolean          default(FALSE), not null
 #  invitation_limit            :integer
 #  invitations_count           :integer          default(0)
-#  llm_key                     :string(4000)
 #  locked                      :boolean
 #  locked_at                   :datetime
 #  name                        :string(255)
@@ -31,12 +30,14 @@ require 'test_helper'
 #  type                        :string(255)
 #  created_at                  :datetime         not null
 #  updated_at                  :datetime         not null
+#  connection_id               :bigint
 #  default_scorer_id           :integer
 #  escalates_to_id             :integer
 #  owner_id                    :integer
 #
 # Indexes
 #
+#  index_users_on_connection_id         (connection_id)
 #  index_users_on_default_scorer_id     (default_scorer_id)
 #  index_users_on_escalates_to_id       (escalates_to_id)
 #  index_users_on_name                  (name)
@@ -118,7 +119,7 @@ class UserTest < ActiveSupport::TestCase
 
     test 'an AI judge is never promoted, even when no real users exist yet' do
       with_no_real_users_yet do
-        judge = User.create(llm_key: '1234', name: 'Judge Judy')
+        judge = AiJudge.create(name: 'Judge Judy', system_prompt: 'Judge it.')
 
         assert_not judge.administrator
       end
@@ -314,6 +315,34 @@ class UserTest < ActiveSupport::TestCase
     let(:team_member_1) { users(:team_member_1) }
     let(:shared_team_case) { cases(:shared_team_case) }
 
+    it 'keeps an owner and their records when an embedder uses their connection' do
+      owner = users(:joey)
+      connection = connections(:private_ollama)
+      embedder = embedders(:private_ollama)
+
+      assert_no_difference([ 'User.count', 'Connection.count', 'Embedder.count' ]) do
+        assert_not owner.destroy
+      end
+
+      assert_match(/embedders.*connections/, owner.errors.full_messages_for(:base).join)
+      assert_equal owner.id, connection.reload.owner_id
+      assert_equal owner.id, embedder.reload.owner_id
+      assert_equal connection.id, embedder.connection_id
+    end
+
+    it 'blocks deletion even when someone else owns the embedder using the connection' do
+      owner = users(:joey)
+      connection = connections(:private_ollama)
+      embedder = embedders(:private_ollama)
+      embedder.update!(owner: users(:doug))
+
+      assert_not owner.destroy
+
+      assert_match(/embedders.*connections/, owner.errors.full_messages_for(:base).join)
+      assert_equal connection.id, embedder.reload.connection_id
+      assert_equal users(:doug).id, embedder.owner_id
+    end
+
     it 'ensures a user who is a member of a team that is deleted keeps the team' do
       user.destroy
       assert_not team.destroyed?
@@ -423,22 +452,19 @@ class UserTest < ActiveSupport::TestCase
 
   describe 'User is AI Judge' do
     let(:joey) { users(:joey) }
-    it 'uses the existence of the key to decide ai_judge' do
-      user = User.new
-      assert_not user.ai_judge?
-      user.llm_key = ''
-      assert_not_predicate user, :ai_judge?
-      assert_not user.valid?
+    it 'is an AI judge by its type' do
+      assert_not User.new.ai_judge?
+      assert_predicate AiJudge.new, :ai_judge?
     end
 
     it 'does not require an email or password address to be valid when is a judge' do
-      user = AiJudge.new(system_prompt: 'Judge it.', llm_key: '1234', name: 'Judge Judy')
+      user = AiJudge.new(system_prompt: 'Judge it.', name: 'Judge Judy')
       assert_predicate user, :ai_judge?
       assert_predicate user, :valid?
     end
 
     it 'does require name to be valid when is a judge' do
-      user = AiJudge.new(system_prompt: 'Judge it.', llm_key: '1234')
+      user = AiJudge.new(system_prompt: 'Judge it.')
       assert_predicate user, :ai_judge?
       assert_not user.valid?
       user.name = 'Judge Judy'
@@ -447,13 +473,13 @@ class UserTest < ActiveSupport::TestCase
 
     describe 'options to configure the llm server' do
       it 'provides an empty hash' do
-        user = AiJudge.new(system_prompt: 'Judge it.', llm_key: '1234', name: 'Judge Judy')
+        user = AiJudge.new(system_prompt: 'Judge it.', name: 'Judge Judy')
         opts_hash = user.judge_options
         assert_empty(opts_hash)
       end
 
       it 'lets you update the options hash via passing in a hash with new values' do
-        user = AiJudge.new(system_prompt: 'Judge it.', llm_key: '1234', name: 'Judge Judy')
+        user = AiJudge.new(system_prompt: 'Judge it.', name: 'Judge Judy')
         opts_hash = user.judge_options
 
         opts_hash[:model] = 'gpt-3.5-turbo'
@@ -517,6 +543,18 @@ class UserTest < ActiveSupport::TestCase
       )
 
       assert_predicate again.errors, :present?
+    end
+  end
+
+  describe 'connections owned by a user' do
+    let(:user) { users(:doug) }
+
+    test 'cannot be deleted while an AI judge uses one of their connections' do
+      AiJudge.create!(name: 'On their key', system_prompt: 'Judge it.', owner: user, connection: connections(:openai))
+      Embedder.where(connection_id: user.owned_connections.select(:id)).delete_all
+
+      assert_not user.destroy
+      assert_includes user.errors[:base].first, 'AI judges'
     end
   end
 end

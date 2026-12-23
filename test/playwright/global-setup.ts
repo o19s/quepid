@@ -33,7 +33,7 @@ export default async function globalSetup(_config: FullConfig): Promise<void> {
       "  bin/docker s",
       "",
       "Run the suite IN the container serving the app, so localhost is the app:",
-      "  docker exec -it $(docker ps -qf name=quepid-app-run) yarn test:e2e",
+      "  docker compose exec app yarn test:e2e",
       "",
       "A separate container (e.g. `bin/docker r`) cannot reach the app on localhost, and using",
       'host.docker.internal instead returns a 403 "Blocked hosts" page from Rails.',

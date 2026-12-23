@@ -1,6 +1,13 @@
 import { test, expect } from "@playwright/test"
-import { apiHeaders, createCaseViaApi, deleteCaseViaApi } from "./case_helpers"
+import {
+  apiHeaders,
+  createCaseViaApi,
+  createConnectionViaApi,
+  deleteCaseViaApi,
+  deleteConnectionViaApi
+} from "./case_helpers"
 
+let connectionId: string | undefined
 let judgeId: string | undefined
 let bookId: number | undefined
 let caseId: number | undefined
@@ -55,6 +62,14 @@ test.afterAll(async ({ browser }) => {
         errors.push(error)
       }
     }
+    // Last: a connection can't be deleted while the judge uses it.
+    if (connectionId) {
+      try {
+        await deleteConnectionViaApi(page, connectionId)
+      } catch (error) {
+        errors.push(error)
+      }
+    }
   } finally {
     await context.close()
   }
@@ -65,17 +80,27 @@ test("tests drafts, handles errors, saves via Turbo, and selects owned books wit
   page
 }) => {
   test.setTimeout(60000)
+  await page.goto("ai_judges")
+  // A keyless local provider: Run Prompt is answered by page.route below, so it is never called.
+  connectionId = await createConnectionViaApi(page, {
+    name,
+    provider: "ollama",
+    base_url: "http://ollama:11434",
+    auth_scheme: "none"
+  })
   await page.goto("ai_judges/new")
   const failedSave = page.waitForResponse(
     (r) => r.request().method() === "POST" && r.url().endsWith("/ai_judges")
   )
   await page.getByRole("button", { name: "Save", exact: true }).click()
   expect((await failedSave).status()).toBe(422)
-  await expect(page.locator("main")).toContainText("Name can't be blank")
+  // A judge needs a connection before anything else about it is checked.
+  await expect(page.locator("main")).toContainText("Connection is required")
   await page.getByLabel("Name", { exact: true }).fill(name)
   await expect(page.locator('[data-ai-judge-wizard-target="step2"]')).toBeVisible()
-  // Local provider is keyless; no remote LLM credentials are needed to save.
-  await page.getByLabel("Llm Provider", { exact: true }).selectOption("ollama")
+  // The judge's provider comes from its connection.
+  await page.getByLabel("Connection", { exact: true }).selectOption(connectionId)
+  await expect(page.getByLabel("Llm Provider", { exact: true })).toHaveValue("ollama")
   await expect(page.getByLabel("Judge with images")).toBeDisabled()
   let fail = true
   let testedOptions: Record<string, unknown> | undefined
@@ -92,26 +117,12 @@ test("tests drafts, handles errors, saves via Turbo, and selects owned books wit
     "Provider unavailable"
   )
   await expect(page.getByRole("button", { name: "Run Prompt", exact: true })).toBeEnabled()
-  await page.getByRole("tab", { name: "JSON", exact: true }).click()
-  await page.locator('textarea[name="user[options]"]').fill("{bad")
-  await page.getByRole("button", { name: "Run Prompt", exact: true }).click()
-  await expect(page.locator('[data-ai-judge-wizard-target="status"]')).toContainText("Error:")
-  const options = {
-    llm_provider: "ollama",
-    llm_service_url: "http://ollama:31434",
-    llm_model: "qwen3:0.6b",
-    llm_timeout: 30,
-    llm_include_images: false
-  }
-  await page
-    .locator('textarea[name="user[options]"]')
-    .fill(JSON.stringify({ judge_options: options }))
   fail = false
   await page.getByRole("button", { name: "Run Prompt", exact: true }).click()
   await expect(page.locator('[data-ai-judge-wizard-target="ratingInfo"]')).toContainText(
     "Draft rating"
   )
-  expect(testedOptions).toEqual(options)
+  expect(testedOptions).toMatchObject({ llm_provider: "ollama" })
   await page.locator('input[name="user[team_ids][]"][type=checkbox]').uncheck()
   const saved = page.waitForResponse(
     (r) => r.request().method() === "POST" && r.url().endsWith("/ai_judges")

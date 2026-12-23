@@ -1,5 +1,5 @@
 import { test, expect, type Page } from "@playwright/test"
-import { apiHeaders, gotoCase } from "./case_helpers"
+import { apiHeaders, caseIdByName, gotoCase, LIVE_SOLR_CASE } from "./case_helpers"
 
 /**
  * Saving book settings in the judgements modal must reconfigure book sync for
@@ -7,14 +7,14 @@ import { apiHeaders, gotoCase } from "./case_helpers"
  * newly linked book received no query/doc pairs (and an unlinked one kept
  * receiving them) until reload.
  *
- * Pinned to live-Solr case 6: the static fixture case can't add queries, and
- * adding one is the simplest way to run a search that syncs. Case 6 is shared
- * with a team that owns the book. `PUT api/books/:id/populate` is stubbed so
+ * Pinned to the live-Solr "10s of Queries" case: the static fixture case can't
+ * add queries, and adding one is the simplest way to run a search that syncs.
+ * It is shared with a team that owns the book. `PUT api/books/:id/populate` is stubbed so
  * the book's data is never written. Cleanup restores the case's book settings
  * and deletes the added queries.
  */
 
-const CASE_ID = 6
+let CASE_ID = 0
 const BOOK_ID = Number(process.env.QUEPID_E2E_BOOK_ID || 1)
 
 async function saveBookSettings(page: Page, bookId: number | "", syncPairs: boolean) {
@@ -35,6 +35,7 @@ test.describe("judgements modal: book sync settings", () => {
   let populates: string[] = []
 
   test.beforeEach(async ({ page }) => {
+    CASE_ID = await caseIdByName(page, LIVE_SOLR_CASE)
     populates = []
     await page.route(/\/api\/books\/\d+\/populate/, async (route) => {
       populates.push(new URL(route.request().url()).pathname.replace(/.*\/api\//, "api/"))

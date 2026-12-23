@@ -6,10 +6,9 @@
 #
 #  id                          :bigint           not null, primary key
 #  archived                    :boolean          default(FALSE), not null
-#  export_job                  :string(255)
-#  import_job                  :string(255)
+#  judgement_merge_rule        :string(255)      default("quepid_classic"), not null
+#  judgement_merge_tiers       :text(65535)
 #  name                        :string(255)
-#  populate_job                :string(255)
 #  rank_depth                  :integer
 #  scale                       :string(255)
 #  scale_with_labels           :text(65535)
@@ -111,6 +110,37 @@ class BookTest < ActiveSupport::TestCase
     end
   end
 
+  describe 'judge_activity_for' do
+    let(:book) { books(:james_bond_movies) }
+    let(:pairs) { book.query_doc_pairs.first(3) }
+
+    it "counts each day of a judge's sparkline" do
+      travel_to Time.utc(2026, 6, 15, 12) do
+        pairs[0].judgements.create!(user: users(:matt), rating: 1)
+        pairs[1].judgements.create!(user: users(:matt), rating: 0, updated_at: 2.days.ago)
+        pairs[2].judgements.create!(user: users(:matt), rating: 1, updated_at: 2.days.ago)
+        pairs[0].judgements.create!(user: users(:jane), rating: 1, updated_at: 6.days.ago)
+
+        activity = book.judge_activity_for([ users(:matt).id, users(:jane).id ], days: 7)
+
+        assert_equal [ 0, 0, 0, 0, 2, 0, 1 ], activity[users(:matt).id][:sparkline].pluck(:count)
+        assert_equal [ 1, 0, 0, 0, 0, 0, 0 ], activity[users(:jane).id][:sparkline].pluck(:count)
+      end
+    end
+
+    it 'leaves a judgement older than the window out of the sparkline but not the total' do
+      travel_to Time.utc(2026, 6, 15, 12) do
+        pairs[0].judgements.create!(user: users(:matt), rating: 1, updated_at: 7.days.ago)
+        pairs[1].judgements.create!(user: users(:matt), rating: 1, updated_at: 6.days.ago)
+
+        activity = book.judge_activity_for([ users(:matt).id ], days: 7)[users(:matt).id]
+
+        assert_equal [ 1, 0, 0, 0, 0, 0, 0 ], activity[:sparkline].pluck(:count)
+        assert_equal 2, activity[:count]
+      end
+    end
+  end
+
   describe 'judge_activity_rows' do
     let(:book) { books(:james_bond_movies) }
 
@@ -194,6 +224,67 @@ class BookTest < ActiveSupport::TestCase
     it 'is nil for a judge that neither works on the book nor is woken by one that does' do
       assert_nil book.working_ai_judge(top.id)
       assert_nil book.working_ai_judge(nil)
+    end
+  end
+
+  describe 'judge_label_counts' do
+    let(:book) { books(:james_bond_movies) }
+
+    it 'counts each rating, unrateable, judge later and failed calls separately' do
+      pairs = book.query_doc_pairs.first(6)
+      pairs[0].judgements.create!(user: users(:matt), rating: 1)
+      pairs[1].judgements.create!(user: users(:matt), rating: 1)
+      pairs[2].judgements.create!(user: users(:matt), rating: 0)
+      pairs[3].judgements.create!(user: users(:matt), unrateable: true, explanation: 'BOOM: API request failed: 500')
+      pairs[4].judgements.create!(user: users(:matt), judge_later: true)
+      pairs[5].judgements.create!(user: users(:matt), unrateable: true, explanation: 'Not enough context.')
+
+      counts = book.judge_label_counts([ users(:matt).id ])[users(:matt).id]
+
+      assert_equal({ 1 => 2, 0 => 1, error: 1, judge_later: 1, unrateable: 1 }, counts)
+    end
+
+    describe 'for an on-call judge' do
+      let(:on_call) { AiJudge.create!(name: 'On Call') }
+      let(:source) do
+        book.query_doc_pairs.first.judgements.create!(user: users(:judge_judy), unrateable: true, explanation: 'BOOM: API request failed: 500')
+      end
+
+      def labels_for explanation
+        source.query_doc_pair.judgements.create!(user: on_call, unrateable: true, explanation: explanation,
+                                                 escalated_from_judgement: source)
+        book.judge_label_counts([ on_call.id ])[on_call.id]
+      end
+
+      it 'counts a failed call after the escalation note as an error' do
+        assert_equal({ error: 1 }, labels_for("Escalated from Judge Judy, whose answer was unrateable: Not enough context.\n\nBOOM: API request failed: 500"))
+      end
+
+      it 'does not count the failed call quoted in the escalation note' do
+        assert_equal({ unrateable: 1 }, labels_for("Escalated from Judge Judy, whose answer was unrateable: BOOM: API request failed: 500\n\nNot enough context."))
+      end
+
+      it 'does not count a later paragraph after the escalation note as a failed call' do
+        assert_equal({ unrateable: 1 }, labels_for("Escalated from Judge Judy, whose answer was unrateable: Not enough context.\n\nNo idea.\n\nBOOM: is in the title."))
+      end
+
+      it 'still counts the error once the judgement it answered has been deleted' do
+        labels_for("Escalated from Judge Judy, whose answer was unrateable: Not enough context.\n\nBOOM: API request failed: 500")
+        Judgement.where(id: source.id).delete_all
+
+        assert_nil book.judgements.find_by!(user: on_call).escalated_from_judgement_id
+        assert_equal({ error: 1 }, book.judge_label_counts([ on_call.id ])[on_call.id])
+      end
+    end
+
+    it 'does not count a later paragraph of an explanation as a failed call' do
+      book.query_doc_pairs.first.judgements.create!(user: users(:matt), unrateable: true, explanation: "No idea.\n\nBOOM: is in the title.")
+
+      assert_equal({ unrateable: 1 }, book.judge_label_counts([ users(:matt).id ])[users(:matt).id])
+    end
+
+    it 'answers zero for a judge with no judgements' do
+      assert_equal 0, book.judge_label_counts([ users(:matt).id ])[users(:matt).id][1]
     end
   end
 
@@ -421,6 +512,62 @@ class BookTest < ActiveSupport::TestCase
       assert_not_includes book.query_doc_pairs_within_rank_depth, nil_position_pair
     ensure
       nil_position_pair&.destroy
+    end
+  end
+
+  describe 'judgement merging' do
+    let(:book) { books(:james_bond_movies) }
+
+    it 'defaults to quepid_classic with no tiers' do
+      assert_predicate Book.new, :judgement_merge_rule_quepid_classic?
+      assert_nil Book.new.judgement_merge_tiers
+    end
+
+    it 'rejects an unknown rule' do
+      book.judgement_merge_rule = 'telepathy'
+
+      assert_not book.valid?
+      assert book.errors.key?(:judgement_merge_rule)
+    end
+
+    it 'accepts tiers that name each judge kind at most once' do
+      book.judgement_merge_tiers = %w[human ai]
+
+      assert_predicate book, :valid?
+    end
+
+    it 'rejects unknown or repeated judge kinds in the tiers' do
+      [ %w[human robot], %w[human human], 'human' ].each do |tiers|
+        book.judgement_merge_tiers = tiers
+
+        assert_not book.valid?, "#{tiers.inspect} should be invalid"
+      end
+    end
+
+    it 'reads and writes tiers as a comma-separated list for the form' do
+      book.judgement_merge_tier_list = 'human,ai'
+
+      assert_equal %w[human ai], book.judgement_merge_tiers
+      assert_equal 'human,ai', book.judgement_merge_tier_list
+
+      book.judgement_merge_tier_list = ''
+
+      assert_nil book.judgement_merge_tiers
+    end
+
+    it 'resyncs its cases when the rule or tiers change' do
+      assert_enqueued_with(job: UpdateCaseJob, args: [ book ]) do
+        book.update!(judgement_merge_rule: 'mean')
+      end
+      assert_enqueued_with(job: UpdateCaseJob, args: [ book ]) do
+        book.update!(judgement_merge_tiers: %w[human])
+      end
+    end
+
+    it 'does not resync its cases for other changes' do
+      assert_no_enqueued_jobs(only: UpdateCaseJob) do
+        book.update!(name: 'Renamed')
+      end
     end
   end
 

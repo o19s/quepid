@@ -113,38 +113,40 @@ class HomeControllerTest < ActionDispatch::IntegrationTest
     end
   end
 
-  test 'does not show the cookie consent toast when no cookies_url is configured' do
-    with_cookies_url nil do
-      login_user_for_integration_test user
+  describe 'cookie consent toast' do
+    test 'does not show the cookie consent toast when no cookies_url is configured' do
+      with_cookies_url nil do
+        login_user_for_integration_test user
 
-      get root_url
+        get root_url
 
-      assert_response :success
-      assert_select '#consent_banner', count: 0
+        assert_response :success
+        assert_select '#consent_banner', count: 0
+      end
     end
-  end
 
-  test 'shows the cookie consent toast when a cookies_url is configured and not yet consented' do
-    with_cookies_url 'https://example.com/cookies' do
-      login_user_for_integration_test user
+    test 'shows the cookie consent toast when a cookies_url is configured and not yet consented' do
+      with_cookies_url 'https://example.com/cookies' do
+        login_user_for_integration_test user
 
-      get root_url
+        get root_url
 
-      assert_response :success
-      assert_select '#consent_banner', count: 1
-      assert_select "#consent_banner a[href='https://example.com/cookies']"
+        assert_response :success
+        assert_select '#consent_banner', count: 1
+        assert_select "#consent_banner a[href='https://example.com/cookies']"
+      end
     end
-  end
 
-  test 'does not show the cookie consent toast once already consented' do
-    with_cookies_url 'https://example.com/cookies' do
-      login_user_for_integration_test user
-      cookies['cookie_eu_consented'] = 'true'
+    test 'does not show the cookie consent toast once already consented' do
+      with_cookies_url 'https://example.com/cookies' do
+        login_user_for_integration_test user
+        cookies['cookie_eu_consented'] = 'true'
 
-      get root_url
+        get root_url
 
-      assert_response :success
-      assert_select '#consent_banner', count: 0
+        assert_response :success
+        assert_select '#consent_banner', count: 0
+      end
     end
   end
 
@@ -168,6 +170,46 @@ class HomeControllerTest < ActionDispatch::IntegrationTest
       assert_response :success
       assert_includes response.body, "case_frame_#{kase.id}"
       assert_includes response.body, 'no scores yet'
+    end
+
+    test 'a failed latest run shows No score, leaves the trend to real scores, and plots its annotation' do
+      add_score 0.5, 3.days.ago
+      add_score 0.6, 2.days.ago
+      add_score 0.7, 1.day.ago
+      failed_run = Annotation.create!(user: user, source: RunCaseEvaluationJob::ANNOTATION_SOURCE, message: 'All 3 queries failed')
+      add_score nil, Time.zone.now, annotation: failed_run
+
+      get home_case_prophet_url(case_id: kase.id)
+
+      assert_response :success
+      assert_includes response.body, 'No score'
+      assert_includes response.body, 'All 3 queries failed'
+      assert_not_includes response.body, '"y":null'
+    end
+
+    test 'a failed latest run hides the trend instead of comparing the last good score' do
+      add_score 0.1, 5.days.ago
+      add_score 0.2, 4.days.ago
+      add_score 0.4, 3.days.ago
+      add_score 0.8, 2.days.ago
+      add_score nil, 1.day.ago
+
+      get home_case_prophet_url(case_id: kase.id)
+
+      assert_response :success
+      assert_includes response.body, 'No score'
+      assert_not_includes response.body, 'increase since'
+      assert_not_includes response.body, 'decrease since'
+    end
+
+    test 'a case whose only run failed shows No score' do
+      add_score nil, Time.zone.now
+
+      get home_case_prophet_url(case_id: kase.id)
+
+      assert_response :success
+      assert_includes response.body, 'No score'
+      assert_not_includes response.body, 'no scores yet'
     end
 
     test 'renders with fewer than three scores without computing a changepoint' do
@@ -301,17 +343,19 @@ class HomeControllerTest < ActionDispatch::IntegrationTest
     end
   end
 
-  test 'can I group things' do
-    case_names = [ 'Typeahead: Dairy', 'Typeahead: Meats', 'Typeahead: Dessert', 'Typeahead: Fruit & Veg',
-                   'Global Search', 'Nested:Search:IsFun' ]
+  describe 'grouping case names' do
+    test 'can I group things' do
+      case_names = [ 'Typeahead: Dairy', 'Typeahead: Meats', 'Typeahead: Dessert', 'Typeahead: Fruit & Veg',
+                     'Global Search', 'Nested:Search:IsFun' ]
 
-    grouped_names = case_names.group_by { |name| name.split(':').first }
+      grouped_names = case_names.group_by { |name| name.split(':').first }
 
-    assert_not_nil grouped_names['Typeahead']
-    assert_equal 4, grouped_names['Typeahead'].count
-    assert_not_nil grouped_names['Global Search']
-    assert_equal 1, grouped_names['Global Search'].count
-    assert_not_nil grouped_names['Nested']
-    assert_equal 1, grouped_names['Nested'].count
+      assert_not_nil grouped_names['Typeahead']
+      assert_equal 4, grouped_names['Typeahead'].count
+      assert_not_nil grouped_names['Global Search']
+      assert_equal 1, grouped_names['Global Search'].count
+      assert_not_nil grouped_names['Nested']
+      assert_equal 1, grouped_names['Nested'].count
+    end
   end
 end

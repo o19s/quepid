@@ -54,7 +54,7 @@ if [ "${1:-}" = "--if-missing" ]; then
 fi
 
 if [ "$DB_ADAPTER" = "sqlite3" ]; then
-  # The wrapper uses compose run, so locate the live app by its published host port.
+  # Locate the live app by its published host port: quepid_app, or an older quepid-app-run-* server.
   SOURCE_CONTAINER=$(docker ps --filter "publish=${APP_PORT:-3000}" \
     --filter label=com.docker.compose.service=app --format '{{.ID}}')
   if [ -z "$SOURCE_CONTAINER" ] || [[ "$SOURCE_CONTAINER" == *$'\n'* ]]; then

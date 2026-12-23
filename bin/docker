@@ -8,7 +8,7 @@ set -e
 #   bin/docker console|c                 # Connect to the Rails console
 #   bin/docker run|r [COMMAND]           # Run any command
 #   bin/docker daemon|q                  # Run dev mode as daemon
-#   bin/docker destroy|d                 # Destroy the Docker env
+#   bin/docker destroy|d                 # Destroy the Docker env, including running app containers
 
 # Get the project root directory
 APP_ROOT=$(dirname $(dirname $(realpath "$0")))
@@ -17,7 +17,12 @@ cd "$APP_ROOT"
 case "$1" in
   server|s)
     docker compose up --no-deps -d nginx
-    docker compose run --rm --service-ports app foreman s -f Procfile.dev
+    # Start (or reuse) the app service container, then attach: logs stream here,
+    # breakpoints take input here, and Ctrl-C stops the server while the databases
+    # and other services keep running. Ctrl-P Ctrl-Q detaches without stopping it.
+    docker compose up -d app
+    echo "Attached to quepid_app: Ctrl-C stops the server, Ctrl-P Ctrl-Q detaches."
+    docker attach quepid_app || true
     ;;
   bash|b)
     docker compose run --rm app bash
@@ -30,11 +35,12 @@ case "$1" in
     docker compose --progress=quiet run --remove-orphans --rm app "$@"
     ;;
   daemon|q)
-    #docker compose up -d
-    docker compose run -d --service-ports app foreman s -f Procfile.dev
+    docker compose up -d app
     ;;
   destroy|d)
-    docker compose down
+    # The app runs in one-off `docker compose run` containers (the dev server and the
+    # bin/ui_diff_up baseline), which plain `down` treats as orphans and leaves running.
+    docker compose down --remove-orphans
     ;;
   *)
     echo "Unknown command: $1"
@@ -44,7 +50,7 @@ case "$1" in
     echo "  bin/docker console|c                 # Connect to the Rails console"
     echo "  bin/docker run|r [COMMAND]           # Run any command"
     echo "  bin/docker daemon|q                  # Run dev mode as daemon"
-    echo "  bin/docker destroy|d                 # Destroy the Docker env"
+    echo "  bin/docker destroy|d                 # Destroy the Docker env, including running app containers"
     exit 1
     ;;
 esac

@@ -182,6 +182,27 @@ class JavascriptScorerTest < ActiveSupport::TestCase
     end
   end
 
+  describe 'xdcg@10' do
+    let(:the_case) { cases(:case_without_score) }
+    let(:scorer_code) { File.read('db/scorers/xdcg@10.js') }
+
+    test 'compares ratings with the top of the scale, whatever else was judged' do
+      docs = Array.new(10) { |i| { id: i, rating: 1 } }
+
+      [ [], [ { id: 99, rating: 3 } ] ].each do |best_docs|
+        score = javascript_scorer.score(docs, best_docs, scorer_code, scale: [ 0, 1, 2, 3 ])
+        assert_in_delta(0.33, score)
+      end
+    end
+
+    test 'counts unrated and missing docs as 0' do
+      docs = [ { id: 1 }, { id: 2, rating: 3 } ]
+
+      score = javascript_scorer.score(docs, [], scorer_code, scale: [ 0, 1, 2, 3 ])
+      assert_in_delta(0.24, score)
+    end
+  end
+
   describe 'recency scorer' do
     let(:the_case) { cases(:case_without_score) }
 
