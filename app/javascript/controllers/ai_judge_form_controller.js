@@ -150,30 +150,42 @@ export default class extends Controller {
     this.advancedTarget.style.display = preset ? "" : "none"
     if (this.hasImageSettingsTarget) this.imageSettingsTarget.style.display = offered ? "" : "none"
 
-    let type = types[0] || ""
-    if (this.hasImageTypeTarget) {
-      const select = this.imageTypeTarget
-      const current = select.value
-      select.replaceChildren(
-        ...types.map((value) => {
-          const option = document.createElement("option")
-          option.value = value
-          option.textContent = IMAGE_TYPE_LABELS[value] || value
-          return option
-        })
-      )
-      select.value = types.includes(current) ? current : type
-      type = select.value
-      select.disabled = !imagesOn || types.length < 2
-      if (this.hasImageTypeHiddenTarget) {
-        this.imageTypeHiddenTarget.value = type
-        this.imageTypeHiddenTarget.disabled = !imagesOn
-      }
-      if (this.hasImageTypeHintTarget)
-        this.imageTypeHintTarget.textContent =
-          types.length === 1 ? `Fixed for ${preset?.label || ""}.` : ""
-    }
+    const type = this.syncImageType(types, preset, imagesOn)
+    this.syncImageDimensions(bounds, type, imagesOn)
+    // Only a base64 image is downloaded by Quepid, so only it has a download to time out.
+    if (this.hasImageTimeoutTarget)
+      this.imageTimeoutTarget.disabled = !imagesOn || type !== "base64"
+  }
 
+  // Offers the provider's image types, keeping the current pick if it is still one of them,
+  // and returns the type in effect.
+  syncImageType(types, preset, imagesOn) {
+    if (!this.hasImageTypeTarget) return types[0] || ""
+
+    const select = this.imageTypeTarget
+    const current = select.value
+    select.replaceChildren(
+      ...types.map((value) => {
+        const option = document.createElement("option")
+        option.value = value
+        option.textContent = IMAGE_TYPE_LABELS[value] || value
+        return option
+      })
+    )
+    select.value = types.includes(current) ? current : types[0] || ""
+    select.disabled = !imagesOn || types.length < 2
+    if (this.hasImageTypeHiddenTarget) {
+      this.imageTypeHiddenTarget.value = select.value
+      this.imageTypeHiddenTarget.disabled = !imagesOn
+    }
+    if (this.hasImageTypeHintTarget)
+      this.imageTypeHintTarget.textContent =
+        types.length === 1 ? `Fixed for ${preset?.label || ""}.` : ""
+    return select.value
+  }
+
+  // The resize size, limited to the provider's bounds; only a base64 image is resized.
+  syncImageDimensions(bounds, type, imagesOn) {
     if (this.hasImageDimensionsTarget) {
       const field = this.imageDimensionsTarget
       field.min = bounds ? String(bounds.min) : ""
@@ -181,9 +193,6 @@ export default class extends Controller {
       field.placeholder = bounds ? String(bounds.recommended) : ""
       field.disabled = !imagesOn || !bounds || type === "url"
     }
-    // Only a base64 image is downloaded by Quepid, so only it has a download to time out.
-    if (this.hasImageTimeoutTarget)
-      this.imageTimeoutTarget.disabled = !imagesOn || type !== "base64"
     if (this.hasImageDimensionsHintTarget)
       this.imageDimensionsHintTarget.textContent = bounds
         ? `Resize images to this size (${bounds.min}–${bounds.max} px). Blank uses the recommended ${bounds.recommended} px. Smaller images use fewer tokens, but can make judgements less accurate.`
