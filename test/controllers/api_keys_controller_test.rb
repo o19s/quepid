@@ -31,10 +31,13 @@ class ApiKeysControllerTest < ActionDispatch::IntegrationTest
       assert_match(/\Aqp_/, token)
       assert_equal api_key, ApiKey.authenticate_by_token(token)
       assert_not_includes response.body, api_key.token_digest
+      assert_includes response.body, "Bearer #{token}" # the example curl is ready to copy
 
       get profile_path
 
       assert_empty css_select('#new-api-key-token')
+      assert_not_includes response.body, token
+      assert_includes response.body, 'Bearer YOUR_TOKEN'
       assert_not_includes response.body, api_key.token_digest
     end
 

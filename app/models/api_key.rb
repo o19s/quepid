@@ -36,14 +36,14 @@ class ApiKey < ApplicationRecord
     "#{TOKEN_PREFIX}#{SecureRandom.hex}"
   end
 
-  def self.digest token
+  def self.digest_for token
     OpenSSL::HMAC.hexdigest 'SHA256', HMAC_SECRET_KEY, token
   end
 
   # We only store the HMAC digest, so look a raw token up by its digest, and then confirm the match
   # with a constant time comparison rather than trusting the database's string comparison.
   def self.authenticate_by_token token
-    token_digest = digest(token)
+    token_digest = digest_for(token)
     api_key = find_by token_digest: token_digest
 
     api_key if api_key && ActiveSupport::SecurityUtils.secure_compare(api_key.token_digest, token_digest)
@@ -68,6 +68,6 @@ class ApiKey < ApplicationRecord
   private
 
   def generate_token_hmac_digest
-    self.token_digest = self.class.digest(token)
+    self.token_digest = self.class.digest_for(token)
   end
 end
