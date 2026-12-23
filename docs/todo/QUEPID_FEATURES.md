@@ -312,7 +312,7 @@ Uses a custom fractional indexing algorithm:
 | System Default | Configurable default scorer (e.g., AP@10) |
 | Scorer Cloning | Duplicate an existing scorer |
 | Code Editor | CodeMirror 6 (`modules/editor.js`) for editing scorer code |
-| Built-in Metrics | 7 communal scorers seeded: **nDCG@10**, **DCG@10**, **CG@10** (scale 0-3: Poor/Fair/Good/Perfect), **P@10**, **AP@10**, **RR@10** (scale 0-1: Irrelevant/Relevant), **ERR@10** (scale 0-3); plus legacy **v1** scorer (`avgRating100 - editDistanceFromBest`); also `nDCG_CUT@10` variant (ideal DCG cut at k vs. all judged docs); each as a JavaScript file in `db/scorers/` |
+| Built-in Metrics | 8 communal scorers seeded: **nDCG@10**, **DCG@10**, **CG@10** (scale 0-3: Poor/Fair/Good/Perfect), **P@10**, **AP@10**, **RR@10** (scale 0-1: Irrelevant/Relevant), **ERR@10**, **XDCG@10** (scale 0-3); plus legacy **v1** scorer (`avgRating100 - editDistanceFromBest`); also `nDCG_CUT@10` variant (ideal DCG cut at k vs. all judged docs); each as a JavaScript file in `db/scorers/` |
 
 ### Scorer Runtime and Execution
 
