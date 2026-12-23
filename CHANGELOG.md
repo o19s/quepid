@@ -1,8 +1,8 @@
 # Changelog
 
-## Unreleased
+## 8.9.0 -- 2026-??-??
 
-* A new communal scorer, *XDCG@10*! nDCG compares your results with the best documents rated for the query, so a list of weak results can still score 1. XDCG compares each result with the top of the rating scale instead, so it shows how good the results are in themselves. Existing installations get it through a migration.
+* A new communal scorer, *XDCG@10*! nDCG compares your results with the best documents rated for the query, so a list of weak results can still score 1. XDCG compares each result with the top of the rating scale instead, so it shows how good the results are in themselves. It always scores all 10 ranks, counting missing results as 0, so a query whose only result is perfect scores 0.40. Existing installations get it through a migration. https://github.com/o19s/quepid/pull/1968 by @frutik.
 
 ## 8.8.0 -- 2026-10-26
 
