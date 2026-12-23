@@ -26,6 +26,7 @@ module LlmJudgeAdapters
 
     # The answer is in the text blocks. Models that think by default (Claude Opus 5.5,
     # Sonnet 5.5) put a thinking block first, so the first block is not always text.
+    # Anthropic has no response_format, so the text may be fenced JSON; Base strips the fence.
     def content_from response_body
       blocks = Array(response_body['content']).select { |block| 'text' == block['type'] }
       return nil if blocks.empty?
