@@ -162,9 +162,8 @@ class DatasetCasesControllerTest < ActionDispatch::IntegrationTest
 
   test 'the initiate indexing dialog points to creating a search endpoint when the user has none' do
     link_case('imdb', name: 'Nowhere')
-    # whatever the fixtures gave this user. Pluck first: MySQL can't UPDATE a
-    # table that the for_user subquery also reads from.
-    SearchEndpoint.where(id: SearchEndpoint.for_user(user).pluck(:id)).update_all(archived: true) # rubocop:disable Rails/PluckInWhere
+    # whatever the fixtures gave this user
+    SearchEndpoint.for_user(user).each { |endpoint| endpoint.update!(archived: true) }
     get dataset_cases_url
 
     assert_select '#initiateIndexing a[href=?]', new_search_endpoint_path
