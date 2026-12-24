@@ -11,7 +11,7 @@ module Datasets
       file = params[:file]
       return redirect_to(datasets_path, alert: "Choose the zip of #{dataset.name} to upload.", status: :see_other) unless file.respond_to?(:path)
 
-      dataset.upload.store!(file.path)
+      dataset.upload.for(current_user).store!(file.path)
       redirect_to datasets_path, notice: "Uploaded the #{dataset.name} files.", status: :see_other
     rescue HomeDepotData::Error => e
       redirect_to datasets_path, alert: "Could not use that upload: #{e.message}", status: :see_other

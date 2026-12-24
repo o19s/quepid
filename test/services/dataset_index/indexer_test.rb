@@ -4,6 +4,8 @@ require 'test_helper'
 
 module DatasetIndex
   class IndexerTest < ActiveSupport::TestCase
+    include StubbedDns
+
     let(:user) { users(:random) }
 
     def endpoint engine, url, mapper: nil, **extra

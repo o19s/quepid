@@ -4,6 +4,8 @@ require 'test_helper'
 
 module DatasetIndex
   class ApplierTest < ActiveSupport::TestCase
+    include StubbedDns
+
     let(:user) { users(:random) }
     let(:haystack) { DatasetCatalog.find('haystack') }
 

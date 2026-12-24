@@ -16,13 +16,14 @@ class DatasetCasesController < ApplicationController
   def create
     dataset = DatasetCatalog.find(params.fetch(:dataset, nil))
     return redirect_to(dataset_cases_path, alert: 'Pick a dataset that is available.', status: :see_other) unless dataset&.available
-    return redirect_to(dataset_cases_path, alert: "Upload the #{dataset.name} files on the Datasets tab first.", status: :see_other) unless dataset.loadable?
+    return redirect_to(dataset_cases_path, alert: "Upload the #{dataset.name} files on the Datasets tab first.", status: :see_other) unless dataset.loadable_by?(current_user)
 
     sample = sample_size(dataset)
     case_name = params[:case_name].presence || default_name(dataset, sample)
     scorer = chosen_scorer(dataset)
     link = CaseToDataset.start!(owner: current_user, dataset_key: dataset.key, case_name: case_name, scorer: scorer, sample_size: sample)
-    LoadDatasetCaseJob.perform_later(link, case_name, scorer, sample)
+    return redirect_to(dataset_cases_path, alert: "Could not start loading #{case_name}: uninstall it and try again.") unless start_loading(dataset, link, case_name, scorer, sample)
+
     redirect_to dataset_cases_path, notice: "Creating #{case_name}: its queries from #{dataset.name} are loading in the background."
   rescue ScorerRefused, SampleRefused => e
     redirect_to dataset_cases_path, alert: e.message
@@ -42,10 +43,23 @@ class DatasetCasesController < ApplicationController
     kase.really_destroy
     Analytics::Tracker.track_case_deleted_event(current_user, kase)
     link.destroy
+    upload = DatasetCatalog.find(link.dataset.key)&.upload
+    upload&.for(current_user)&.take_back(kase)
     redirect_to dataset_cases_path, notice: "Uninstalled #{case_name}: the case was deleted."
   end
 
   private
+
+  # Queues the job that fills the case in, from what the user uploaded if the dataset takes uploads. When it cannot be
+  # queued the link is failed, as nothing would ever change it from pending, which cannot be uninstalled. Active Job
+  # either raises or returns false, depending on the queue adapter.
+  def start_loading dataset, link, case_name, scorer, sample
+    dataset.upload&.for(current_user)&.hand_to(link.case)
+    LoadDatasetCaseJob.perform_later(link, case_name, scorer, sample) || raise(ActiveJob::EnqueueError, 'The job could not be queued.')
+  rescue StandardError => e
+    link.update!(status: 'failed', error: e.message.truncate(1000))
+    false
+  end
 
   # The table: the user's live cases made from datasets, with what each row shows.
   def load_cases
@@ -62,7 +76,7 @@ class DatasetCasesController < ApplicationController
 
   # What the two dialogs need: Create new (datasets and scorers) and Initiate indexing (search endpoints).
   def load_dialogs
-    @datasets = DatasetCatalog.loadable_first.select(&:loadable?)
+    @datasets = DatasetCatalog.loadable_first.select { |dataset| dataset.loadable_by?(current_user) }
     @open_dataset = @datasets.find { |dataset| dataset.key == params.fetch(:dataset, nil) }
     @scorers = current_user.scorers_involved_with.order(:name)
     @default_scorer = current_user.default_scorer || Scorer.system_default_scorer
@@ -78,9 +92,11 @@ class DatasetCasesController < ApplicationController
 
     size = Integer(params[:sample_size].to_s.strip, 10, exception: false)
     raise SampleRefused, 'The sample size must be a whole number of at least 1.' if size.nil? || size < 1
-    raise SampleRefused, "#{dataset.name} cannot be sampled." unless dataset.sampleable?
 
-    size < dataset.query_total ? size : nil
+    total = dataset.query_total_for(current_user)
+    raise SampleRefused, "#{dataset.name} cannot be sampled." unless total
+
+    size < total ? size : nil
   end
 
   def default_name dataset, sample

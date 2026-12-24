@@ -171,7 +171,7 @@ it("sends nothing when the user does not confirm", async () => {
 it("creates the index, tells Quepid, loads the documents and goes to the Dataset Cases page", async () => {
   const { controller } = submitFixture()
   const urls = []
-  postJson.mockResolvedValue({ redirect: "/dataset_cases", load: true, total: 1 })
+  postJson.mockResolvedValue({ redirect: "/dataset_cases", load: true, total: 1, run: "run-1" })
   globalThis.fetch = vi.fn(async (url) => {
     urls.push(String(url))
     if ("/stream" === url) return { ok: true, body: ndjson(['{"id":"1"}']) }
@@ -192,6 +192,10 @@ it("creates the index, tells Quepid, loads the documents and goes to the Dataset
     expect.objectContaining({ index_name: "wands", applied: true })
   )
   expect(urls).toContain("http://localhost:9200/_bulk")
+  expect(patchJson).toHaveBeenLastCalledWith(
+    "/progress",
+    expect.objectContaining({ run: "run-1", status: "done" })
+  )
   expect(window.Turbo.visit).toHaveBeenCalledWith("/dataset_cases")
   delete window.Turbo
 })
@@ -306,12 +310,14 @@ it("tells Quepid the loading failed when the page is closed in the middle of it"
   controller.running = true
   controller.loading = true
   controller.sent = 120
+  controller.run = "run-1"
   const beacon = vi.fn()
   Object.defineProperty(navigator, "sendBeacon", { value: beacon, configurable: true })
   controller.interrupted()
   const [url, data] = beacon.mock.calls[0]
   expect(url).toBe("/progress")
   expect(data.get("_method")).toBe("patch")
+  expect(data.get("run")).toBe("run-1")
   expect(data.get("status")).toBe("failed")
   expect(data.get("documents_indexed")).toBe("120")
   expect(data.get("search_endpoint_id")).toBe("2")
@@ -390,6 +396,53 @@ it("points the address at the new collection only when one is chosen, also when 
   expect(controller.servicePath({ index_name: "wands", new_endpoint: "true" })).toBe(
     "/solr/wands/select"
   )
+})
+
+it("knows a collection named solr from an address that names none", () => {
+  const { controller } = build({
+    probe: { origin: "http://solr:8983", engine: "solr", path: "/solr/solr/select" }
+  })
+  expect(controller.servicePath({ index_name: "wands", new_endpoint: "true" })).toBe(
+    "/solr/wands/select"
+  )
+})
+
+it("goes on from the step that failed when tried again, creating the index and setting the case up once", async () => {
+  const { controller, message } = submitFixture()
+  const created = []
+  const setups = []
+  let refuseLoading = true
+  postJson.mockImplementation(async (url) => {
+    if ("/validation" === url) return null
+    setups.push(url)
+    if (1 === setups.length) throw new Error("Quepid is away")
+    return { redirect: "/dataset_cases", load: true, total: 1 }
+  })
+  globalThis.fetch = vi.fn(async (url, options = {}) => {
+    if ("PUT" === options.method) created.push(String(url))
+    if ("/stream" === url) return { ok: !refuseLoading, body: ndjson(['{"id":"1"}']) }
+    if (String(url).endsWith("/_bulk"))
+      return { ok: true, json: async () => ({ items: [{ index: { status: 201 } }] }) }
+    return { ok: true }
+  })
+  window.Turbo = { visit: vi.fn() }
+  const submit = () => controller.submit({ preventDefault: vi.fn() })
+
+  await submit()
+  expect([created.length, setups.length]).toEqual([1, 1])
+  await submit()
+  expect(message.textContent).toMatch(/could not give the documents/)
+  expect([created.length, setups.length]).toEqual([1, 2])
+  refuseLoading = false
+  await submit()
+  expect([created.length, setups.length]).toEqual([1, 2])
+  expect(window.Turbo.visit).toHaveBeenCalledWith("/dataset_cases")
+
+  controller.lock(false)
+  controller.element.querySelector("[name=index_name]").value = "other"
+  await submit()
+  expect(created).toEqual(["http://localhost:9200/wands", "http://localhost:9200/other"])
+  delete window.Turbo
 })
 
 it("says to create the Solr collection first when it is not there", async () => {

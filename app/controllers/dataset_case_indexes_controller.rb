@@ -25,7 +25,7 @@ class DatasetCaseIndexesController < ApplicationController
   # The user has seen the definition, maybe changed it, and agreed: create the index as it now is, and point the case
   # at the endpoint. What comes back from the form is checked before anything is sent.
   def create
-    @review.agreed!(index_name: params[:index_name], text: params[:definition])
+    @review.agreed!(index_name: params[:index_name], text: params[:definition], new_index: new_index_chosen?)
     # The index is created, and the documents loaded, where the case will search: for a new index that is the copy's
     # address, not the chosen endpoint's (for Solr, /solr/wands/schema rather than /solr/shop/schema).
     @target = new_endpoint_for(@review.definition.index_name) || @endpoint
@@ -35,7 +35,7 @@ class DatasetCaseIndexesController < ApplicationController
 
     if applied_by_browser?
       flash[:notice] = notice
-      render json: { redirect: dataset_cases_path, load: @review.loadable?, total: @review.documents }
+      render json: { redirect: dataset_cases_path, load: @review.loadable?, total: @review.documents, run: @run }
     else
       redirect_to dataset_cases_path, notice: notice, status: :see_other
     end
@@ -87,10 +87,12 @@ class DatasetCaseIndexesController < ApplicationController
   def start_indexing index_name
     return "No documents were indexed: #{@review.why_not}." unless @review.loadable?
 
-    @link.start_indexing!(index_name, in_browser: applied_by_browser?)
-    return "Its #{helpers.number_with_delimiter(@review.documents)} documents are being indexed from your browser: keep that page open until it says it is done." if applied_by_browser?
+    if applied_by_browser?
+      @run = @link.start_indexing!(index_name, in_browser: true)
+      return "Its #{helpers.number_with_delimiter(@review.documents)} documents are being indexed from your browser: keep that page open until it says it is done."
+    end
+    return 'Its documents were not indexed: the job could not be queued.' unless queue_indexing(@target, index_name)
 
-    IndexDatasetDocumentsJob.perform_later(@link, @target, index_name)
     "Its #{helpers.number_with_delimiter(@review.documents)} documents are being indexed in the background."
   end
 

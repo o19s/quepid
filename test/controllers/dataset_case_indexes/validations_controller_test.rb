@@ -55,6 +55,19 @@ module DatasetCaseIndexes
       assert_not_requested :any, /.*/
     end
 
+    test 'takes another name only for a new index' do
+      es = make_endpoint(:es, 'http://es.example.com:9200/movies/_search')
+
+      validate es, index_name: 'wands', definition: '{}', new_endpoint: 'false'
+
+      assert_response :unprocessable_content
+      assert_match(/searches movies, not wands/, response.parsed_body['error'])
+
+      validate es, index_name: 'wands', definition: '{}', new_endpoint: 'true'
+
+      assert_response :no_content
+    end
+
     test 'needs a search endpoint the user can use' do
       validate make_endpoint(:es, 'http://es.example.com:9200/movies/_search').tap { |endpoint| endpoint.update!(owner: users(:doug)) },
                index_name: 'movies', definition: '{}'

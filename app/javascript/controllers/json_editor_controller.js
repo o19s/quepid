@@ -51,11 +51,15 @@ export default class extends Controller {
   }
 
   /**
-   * Puts the proposed definition and index name back.
+   * Puts the proposed definition back, and the index name proposed for the chosen index: the endpoint's own or a new one.
    */
   reset() {
     this.inputTarget.value = this.originalValue
-    if (this.hasNameTarget) this.nameTarget.value = this.originalNameValue
+    if (this.hasNameTarget) {
+      const isNew = this.element.querySelector('input[name="new_endpoint"][value="true"]')?.checked
+      this.nameTarget.value = (isNew && this.newNameValue) || this.originalNameValue
+      this.clearAvailability()
+    }
     this.check()
   }
 

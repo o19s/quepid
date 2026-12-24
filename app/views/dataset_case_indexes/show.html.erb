@@ -184,6 +184,12 @@
             <strong><%= @endpoint.fullname %></strong> in the background, as the table above says, and <%= @kase.case_name %> will search it.
             <%= "They are sent one at a time through Vespa's Document API." if 'vespa' == DatasetIndex.engine_id(@endpoint) %>
           </p>
+          <% unless @endpoint.proxy_requests %>
+            <p class="mb-2 text-muted small">
+              Quepid's server sends them, not your browser, although this endpoint's searches go straight from your browser. If only your
+              browser can reach it, the loading will fail: load the documents with <%= @review.definition.label %>'s own tools instead.
+            </p>
+          <% end %>
           <div class="input-group mb-3" style="max-width: 32rem;">
             <%= label_tag :index_name, 'Name you deployed it as', class: 'input-group-text' %>
             <%= text_field_tag :index_name, @edited_name || @review.proposed.index_name, class: 'form-control font-monospace', required: true %>

@@ -39,6 +39,7 @@ class DatasetIndexTest < ActiveSupport::TestCase
     }.each do |(engine, url), expected|
       assert_equal expected, DatasetIndex.index_name(endpoint(engine, url), haystack), "#{engine} #{url}"
     end
+    assert_equal 'solr', DatasetIndex.index_name(endpoint('solr', 'http://h:8983/solr/solr/select'), haystack)
     assert_equal 'catalog', DatasetIndex.index_name(endpoint('searchapi', 'http://h:6333/collections/catalog/points/query', mapper: 'qdrant'), haystack)
   end
 

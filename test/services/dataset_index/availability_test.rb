@@ -4,6 +4,8 @@ require 'test_helper'
 
 module DatasetIndex
   class AvailabilityTest < ActiveSupport::TestCase
+    include StubbedDns
+
     let(:user) { users(:random) }
 
     def endpoint url, **extra

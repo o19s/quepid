@@ -67,18 +67,18 @@
                       <button type="button" class="btn btn-sm btn-outline-primary" data-bs-toggle="modal"
                               data-bs-target="#createScorer-<%= dataset.key %>">Create scorer</button>
                     <% end %>
-                    <% if !dataset.loadable? %>
+                    <% if !dataset.loadable_by?(current_user) %>
                       <span title="Upload the data first: Quepid cannot download it from Kaggle">
                         <button type="button" class="btn btn-sm btn-primary w-100" disabled>Load to case</button>
                       </span>
-                    <% elsif dataset.scale_labels.present? && @dataset_scorers.fetch(dataset.key, []).empty? %>
-                      <span title="Create a scorer first: a case from this dataset needs one compatible with its labels">
+                    <% elsif dataset.scale_labels.present? && @scorable.exclude?(dataset.key) %>
+                      <span title="Create a scorer first: none of yours covers this dataset's labels">
                         <button type="button" class="btn btn-sm btn-primary w-100" disabled>Load to case</button>
                       </span>
                     <% else %>
                       <%= link_to 'Load to case', dataset_cases_path(dataset: dataset.key), class: 'btn btn-sm btn-primary' %>
                     <% end %>
-                    <% if dataset.upload&.uploaded? %>
+                    <% if dataset.upload&.for(current_user)&.uploaded? %>
                       <span class="small text-success text-wrap"><i class="bi bi-check-circle-fill" aria-hidden="true"></i> Files uploaded</span>
                     <% end %>
                   <% else %>
@@ -118,7 +118,7 @@
       <%= file_field_tag :file, id: "upload_file_#{dataset.key}", accept: '.zip,application/zip', required: true, class: 'form-control' %>
       <div class="form-text">
         Quepid keeps <%= safe_join(dataset.upload::FILES.values.map { |file, _| tag.code(file) }, ', ') %> from it on this
-        server only for the time of the import, and deletes them once they are imported<%= '. This upload replaces the files uploaded before' if dataset.upload.uploaded? %>.
+        server only for the time of the import, and deletes them once they are imported<%= '. This upload replaces the files uploaded before' if dataset.upload.for(current_user).uploaded? %>.
       </div>
     <% end %>
   <% end %>

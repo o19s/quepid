@@ -56,12 +56,7 @@ module DatasetIndex
     end
 
     def client
-      @client ||= HttpClientService.new(@endpoint.endpoint_url, headers: headers, credentials: @endpoint.basic_auth_credential.presence)
-    end
-
-    def headers
-      custom = @endpoint.custom_headers.is_a?(Hash) ? @endpoint.custom_headers : {}
-      custom.merge('Content-Type' => 'application/json', 'Accept' => 'application/json')
+      @client ||= DatasetIndex.client_for(@endpoint, 'Content-Type' => 'application/json')
     end
   end
 end

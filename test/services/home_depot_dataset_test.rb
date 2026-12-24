@@ -18,7 +18,7 @@ class HomeDepotDatasetTest < ActiveJob::TestCase
   test 'makes the search terms queries, in the order of the file, with the scores rounded to 0, 1 and 2' do
     link = pending_link
 
-    with_home_depot_upload(home_depot_zip) { LoadDatasetCaseJob.perform_now(link, 'Home Depot', nil) }
+    with_home_depot_upload(home_depot_zip, link.case) { LoadDatasetCaseJob.perform_now(link, 'Home Depot', nil) }
 
     assert_equal 'done', link.reload.status
     assert_equal({ 'angle bracket' => [ [ '100001', 2.0 ], [ '100002', 0.0 ] ], 'l bracket' => [ [ '100001', 2.0 ] ],
@@ -28,7 +28,7 @@ class HomeDepotDatasetTest < ActiveJob::TestCase
   test 'keeps the rated products in a book that goes with the case, which is where their documents are indexed from' do
     link = pending_link
 
-    with_home_depot_upload(home_depot_zip) { LoadDatasetCaseJob.perform_now(link, 'Home Depot', nil) }
+    with_home_depot_upload(home_depot_zip, link.case) { LoadDatasetCaseJob.perform_now(link, 'Home Depot', nil) }
 
     book = link.case.reload.book
 
@@ -50,18 +50,18 @@ class HomeDepotDatasetTest < ActiveJob::TestCase
   test 'deletes the uploaded files once the case is made' do
     link = pending_link
 
-    with_home_depot_upload(home_depot_zip) do |directory|
+    with_home_depot_upload(home_depot_zip, link.case) do |directory|
       LoadDatasetCaseJob.perform_now(link, 'Home Depot', nil)
 
-      assert_not HomeDepotData.uploaded?
-      assert_empty Dir.children(directory).grep(/\.csv\z/)
+      assert_not HomeDepotData.for(link.case).uploaded?
+      assert_empty Dir.glob(directory.join('**/*.csv'))
     end
   end
 
   test 'loads a sample of the search terms, with only their ratings and products' do
     link = pending_link
 
-    with_home_depot_upload(home_depot_zip) { LoadDatasetCaseJob.perform_now(link, 'Home Depot', nil, 2) }
+    with_home_depot_upload(home_depot_zip, link.case) { LoadDatasetCaseJob.perform_now(link, 'Home Depot', nil, 2) }
 
     terms = link.case.queries.order(:arranged_at).pluck(:query_text)
 
@@ -85,14 +85,60 @@ class HomeDepotDatasetTest < ActiveJob::TestCase
     link = pending_link
     Book.define_singleton_method(:create!) { |*| raise ActiveRecord::RecordInvalid }
 
-    with_home_depot_upload(home_depot_zip) do
+    with_home_depot_upload(home_depot_zip, link.case) do
       LoadDatasetCaseJob.perform_now(link, 'Home Depot', nil)
 
       assert_equal 'failed', link.reload.status
-      assert_predicate HomeDepotData, :uploaded?
+      assert_predicate HomeDepotData.for(link.case), :uploaded?
       assert_equal 0, link.case.queries.count, 'nothing of the failed import is left'
     end
   ensure
     Book.singleton_class.remove_method(:create!)
+  end
+
+  test 'reads the files of its own case, not what the user uploaded since, and leaves that upload alone' do
+    link = pending_link
+    newer = HOME_DEPOT_FILES.merge('train.csv' => HOME_DEPOT_FILES['train.csv'].gsub('bracket', 'newer'))
+
+    with_home_depot_upload(home_depot_zip, link.case) do
+      HomeDepotData.for(user).store!(home_depot_zip(newer))
+      LoadDatasetCaseJob.perform_now(link, 'Home Depot', nil)
+
+      assert_equal 'done', link.reload.status
+      assert_includes link.case.queries.pluck(:query_text), 'angle bracket'
+      assert_predicate HomeDepotData.for(user), :uploaded?
+    end
+  end
+
+  test 'a run again of a finished import keeps the case, and deletes files that were left' do
+    link = pending_link
+
+    with_home_depot_upload(home_depot_zip, link.case) do
+      LoadDatasetCaseJob.perform_now(link, 'Home Depot', nil)
+      HomeDepotData.for(link.case).store!(home_depot_zip)
+      ids = link.case.queries.pluck(:id)
+      LoadDatasetCaseJob.perform_now(CaseToDataset.find(link.id), 'Home Depot', nil)
+
+      assert_equal 'done', link.reload.status
+      assert_equal ids, link.case.queries.pluck(:id)
+      assert_not HomeDepotData.for(link.case).uploaded?
+    end
+  end
+
+  test 'keeps nothing of the import, and the files, when it cannot be recorded as done; a retry then loads it once' do
+    link = pending_link
+    link.define_singleton_method(:update!) { |**attributes| 'done' == attributes[:status] ? raise(ActiveRecord::StatementInvalid, 'gone') : super(**attributes) }
+
+    with_home_depot_upload(home_depot_zip, link.case) do
+      assert_no_difference [ 'Book.count', 'Query.count' ] do
+        assert_raises(ActiveRecord::StatementInvalid) { LoadDatasetCaseJob.perform_now(link, 'Home Depot', nil) }
+      end
+      assert_equal 'failed', CaseToDataset.find(link.id).status
+
+      assert_difference 'Book.count', 1 do
+        LoadDatasetCaseJob.perform_now(CaseToDataset.find(link.id), 'Home Depot', nil)
+      end
+      assert_equal 4, link.case.queries.count
+    end
   end
 end

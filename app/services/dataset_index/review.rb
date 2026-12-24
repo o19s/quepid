@@ -18,20 +18,24 @@ module DatasetIndex
       describe_documents
     end
 
-    # The endpoint's address should name its index (Elasticsearch's /tmdb/_search, Solr's /solr/shop/select) and does
-    # not (/_search): the case would go on searching the address as it is, not the index Quepid made.
+    # The endpoint's address should name an index Quepid can make (Elasticsearch's /tmdb/_search, Solr's /solr/shop/select)
+    # and does not (/_search, /.products/_search): the case would go on searching the address as it is, not the index
+    # Quepid made.
     def index_name_missing?
       @index_name_missing
     end
 
     # The definition to create as the user agreed to it: with their edit (index name and JSON text) when they made one.
     # Checked before anything is sent to the endpoint, whether Quepid sends it or the browser does. Raises Error saying
-    # why it cannot be created.
-    def agreed! index_name: nil, text: nil
+    # why it cannot be created. Another name than the endpoint's own index needs new_index, a copy of the endpoint that
+    # searches it: without one the case would go on searching the endpoint's own.
+    def agreed! index_name: nil, text: nil, new_index: false
       raise Error, "#{entry.name} is already indexed in #{endpoint.fullname}, so there is nothing to create or load there." if preindexed?
       raise Error, unsupported || 'There is no index definition to create.' unless definition&.applicable?
 
       self.definition = definition.edited(index_name: index_name, text: text) unless text.nil?
+      raise Error, "#{endpoint.fullname} searches #{proposed.index_name}, not #{definition.index_name}: choose to create a new index to use another name." if !new_index && definition.index_name != proposed.index_name
+
       definition
     end
 
@@ -60,9 +64,12 @@ module DatasetIndex
       return @preindexed = true if entry&.preindexed_in?(endpoint)
 
       builder = DatasetIndex.builder_for(endpoint)
-      if builder.respond_to?(:url_with_index) && builder.index_name_from(endpoint.endpoint_url).nil?
-        @index_name_missing = true
-        return @unsupported = NO_INDEX_NAME
+      if builder.respond_to?(:url_with_index)
+        named = builder.index_name_from(endpoint.endpoint_url)
+        unless named && builder.valid_name?(named)
+          @index_name_missing = true
+          return @unsupported = named ? "The selected endpoint searches #{named.inspect}, which is not a name Quepid can create in #{builder::LABEL}." : NO_INDEX_NAME
+        end
       end
 
       @proposed = @definition = DatasetIndex.build(endpoint: endpoint, dataset: entry, vector_size: kase.embedder&.dimensions)

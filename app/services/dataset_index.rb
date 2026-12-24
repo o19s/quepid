@@ -103,6 +103,21 @@ module DatasetIndex
     copy
   end
 
+  # What Quepid's server sends requests to the endpoint with: its own headers and credential, and only to an address the
+  # search proxy may reach too (ProxyAllowlist). Raises Error when it may not.
+  # shortcut: redirects are not checked, until HttpClientService does it for the whole app.
+  def self.client_for endpoint, headers = {}
+    custom = endpoint.custom_headers.is_a?(Hash) ? endpoint.custom_headers : {}
+    client = HttpClientService.new(endpoint.endpoint_url, headers:     custom.merge('Accept' => 'application/json', **headers),
+                                                          credentials: endpoint.basic_auth_credential.presence)
+    host = client.uri.hostname
+    raise Error, "Quepid's server may not contact #{host}: it is at an internal address the proxy allowlist does not allow." if ProxyAllowlist.new.allowed_addresses(host).nil?
+
+    client
+  rescue SocketError, IPAddr::InvalidAddressError
+    raise Error, "Quepid's server could not find the host #{host}."
+  end
+
   # vector_size: how long the vectors are, for the engines that need to know up front (Qdrant); the dimensions of
   # the embedder the case uses.
   def self.build endpoint:, dataset:, vector_size: nil

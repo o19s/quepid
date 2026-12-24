@@ -87,7 +87,7 @@ class DatasetScorersControllerTest < ActionDispatch::IntegrationTest
 
   test 'index lists a dataset scorer shared with the user through a team, but only their own cases' do
     shared = dataset_scorer 'Haystack Rating Party AP@10', owner: users(:doug)
-    shared.update!(communal: true)
+    Team.create!(name: 'Dataset sharers', members: [ user, users(:doug) ], scorers: [ shared ])
     Case.create!(case_name: 'Dougs case', owner: users(:doug), scorer: shared)
     mine = Case.create!(case_name: 'My case', owner: user, scorer: shared)
     get dataset_scorers_url

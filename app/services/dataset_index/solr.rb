@@ -7,10 +7,10 @@ module DatasetIndex
     ENGINE = 'solr'
     LABEL = 'Solr'
 
-    # /solr/shop/select is "shop"; /solr/select has no collection in it.
+    # /solr/shop/select is "shop" and /solr/solr/select is "solr"; /solr/select has no collection in it.
     def self.index_name_from url
-      name = URI.parse(url.to_s).path[%r{/([^/]+)/(?:select|query)\z}, 1]
-      name unless 'solr' == name
+      path = URI.parse(url.to_s).path
+      path[%r{/([^/]+)/(?:select|query)\z}, 1] unless path.match?(%r{(?<!/solr)/solr/(?:select|query)\z})
     rescue URI::InvalidURIError
       nil
     end

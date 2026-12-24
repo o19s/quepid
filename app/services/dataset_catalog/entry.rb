@@ -14,19 +14,15 @@ module DatasetCatalog
       preindexed_url.present? && endpoint.endpoint_url.to_s.strip.chomp('/') == preindexed_url
     end
 
-    # Can a case be made from it now? Not one whose files the user uploads (Home Depot's) until they are there.
-    def loadable?
-      available && (upload.nil? || upload.uploaded?)
+    # Can this user make a case from it now? Not one whose files the user uploads (Home Depot's) until they are there.
+    def loadable_by? user
+      available && (upload.nil? || upload.for(user).uploaded?)
     end
 
-    # How many queries it has: for an uploaded dataset, counted in what was uploaded (nil until it is).
-    def query_total
-      upload ? upload.query_total : self[:query_total]
-    end
-
-    # Can a sample of its queries be asked for? Only when we know how many it has.
-    def sampleable?
-      query_total.present?
+    # How many queries it has: for an uploaded dataset, counted in what the user uploaded, or the case is made from (nil
+    # when there are no files).
+    def query_total_for user_or_case
+      upload ? upload.for(user_or_case).query_total : query_total
     end
 
     # The rating values the dataset carries, from its labels ({ '0' => 'Poor', ... }); nil for a dataset without ratings.

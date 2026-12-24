@@ -55,6 +55,20 @@ module DatasetCaseIndexes
       assert_not_requested :any, /.*/
     end
 
+    test 'documents goes back to the review, with the indexing failed, when it cannot be queued' do
+      give_documents
+      vespa = make_endpoint(:searchapi, 'https://a.vespa.cloud/search/', mapper: 'vespa')
+      IndexDatasetDocumentsJob.define_singleton_method(:perform_later) { |*| false }
+
+      post dataset_case_index_documents_url(@link), params: { search_endpoint_id: vespa.id, index_name: 'my_schema' }
+
+      assert_redirected_to dataset_case_index_url(@link, search_endpoint_id: vespa.id)
+      assert_match(/the job could not be queued/, flash[:alert])
+      assert_equal 'failed', @link.reload.indexing_status
+    ensure
+      IndexDatasetDocumentsJob.singleton_class.remove_method(:perform_later)
+    end
+
     test 'documents refuses what it cannot load: a bad name, an engine Quepid creates itself, an engine with no loader, no documents' do
       give_documents
       vespa = make_endpoint(:searchapi, 'https://a.vespa.cloud/search/', mapper: 'vespa')

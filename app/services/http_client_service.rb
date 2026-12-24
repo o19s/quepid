@@ -147,8 +147,8 @@ class HttpClientService
   end
 
   def apply_basic_auth faraday
-    # Prefer explicit credentials parameter over URL userinfo
-    credentials = @credentials.presence || @uri.userinfo
+    # Prefer explicit credentials parameter over URL userinfo, which is percent-encoded
+    credentials = @credentials.presence || Addressable::URI.unencode_component(@uri.userinfo)
     return if credentials.blank?
 
     username, password = credentials.split(':', 2)

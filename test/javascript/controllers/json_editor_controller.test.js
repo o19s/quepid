@@ -64,6 +64,17 @@ it("puts the proposed definition and name back", () => {
   expect(submit.disabled).toBe(false)
 })
 
+it("puts back the name for a new index while a new index is chosen", () => {
+  const { controller, name } = build()
+  controller.element.innerHTML = '<input type="radio" name="new_endpoint" value="true" checked>'
+  name.value = "mine"
+  controller.reset()
+  expect(name.value).toBe("wands")
+  controller.element.querySelector("input").checked = false
+  controller.reset()
+  expect(name.value).toBe("proposed")
+})
+
 it("keeps the endpoint's own index name fixed, and lets a new index be named", () => {
   const { controller, name } = build()
   name.value = "proposed"

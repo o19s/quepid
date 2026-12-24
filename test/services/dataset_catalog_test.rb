@@ -33,7 +33,7 @@ class DatasetCatalogTest < ActiveSupport::TestCase
     assert_equal :wands, wands.documents_from
     assert_equal({ '0' => 'Irrelevant', '1' => 'Partial', '2' => 'Exact' }, wands.scale_labels)
     assert_equal [ 480, 42_994 ], [ wands.query_total, wands.document_total ]
-    assert_predicate wands, :sampleable?
+    assert_equal 480, wands.query_total_for(users(:random))
     assert_not wands.preindexed_in?(SearchEndpoint.new(endpoint_url: 'http://anywhere/x'))
   end
 

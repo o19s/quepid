@@ -8,6 +8,8 @@ class DatasetsController < ApplicationController
     # The scorers the user can see whose names start with the dataset's name, e.g. 'Haystack Rating Party Scorer'.
     visible = current_user.scorers_involved_with.order(:name).to_a
     @dataset_scorers = @datasets.to_h { |dataset| [ dataset.key, visible.select { |scorer| scorer.name.to_s.start_with?(dataset.name) } ] }
+    # The datasets some scorer the user can see covers the labels of, whatever its name: what making a case asks for.
+    @scorable = @datasets.select { |dataset| visible.any? { |scorer| dataset.accepts?(scorer) } }.map(&:key)
     # The templates the user can still build a scorer for, per dataset with labels; Create scorer asks which.
     maker = DatasetScorer.new(current_user)
     @templates_left = @datasets.select { |dataset| dataset.available && dataset.scale_labels.present? }

@@ -17,6 +17,7 @@ class DatasetIndexUrlWithIndexTest < ActiveSupport::TestCase
     assert_equal 'http://solr:8983/solr/wands/select', builder.url_with_index('http://solr:8983/solr/shop/select', 'wands')
     assert_equal 'http://solr:8983/solr/wands/query', builder.url_with_index('http://solr:8983/solr/query', 'wands')
     assert_equal 'http://solr:8983/solr/wands/select', builder.url_with_index('http://solr:8983/solr/select', 'wands')
+    assert_equal 'http://solr:8983/solr/wands/select', builder.url_with_index('http://solr:8983/solr/solr/select', 'wands')
   end
 
   test 'Qdrant swaps the collection in the address, and has none to swap when it names none' do

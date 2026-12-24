@@ -46,11 +46,12 @@ module ActiveSupport
       path
     end
 
-    # Points HomeDepotData at an empty folder of the test's own for the block, and stores an upload there if given one.
-    def with_home_depot_upload zip = nil
+    # Points HomeDepotData at an empty folder of the test's own for the block, and stores an upload there if given one, for
+    # the user or the case it is for.
+    def with_home_depot_upload zip = nil, record = nil
       directory = Pathname.new(Dir.mktmpdir('home_depot'))
       HomeDepotData.directory = directory
-      HomeDepotData.store!(zip) if zip
+      HomeDepotData.for(record).store!(zip) if zip
       yield directory
     ensure
       HomeDepotData.directory = nil

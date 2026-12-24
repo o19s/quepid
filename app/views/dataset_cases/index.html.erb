@@ -83,14 +83,14 @@
                     <span class="badge text-bg-danger" title="<%= link.error %>">Failed</span>
                     <span class="small text-muted"><%= link.error.to_s.truncate(80) %></span>
                   <% elsif link.in_progress? %>
-                    <% total_queries = link.sample_size || DatasetCatalog.find(link.dataset.key)&.query_total %>
+                    <% total_queries = link.sample_size || DatasetCatalog.find(link.dataset.key)&.query_total_for(kase) %>
                     <span class="badge text-bg-secondary">
                       <span class="spinner-border spinner-border-sm" aria-hidden="true"></span>
                       Loading in the background<%= " (#{number_with_delimiter(@query_counts.fetch(kase.id, 0))}#{" / #{number_with_delimiter(total_queries)}" if total_queries} queries so far)" if @query_counts.fetch(kase.id, 0).positive? %>
                     </span>
                   <% else %>
                     <%# A sample shows how much of the dataset it is: "10 / 137". %>
-                    <% total = DatasetCatalog.find(link.dataset.key)&.query_total %>
+                    <% total = DatasetCatalog.find(link.dataset.key)&.query_total_for(kase) %>
                     <%= link.sample_size && total ? "#{@query_counts.fetch(kase.id, 0)} / #{total}" : @query_counts.fetch(kase.id, 0) %>
                   <% end %>
                 </td>
@@ -174,12 +174,12 @@
         <% if dataset.scale.present? %>
           <div class="form-text">This dataset's ratings are <%= dataset.scale.join(', ') %>, so scorers with a narrower scale are disabled.</div>
         <% end %>
-        <% if dataset.sampleable? %>
+        <% if (total = dataset.query_total_for(current_user)) %>
           <div class="mt-3">
             <%= label_tag "sample_size_#{dataset.key}", 'Sample size', class: 'form-label' %>
-            <%= number_field_tag :sample_size, nil, id: "sample_size_#{dataset.key}", class: 'form-control', min: 1, max: dataset.query_total,
-                                 step: 1, placeholder: "All #{dataset.query_total} queries", disabled: !shown %>
-            <div class="form-text">Load only this many queries, picked at random, with their ratings. Leave empty to load all <%= dataset.query_total %>.</div>
+            <%= number_field_tag :sample_size, nil, id: "sample_size_#{dataset.key}", class: 'form-control', min: 1, max: total,
+                                 step: 1, placeholder: "All #{total} queries", disabled: !shown %>
+            <div class="form-text">Load only this many queries, picked at random, with their ratings. Leave empty to load all <%= total %>.</div>
           </div>
         <% end %>
       </div>

@@ -76,6 +76,17 @@ class HttpClientServiceTest < ActiveSupport::TestCase
     assert_equal 'authenticated', response.body
   end
 
+  test 'decodes percent-encoded URL userinfo, but not the credentials parameter' do
+    from_url = stub_request(:get, 'https://example.com/secure').with(headers: { 'Authorization' => "Basic #{Base64.strict_encode64('elastic:p@s:s')}" })
+    from_parameter = stub_request(:get, 'https://example.com/api').with(headers: { 'Authorization' => "Basic #{Base64.strict_encode64('elastic:p%40ss')}" })
+
+    HttpClientService.new('https://elastic:p%40s%3As@example.com/secure').get
+    HttpClientService.new('https://example.com/api', credentials: 'elastic:p%40ss').get
+
+    assert_requested from_url
+    assert_requested from_parameter
+  end
+
   test 'applies basic auth from credentials parameter' do
     expected_auth = "Basic #{Base64.strict_encode64('apiuser:secret123')}"
 

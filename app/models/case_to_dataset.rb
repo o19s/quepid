@@ -64,15 +64,20 @@ class CaseToDataset < ApplicationRecord
     'failed' == status
   end
 
-  # The documents are about to be indexed into index_name: by a background job (pending), or by the user's browser, which
-  # reports back through record_progress.
+  # The documents are about to be indexed into index_name: by a background job (pending), or by the user's browser. Returns
+  # the id of this run, which whoever loads them gives to record_progress!.
   def start_indexing! index_name, in_browser: false
-    update!(index_name: index_name, indexing_status: in_browser ? 'indexing' : 'pending', documents_indexed: 0, indexing_error: nil)
+    run = SecureRandom.uuid
+    update!(index_name: index_name, indexing_run: run, indexing_status: in_browser ? 'indexing' : 'pending', documents_indexed: 0, indexing_error: nil)
+    run
   end
 
-  # How far the browser has got: status is indexing, done or failed (anything else is taken as indexing).
-  def record_progress! status:, documents_indexed:, error: nil
+  # How far a run has got: status is indexing, done or failed (anything else is taken as indexing). Returns how many links
+  # it changed: none when another run has started since. It is one UPDATE that checks and writes, so none can start in between.
+  def record_progress! run:, status:, documents_indexed:, error: nil
     status = 'indexing' unless %w[indexing done failed].include?(status)
-    update!(indexing_status: status, documents_indexed: documents_indexed.to_i, indexing_error: ('failed' == status ? error.to_s.truncate(1000) : nil))
+    self.class.where(id: id, indexing_run: run.to_s)
+      .update_all(indexing_status: status, documents_indexed: documents_indexed.to_i, updated_at: Time.current,
+                  indexing_error: ('failed' == status ? error.to_s.truncate(1000) : nil))
   end
 end

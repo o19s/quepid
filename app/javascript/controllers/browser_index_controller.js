@@ -42,11 +42,15 @@ export default class extends Controller {
     this.say("Creating the index…", "text-muted")
     try {
       await postJson(this.validationUrlValue, form)
-      await this.createIndex(form)
-      const { redirect, load, total } = await postJson(this.element.action, {
-        ...form,
-        applied: true
-      })
+      // Trying again after a later step failed goes on from there: the index is there already, and so may the case's setup be.
+      const agreed = JSON.stringify([form.index_name, form.new_endpoint, form.definition])
+      if (this.done?.agreed !== agreed) {
+        await this.createIndex(form)
+        this.done = { agreed }
+      }
+      this.done.setup ??= await postJson(this.element.action, { ...form, applied: true })
+      const { redirect, load, total, run } = this.done.setup
+      this.run = run
       if (load) await this.load(total, { name: form.index_name, path: this.servicePath(form) })
       this.running = false
       if (this.left) return
@@ -77,6 +81,7 @@ export default class extends Controller {
     data.set("_method", "patch")
     data.set("authenticity_token", this.token)
     data.set("search_endpoint_id", this.endpointIdValue)
+    data.set("run", this.run)
     data.set("status", "failed")
     data.set("documents_indexed", this.sent || 0)
     data.set("error", "The browser page was closed before the loading finished.")
@@ -274,7 +279,8 @@ export default class extends Controller {
     const { engine, path } = this.probeValue
     if ("solr" !== engine || "true" !== copied) return path
     const collection = path.match(/\/([^/]+)\/(?:select|query)$/)?.[1]
-    const named = collection && "solr" !== collection
+    // /solr/select names no collection, but /solr/solr/select names "solr".
+    const named = collection && !/(?<!\/solr)\/solr\/(?:select|query)$/.test(path)
     return path.replace(
       named ? /\/[^/]+\/(select|query)$/ : /\/(select|query)$/,
       `/${encodeURIComponent(name)}/$1`
@@ -289,12 +295,13 @@ export default class extends Controller {
   }
 
   /**
-   * Tells Quepid how far the loading has got.
+   * Tells Quepid how far the loading has got; run says which loading, as Quepid ignores one that another has replaced.
    */
   async report(status, indexed, error = "") {
     try {
       await patchJson(this.progressUrlValue, {
         search_endpoint_id: this.endpointIdValue,
+        run: this.run,
         status,
         documents_indexed: indexed || 0,
         error

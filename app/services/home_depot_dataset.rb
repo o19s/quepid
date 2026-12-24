@@ -5,8 +5,8 @@
 # three raters on 1 (irrelevant) to 3 (perfect match), like 2.33; Quepid's ratings are whole numbers, so they are rounded
 # to the nearest of the three, as 0 Irrelevant, 1 Partially relevant and 2 Perfect match (2.5 and 1.5 round up).
 #
-# Quepid does not keep the competition's files, only what the case needs: once it is made the uploaded files are
-# deleted. So the products are kept in a judgement book that goes with the case, one query-document pair for each rated
+# Quepid does not keep the competition's files, only what the case needs: once it is made LoadDatasetCaseJob deletes the
+# uploaded files. So the products are kept in a judgement book that goes with the case, one query-document pair for each rated
 # product with its title, description and brand, which is where the documents are indexed from (as Haystack's are).
 class HomeDepotDataset
   BATCH_SIZE = 5000
@@ -17,8 +17,10 @@ class HomeDepotDataset
   end
 
   # Fills an existing case with the search terms, or a random sample of that many of them (in the file's order), and
-  # their ratings, and gives it a book with the rated products. The name and scorer are the case's own already.
+  # their ratings, and gives it a book with the rated products. The name and scorer are the case's own already. The block
+  # is called in the same transaction, so what it records (that the case is done) is true if and only if the case is made.
   def populate kase, sample: nil, **_options
+    @files = HomeDepotData.for(kase)
     judged = judged_pairs
     terms = chosen_terms(judged.keys, sample)
     fields = product_fields(terms.flat_map { |term| judged[term].keys }.uniq)
@@ -28,8 +30,8 @@ class HomeDepotDataset
       Arrangement::List.normalize_in_order(made).each(&:save!)
       insert_ratings(terms.zip(made.map(&:id)).to_h, judged)
       kase.update!(book: make_book(kase, terms, judged, fields))
+      yield if block_given?
     end
-    HomeDepotData.discard!
     kase
   end
 
@@ -40,7 +42,7 @@ class HomeDepotDataset
   def judged_pairs
     @titles = {}
     scores = Hash.new { |hash, term| hash[term] = Hash.new { |inner, product| inner[product] = [] } }
-    HomeDepotData.each_row(:train) do |row|
+    @files.each_row(:train) do |row|
       term = row['search_term'].to_s.strip
       score = Float(row['relevance'].to_s, exception: false)
       next if term.empty? || score.nil? || row['product_uid'].blank?
@@ -73,10 +75,10 @@ class HomeDepotDataset
   # millions of rows, and only the brand is taken from it.
   def product_fields products
     fields = products.index_with { |product| { 'product_title' => @titles[product] } }
-    HomeDepotData.each_row(:descriptions) do |row|
+    @files.each_row(:descriptions) do |row|
       fields[row['product_uid']]['product_description'] = row['product_description'] if fields.key?(row['product_uid'])
     end
-    HomeDepotData.each_row(:attributes) do |row|
+    @files.each_row(:attributes) do |row|
       fields[row['product_uid']]['brand'] ||= row['value'] if BRAND == row['name'] && fields.key?(row['product_uid'])
     end
     fields

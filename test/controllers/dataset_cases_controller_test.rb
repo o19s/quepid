@@ -50,6 +50,22 @@ class DatasetCasesControllerTest < ActionDispatch::IntegrationTest
     SearchEndpoint.create!(owner: user, name: name, search_engine: :solr, api_method: 'JSONP', endpoint_url: "http://example.com/#{name}/select")
   end
 
+  test 'create marks the case failed, so it can be uninstalled, when its loading cannot be queued' do
+    { 'raises' => ->(*) { raise 'queue is down' }, 'returns false' => ->(*) { false } }.each do |way, perform_later|
+      LoadDatasetCaseJob.define_singleton_method(:perform_later, &perform_later)
+      post dataset_cases_url, params: { dataset: 'imdb', case_name: "Queue #{way}" }
+      link = CaseToDataset.order(:id).last
+
+      assert_redirected_to dataset_cases_url
+      assert_equal "Could not start loading Queue #{way}: uninstall it and try again.", flash[:alert]
+      assert_equal 'failed', link.status
+      assert_predicate link.error, :present?
+      assert_difference('CaseToDataset.count', -1) { delete dataset_case_url(link) }
+    ensure
+      LoadDatasetCaseJob.singleton_class.remove_method(:perform_later)
+    end
+  end
+
   test 'index offers to initiate indexing for each case with no search endpoint, with one dialog to pick it' do
     first = link_case('imdb', name: 'Nowhere')
     second = link_case('imdb', name: 'Nowhere either')
@@ -681,7 +697,7 @@ class DatasetCasesControllerTest < ActionDispatch::IntegrationTest
     assert_redirected_to dataset_cases_url
     assert_equal 'Upload the Home Depot Product Search Relevance files on the Datasets tab first.', flash[:alert]
 
-    HomeDepotData.store!(home_depot_zip)
+    HomeDepotData.for(user).store!(home_depot_zip)
     get dataset_cases_url(dataset: 'home_depot')
 
     assert_select 'select[name=dataset] option[value=home_depot][selected]', text: /Home Depot/
@@ -691,7 +707,7 @@ class DatasetCasesControllerTest < ActionDispatch::IntegrationTest
 
   test 'the job makes the Home Depot case from the upload, with a book of its products, and deletes the upload' do
     create_ap
-    HomeDepotData.store!(home_depot_zip)
+    HomeDepotData.for(user).store!(home_depot_zip)
 
     perform_enqueued_jobs do
       post dataset_cases_url, params: { dataset: 'home_depot', scorer_id: 'new' }
@@ -702,7 +718,23 @@ class DatasetCasesControllerTest < ActionDispatch::IntegrationTest
     assert_equal [ 'Home Depot Product Search Relevance', 4, 5 ], [ kase.case_name, kase.queries.count, kase.book.query_doc_pairs.count ]
     assert_equal [ 0, 1, 2 ], kase.scorer.scale
     assert_equal 'done', CaseToDataset.find_by(case: kase).status
-    assert_not HomeDepotData.uploaded?
+    assert_empty Dir.glob(@home_depot_directory.join('**/*.csv'))
+  end
+
+  test 'a Home Depot case takes the upload with it, and gives it back when it failed and is uninstalled' do
+    create_ap
+    HomeDepotData.for(user).store!(home_depot_zip)
+    post dataset_cases_url, params: { dataset: 'home_depot', scorer_id: 'new' }
+    link = CaseToDataset.order(:id).last
+
+    assert_not HomeDepotData.for(user).uploaded?
+    assert_predicate HomeDepotData.for(link.case), :uploaded?
+
+    link.update!(status: 'failed', error: 'x')
+    delete dataset_case_url(link)
+
+    assert_predicate HomeDepotData.for(user), :uploaded?
+    assert_not HomeDepotData.for(link.case).uploaded?
   end
 
   test 'the create dialog offers WANDS, with its name, up to 480 queries to sample, and a scorer to create' do

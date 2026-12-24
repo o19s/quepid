@@ -4,6 +4,8 @@ require 'test_helper'
 
 module DatasetCaseIndexes
   class AvailabilitiesControllerTest < ActionDispatch::IntegrationTest
+    include StubbedDns
+
     let(:user) { users(:random) }
 
     # A book with documents, which is where Quepid has Haystack's.
@@ -64,6 +66,28 @@ module DatasetCaseIndexes
       get dataset_case_index_availability_url(@link, search_endpoint_id: solr.id, index_name: 'wands')
 
       assert_equal 'free', response.parsed_body['status']
+    end
+
+    test 'asks nothing of an endpoint at an internal address, or one that does not resolve, unless the address is allowed' do
+      { 'http://127.0.0.1:9200' => /may not contact 127/, 'http://internal.example.com:9200' => /may not contact internal/,
+        'http://unknown.example.com:9200' => /could not find the host unknown/ }.each do |origin, message|
+        es = make_endpoint(:es, "#{origin}/movies/_search")
+        get dataset_case_index_availability_url(@link, search_endpoint_id: es.id, index_name: 'wands')
+
+        assert_equal 'unknown', response.parsed_body['status']
+        assert_match message, response.parsed_body['message']
+      end
+      assert_not_requested :any, /.*/
+
+      stub_request(:get, 'http://internal.example.com:9200/wands').to_return(status: 404)
+      ProxyAllowlistEntry.create!(kind: ProxyAllowlistEntry::NETWORK, value: '10.0.0.0/24')
+      managed = Rails.application.config.proxy_allowlist_admin_managed
+      Rails.application.config.proxy_allowlist_admin_managed = true
+      get dataset_case_index_availability_url(@link, search_endpoint_id: SearchEndpoint.find_by!(endpoint_url: 'http://internal.example.com:9200/movies/_search').id, index_name: 'wands')
+
+      assert_equal 'free', response.parsed_body['status']
+    ensure
+      Rails.application.config.proxy_allowlist_admin_managed = managed unless managed.nil?
     end
   end
 end

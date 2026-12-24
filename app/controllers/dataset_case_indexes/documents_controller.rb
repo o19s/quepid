@@ -32,8 +32,8 @@ module DatasetCaseIndexes
       return back_to_review("#{name.inspect} is not a name #{@review.definition.label} accepts for an index.") unless DatasetIndex.builder_for(@endpoint).valid_name?(name)
 
       @kase.tries.first.update!(search_endpoint: @endpoint)
-      @link.start_indexing!(name)
-      IndexDatasetDocumentsJob.perform_later(@link, @endpoint, name)
+      return back_to_review('The documents were not loaded: the job could not be queued. Try again.') unless queue_indexing(@endpoint, name)
+
       redirect_to dataset_cases_path, status: :see_other, notice: "#{@kase.case_name} now searches #{@endpoint.fullname}. " \
                                                                   "Its #{helpers.number_with_delimiter(@review.documents)} documents are being indexed in the background."
     end

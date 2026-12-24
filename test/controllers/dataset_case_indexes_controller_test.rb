@@ -3,6 +3,8 @@
 require 'test_helper'
 
 class DatasetCaseIndexesControllerTest < ActionDispatch::IntegrationTest
+  include StubbedDns
+
   let(:user) { users(:random) }
 
   # A book with documents, which is where Quepid has Haystack's.
@@ -214,12 +216,29 @@ class DatasetCaseIndexesControllerTest < ActionDispatch::IntegrationTest
     stub = stub_request(:put, 'http://es.example.com:9200/my-movies').to_return(status: 200, body: '{"acknowledged":true}')
     edited = { 'settings' => { 'number_of_shards' => 3 }, 'mappings' => { 'properties' => { 'title' => { 'type' => 'text' } } } }
 
-    post dataset_case_index_url(@link), params: { search_endpoint_id: es.id, index_name: ' my-movies ', definition: JSON.pretty_generate(edited) }
+    post dataset_case_index_url(@link), params: { search_endpoint_id: es.id, index_name: ' my-movies ', definition: JSON.pretty_generate(edited), new_endpoint: 'true' }
 
     assert_requested stub, times: 1
     assert_requested :put, 'http://es.example.com:9200/my-movies', body: edited.to_json
     assert_not_requested :put, 'http://es.example.com:9200/movies'
     assert_match(/Created Elasticsearch index my-movies/, flash[:notice])
+  end
+
+  test 'create refuses another name for the index of the endpoint itself, which the case would go on searching' do
+    give_documents
+    es = make_endpoint(:es, 'http://es.example.com:9200/movies/_search')
+
+    [ {}, { new_endpoint: 'false' }, { applied: 'true' } ].each do |choice|
+      assert_no_enqueued_jobs only: IndexDatasetDocumentsJob do
+        post dataset_case_index_url(@link), params: { search_endpoint_id: es.id, index_name: 'my-movies', definition: '{}', **choice }
+      end
+
+      assert_response :unprocessable_content
+      assert_match(/My es searches movies, not my-movies: choose to create a new index/, response.body)
+    end
+    assert_not_requested :any, /.*/
+    assert_nil @link.reload.index_name
+    assert_nil @case.tries.first.reload.search_endpoint
   end
 
   test 'create keeps the edit and shows the reason when the definition is not valid JSON' do
@@ -444,14 +463,29 @@ class DatasetCaseIndexesControllerTest < ActionDispatch::IntegrationTest
     stub_request(:put, 'http://es.example.com:9200/my-movies').to_return(status: 200, body: '{"acknowledged":true}')
 
     assert_enqueued_with(job: IndexDatasetDocumentsJob) do
-      post dataset_case_index_url(@link), params: { search_endpoint_id: es.id, index_name: 'my-movies', definition: '{}' }
+      post dataset_case_index_url(@link), params: { search_endpoint_id: es.id, index_name: 'my-movies', definition: '{}', new_endpoint: 'true' }
     end
 
     @link.reload
 
     assert_equal [ 'my-movies', 'pending', 0 ], [ @link.index_name, @link.indexing_status, @link.documents_indexed ]
     assert_match(/Its #{@documents} documents are being indexed in the background/, flash[:notice])
-    assert_equal es, @case.tries.first.reload.search_endpoint
+    assert_equal 'http://es.example.com:9200/my-movies/_search', @case.tries.first.reload.search_endpoint.endpoint_url
+  end
+
+  test 'create marks the indexing failed when it cannot be queued' do
+    give_documents
+    es = make_endpoint(:es, 'http://es.example.com:9200/movies/_search')
+    stub_request(:put, 'http://es.example.com:9200/movies').to_return(status: 200, body: '{"acknowledged":true}')
+    IndexDatasetDocumentsJob.define_singleton_method(:perform_later) { |*| raise 'queue is down' }
+
+    post dataset_case_index_url(@link), params: { search_endpoint_id: es.id }
+
+    assert_redirected_to dataset_cases_url
+    assert_match(/the job could not be queued/, flash[:notice])
+    assert_equal [ 'failed', 'queue is down' ], [ @link.reload.indexing_status, @link.indexing_error ]
+  ensure
+    IndexDatasetDocumentsJob.singleton_class.remove_method(:perform_later)
   end
 
   test 'create with applied set leaves creating the index to the browser, and the loading too' do
@@ -459,16 +493,18 @@ class DatasetCaseIndexesControllerTest < ActionDispatch::IntegrationTest
     es = make_endpoint(:es, 'http://localhost:9200/movies/_search')
 
     assert_no_enqueued_jobs only: IndexDatasetDocumentsJob do
-      post dataset_case_index_url(@link), params: { search_endpoint_id: es.id, index_name: 'my-movies', definition: '{}', applied: 'true' }, as: :html,
+      post dataset_case_index_url(@link), params: { search_endpoint_id: es.id, index_name: 'my-movies', definition: '{}', new_endpoint: 'true', applied: 'true' }, as: :html,
                                           headers: { 'Accept' => 'application/json' }
     end
 
     assert_not_requested :any, /localhost/
-    assert_equal({ 'redirect' => dataset_cases_path, 'load' => true, 'total' => @documents }, response.parsed_body)
     @link.reload
 
+    assert_predicate @link.indexing_run, :present?
+    assert_equal({ 'redirect' => dataset_cases_path, 'load' => true, 'total' => @documents, 'run' => @link.indexing_run }, response.parsed_body)
+
     assert_equal [ 'my-movies', 'indexing', 0 ], [ @link.index_name, @link.indexing_status, @link.documents_indexed ]
-    assert_equal es, @case.tries.first.reload.search_endpoint
+    assert_equal 'http://localhost:9200/my-movies/_search', @case.tries.first.reload.search_endpoint.endpoint_url
   end
 
   test 'create with applied set answers JSON, also when the browser sent a definition that is not valid' do
@@ -505,6 +541,46 @@ class DatasetCaseIndexesControllerTest < ActionDispatch::IntegrationTest
     end
     assert_select 'strong', text: "#{@documents} documents"
     assert_select 'p', text: /one at a time through Vespa.s Document API/
+    assert_not_requested :any, /.*/
+  end
+
+  test 'show says that the server sends the documents when the searches of the endpoint go from the browser' do
+    give_documents
+    vespa = make_endpoint(:searchapi, 'https://a.vespa.cloud/search/', mapper: 'vespa')
+    get dataset_case_index_url(@link, search_endpoint_id: vespa.id)
+
+    assert_select 'form p', text: /Quepid's server sends them, not your browser/
+
+    vespa.update!(proxy_requests: true)
+    get dataset_case_index_url(@link, search_endpoint_id: vespa.id)
+
+    assert_select 'form p', text: /Quepid's server sends them/, count: 0
+  end
+
+  test 'create sends nothing to an endpoint at an internal address, and leaves the case as it was' do
+    give_documents
+    es = make_endpoint(:es, 'http://internal.example.com:9200/movies/_search')
+
+    assert_no_enqueued_jobs only: IndexDatasetDocumentsJob do
+      post dataset_case_index_url(@link), params: { search_endpoint_id: es.id, index_name: 'movies', definition: '{}' }
+    end
+
+    assert_response :unprocessable_content
+    assert_match(/may not contact internal\.example\.com/, flash[:alert])
+    assert_nil @case.tries.first.reload.search_endpoint
+    assert_not_requested :any, /.*/
+  end
+
+  test 'an index the endpoint names but Quepid cannot make is refused, not swapped for another name' do
+    es = make_endpoint(:es, 'http://es.example.com:9200/.products/_search')
+    get dataset_case_index_url(@link, search_endpoint_id: es.id)
+
+    assert_select '.alert-warning', text: /searches ".products", which is not a name Quepid can create in Elasticsearch/
+    assert_select 'form[action=?]', dataset_case_index_path(@link), count: 0
+
+    post dataset_case_index_url(@link), params: { search_endpoint_id: es.id, index_name: 'quepid-haystack', definition: '{}' }
+
+    assert_response :unprocessable_content
     assert_not_requested :any, /.*/
   end
 

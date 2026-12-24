@@ -27,4 +27,16 @@ module DatasetCaseScoped
     @endpoint = current_user.search_endpoints_involved_with.not_archived.find_by(id: params.fetch(:search_endpoint_id, nil))
     redirect_to(dataset_cases_path, alert: 'Pick a search endpoint you can use.', status: :see_other) unless @endpoint
   end
+
+  # Queues the job that loads the documents into the index. When it cannot be queued the indexing is failed, as nothing
+  # would ever change it from pending. Active Job either raises or returns false, depending on the queue adapter.
+  def queue_indexing endpoint, index_name
+    run = @link.start_indexing!(index_name)
+    begin
+      IndexDatasetDocumentsJob.perform_later(@link, endpoint, index_name, run) || raise(ActiveJob::EnqueueError, 'The job could not be queued.')
+    rescue StandardError => e
+      @link.record_progress!(run: run, status: 'failed', documents_indexed: 0, error: e.message)
+      false
+    end
+  end
 end

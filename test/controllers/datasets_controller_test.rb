@@ -80,17 +80,29 @@ class DatasetsControllerTest < ActionDispatch::IntegrationTest
     assert_select 'a[href=?]', dataset_cases_path(dataset: 'haystack'), count: 0
     assert_select 'a[href=?]', dataset_cases_path(dataset: 'wands'), count: 0
 
-    Scorer.create!(name: 'Haystack Rating Party Mine', owner: user, scale: [ 0, 1, 2, 3 ])
-    get datasets_url
-
-    assert_select 'button[disabled]', text: 'Load to case', count: 2, message: 'WANDS is still waiting for its scorer, Home Depot for its upload'
-    assert_select 'a[href=?]', dataset_cases_path(dataset: 'haystack'), text: 'Load to case', count: 1
-
     Scorer.create!(name: 'WANDS Mine', owner: user, scale: [ 0, 1, 2 ])
     get datasets_url
 
-    assert_select 'button[disabled]', text: 'Load to case', count: 1, message: 'only Home Depot, for its upload'
+    assert_select 'button[disabled]', text: 'Load to case', count: 2, message: 'Haystack is still waiting for a scorer that covers its 3, Home Depot for its upload'
     assert_select 'a[href=?]', dataset_cases_path(dataset: 'wands'), text: 'Load to case', count: 1
+
+    Scorer.create!(name: 'Haystack Rating Party Mine', owner: user, scale: [ 0, 1, 2, 3 ])
+    get datasets_url
+
+    assert_select 'button[disabled]', text: 'Load to case', count: 1, message: 'only Home Depot, for its upload'
+    assert_select 'a[href=?]', dataset_cases_path(dataset: 'haystack'), text: 'Load to case', count: 1
+  end
+
+  test 'any scorer that covers the labels enables load to case, whatever its name, and one that does not cover them does not' do
+    Scorer.create!(name: 'Haystack Rating Party Narrow', owner: user, scale: [ 0, 1 ])
+    get datasets_url
+
+    assert_select 'a[href=?]', dataset_cases_path(dataset: 'haystack'), count: 0
+
+    Scorer.create!(name: 'General relevance', owner: user, scale: [ 0, 1, 2, 3 ])
+    get datasets_url
+
+    assert_select 'a[href=?]', dataset_cases_path(dataset: 'haystack'), text: 'Load to case', count: 1
   end
 
   test 'a scorer another user made for the dataset does not enable load to case' do
@@ -292,18 +304,26 @@ class DatasetsControllerTest < ActionDispatch::IntegrationTest
   end
 
   test 'upload keeps the Home Depot files, and the page then says they are there' do
-    with_home_depot_upload do |directory|
+    with_home_depot_upload do
       post dataset_upload_url('home_depot'), params: { file: kaggle_upload }
 
       assert_redirected_to datasets_url
       assert_equal 'Uploaded the Home Depot Product Search Relevance files.', flash[:notice]
-      assert_predicate directory.join('train.csv'), :exist?
+      assert_predicate HomeDepotData.for(user).path(:train), :exist?
 
       get datasets_url
 
       assert_select 'span.text-success', text: /Files uploaded/
       assert_select '#uploadDataset-home_depot .form-text', text: /This upload replaces the files uploaded before/
     end
+  end
+
+  test 'the files another user uploaded are not there for this one' do
+    HomeDepotData.for(users(:doug)).store!(home_depot_zip)
+    get datasets_url
+
+    assert_select 'span.text-success', text: /Files uploaded/, count: 0
+    assert_select 'span[title*=?]', 'Upload the data first', count: 1
   end
 
   test 'upload says why it refuses a file, and needs one, and a dataset that takes uploads' do
@@ -319,7 +339,7 @@ class DatasetsControllerTest < ActionDispatch::IntegrationTest
       post dataset_upload_url('wands'), params: { file: kaggle_upload }
 
       assert_match(/That dataset is not uploaded/, flash[:alert])
-      assert_not HomeDepotData.uploaded?
+      assert_not HomeDepotData.for(user).uploaded?
     end
   end
 end
