@@ -187,9 +187,15 @@ module Api
             assert_not acase.queries.exists?(query_text: 'empty groups')
           end
 
-          test 'malformed RRE escapes the importer error response' do
-            assert_raises(JSON::ParserError) do
-              post :create, params: { case_id: acase.id, file_format: 'rre', rre_json: '{' }
+          test 'returns bad request when the RRE file is not valid JSON' do
+            # truncated, HTML, empty and missing
+            [ '{', '<html></html>', '', nil ].each do |rre_json|
+              assert_no_difference 'Rating.count' do
+                post :create, params: { case_id: acase.id, file_format: 'rre', rre_json: rre_json }.compact
+              end
+
+              assert_response :bad_request
+              assert_equal 'Unable to import ratings. RRE file is not valid JSON', response.parsed_body['message']
             end
           end
 

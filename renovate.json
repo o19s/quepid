@@ -87,6 +87,17 @@
       ],
       "depNameTemplate": "node",
       "datasourceTemplate": "node-version"
+    },
+    {
+      "customType": "regex",
+      "managerFilePatterns": [
+        "/^Dockerfile\\.dev$/"
+      ],
+      "matchStrings": [
+        "playwright@(?<currentValue>[\\d.]+) install-deps"
+      ],
+      "depNameTemplate": "playwright",
+      "datasourceTemplate": "npm"
     }
   ],
   "packageRules": [

@@ -240,6 +240,23 @@ the same handler (`live_query_events.js:91-92`).
 | `import_ratings_core_controller.js#importSnapshots` (line 136) | stops at the first failure |
 | `snapshot_import.js#importSnapshotsToCase` (line 45, used by the wizard) | stops at the first failure |
 
+All three CSV importers (Import Snapshots, Import Ratings and the case wizard's
+static CSV upload) parse files with `utils/csv.js`. Besides standard CSV, it
+accepts the format exported by the AngularJS app (Quepid 8.6.0 and earlier),
+which doubled quotes inside a value but wrapped the value only when it held a
+comma or newline. Tightening the parser to strict CSV would break imports of
+those older exports. The phrase query `"star wars"` appears as:
+
+```text
+""star wars""        AngularJS export (8.6.0 and earlier)
+"""star wars"""      standard CSV, what Quepid writes now
+```
+
+Tests: [`csv.test.js`](../test/javascript/utils/csv.test.js) ("reads %s from a
+pre-8.7 export") and
+[`import_snapshot_controller.test.js`](../test/javascript/controllers/import_snapshot_controller.test.js)
+("keeps a phrase query's quotes from both the current and the pre-8.7 export").
+
 ### Clipboard feedback
 
 There are four versions of "copy, then swap the button label for a moment":
