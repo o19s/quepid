@@ -26,6 +26,20 @@ class ApplicationController < ActionController::Base
     end
   end
 
+  # A form posted with a stale or mismatched CSRF token (an expired session, a page left open across a sign-in, or
+  # a proxy that misreports https) would otherwise get the bare 422 page. Turbo can't swap that page in - it lacks
+  # the app's tracked assets - so it silently reloads the form's page and the user sees nothing happen.
+  rescue_from ActionController::InvalidAuthenticityToken do
+    respond_to do |format|
+      format.html do
+        redirect_back_or_to root_path,
+                            alert:  'Your session expired or the page was out of date. Please try again.',
+                            status: :see_other
+      end
+      format.any { head :unprocessable_content }
+    end
+  end
+
   prepend_before_action :reject_prefetch
   before_action :set_current_user
   before_action :require_login
