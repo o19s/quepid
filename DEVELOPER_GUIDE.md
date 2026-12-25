@@ -1391,7 +1391,8 @@ The credential-only proxy setting remains independently configurable.
 
 The proxy refuses targets that resolve to loopback, link-local or private
 addresses (RFC1918, carrier-grade NAT, IPv6 unique-local) to prevent SSRF.
-Anything not explicitly allowed stays blocked.
+Anything not explicitly allowed stays blocked. The same check applies when Quepid's
+server checks, creates or loads a dataset case's index.
 
 To proxy to an engine on an internal network, set
 `PROXY_ALLOWLIST_ADMIN_MANAGED=true` and restart once. Quepid administrators
