@@ -81,8 +81,10 @@ class DatasetCasesController < ApplicationController
     @scorers = current_user.scorers_involved_with.order(:name)
     @default_scorer = current_user.default_scorer || Scorer.system_default_scorer
     records = Dataset.where(owner: current_user).includes(:scorer).index_by(&:key)
-    # The scorer the user built for each dataset with labels, if any (the dialog offers to create it otherwise).
+    # The scorer for each dataset with labels: the one the user last built or picked for it, else a communal one that
+    # matches it exactly. The dialog offers to create one when there is neither.
     @dataset_scorers = records.transform_values(&:scorer)
+    @datasets.each { |dataset| @dataset_scorers[dataset.key] ||= DatasetScorer.communal_matches(dataset).first }
     @search_endpoints = current_user.search_endpoints_involved_with.not_archived.order(:name)
   end
 

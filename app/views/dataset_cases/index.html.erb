@@ -154,8 +154,8 @@
     <% @datasets.each do |dataset| %>
       <% shown = dataset == selected %>
       <div class="mb-0" data-dataset-case-form-target="scorerGroup" data-dataset-key="<%= dataset.key %>" <%= 'hidden' unless shown %>>
-        <%# The dataset's own scorers (named after it) first, then the rest; each group in name order. %>
-        <% own, others = @scorers.partition { |scorer| scorer.name.to_s.start_with?(dataset.name) } %>
+        <%# The dataset's own scorers (named after it, or communal with exactly its labels) first, then the rest; each group in name order. %>
+        <% own, others = @scorers.partition { |scorer| DatasetScorer.for_dataset?(scorer, dataset) } %>
         <% as_option = ->(scorer) do
              fits = dataset.accepts?(scorer)
              [ fits ? scorer.name : "#{scorer.name} (scale #{Array(scorer.scale).join(', ')}, doesn't fit)", scorer.id, { disabled: !fits } ]

@@ -70,6 +70,34 @@ class DatasetScorerTest < ActiveSupport::TestCase
     assert_equal Scorer.communal.find_by(name: 'AP@10').code, scorer.code
   end
 
+  test 'uses a communal scorer with exactly the dataset labels as it is, instead of copying it' do
+    graded_metric = Scorer.create!(name: 'Graded', communal: true, scale: graded.scale, scale_with_labels: graded.scale_labels, code: 'setScore(3);')
+
+    assert_equal graded_metric, DatasetScorer.new(user).find(graded, graded_metric)
+    assert_no_difference 'Scorer.count' do
+      assert_equal graded_metric, DatasetScorer.new(user).find_or_create(graded, graded_metric)
+    end
+    assert_equal graded_metric, Dataset.find_by(owner: user, key: 'shoes').scorer
+    assert_not_includes DatasetScorer.new(user).templates_left(graded), graded_metric
+  end
+
+  test 'with no template, prefers an exact communal match to building an AP@10 copy, nDCG@10 first' do
+    Scorer.create!(name: 'DCG@10 exact', communal: true, scale: graded.scale, scale_with_labels: graded.scale_labels)
+    ndcg = Scorer.create!(name: 'nDCG@10', communal: true, scale: graded.scale, scale_with_labels: graded.scale_labels)
+
+    assert_no_difference 'Scorer.count' do
+      assert_equal ndcg, DatasetScorer.new(user).find_or_create(graded)
+    end
+  end
+
+  test 'a communal scorer with the same scale but other label names is still copied' do
+    other_names = Scorer.create!(name: 'Poor to Perfect', communal: true, scale: graded.scale,
+                                 scale_with_labels: { '0' => 'Poor', '1' => 'Fair', '2' => 'Good', '3' => 'Perfect' })
+
+    assert_not DatasetScorer.exact_match?(other_names, graded)
+    assert_equal 'Shoes Poor to Perfect', DatasetScorer.new(user).find_or_create(graded, other_names).name
+  end
+
   test 'fails clearly when the metric to build on is missing' do
     Scorer.where(name: 'AP@10').destroy_all
 

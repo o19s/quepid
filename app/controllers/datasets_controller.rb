@@ -5,9 +5,10 @@
 class DatasetsController < ApplicationController
   def index
     @datasets = DatasetCatalog.loadable_first
-    # The scorers the user can see whose names start with the dataset's name, e.g. 'Haystack Rating Party Scorer'.
+    # The scorers the user can see for each dataset: named after it, e.g. 'Haystack Rating Party Scorer', or communal
+    # with exactly its scale and labels, e.g. nDCG@10 for Haystack.
     visible = current_user.scorers_involved_with.order(:name).to_a
-    @dataset_scorers = @datasets.to_h { |dataset| [ dataset.key, visible.select { |scorer| scorer.name.to_s.start_with?(dataset.name) } ] }
+    @dataset_scorers = @datasets.to_h { |dataset| [ dataset.key, visible.select { |scorer| DatasetScorer.for_dataset?(scorer, dataset) } ] }
     # The datasets some scorer the user can see covers the labels of, whatever its name: what making a case asks for.
     @scorable = @datasets.select { |dataset| visible.any? { |scorer| dataset.accepts?(scorer) } }.map(&:key)
     # The templates the user can still build a scorer for, per dataset with labels; Create scorer asks which.

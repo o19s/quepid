@@ -420,12 +420,14 @@ class DatasetCasesControllerTest < ActionDispatch::IntegrationTest
     assert_select '#scorer_id_imdb option[value=new]', count: 0
   end
 
-  test 'a communal scorer with the same labels does not stand in for the dataset scorer' do
-    Scorer.create!(name: 'Poor to Perfect', scale: (0..3).to_a, communal: true,
-                   scale_with_labels: { '0' => 'Poor', '1' => 'Fair', '2' => 'Good', '3' => 'Perfect' })
+  test 'a communal scorer with exactly the dataset labels stands in for the dataset scorer' do
+    exact = Scorer.create!(name: 'Poor to Perfect', scale: (0..3).to_a, communal: true,
+                           scale_with_labels: { '0' => 'Poor', '1' => 'Fair', '2' => 'Good', '3' => 'Perfect' })
     get dataset_cases_url
 
-    assert_select '#scorer_id_haystack option[value=new][selected]'
+    assert_select '#scorer_id_haystack option[value=new]', count: 0, message: 'nothing to create: the communal one fits exactly'
+    assert_select '#scorer_id_haystack optgroup[label=?] option[value=?][selected]', 'Scorers for Haystack Rating Party', exact.id.to_s
+    assert_select '#scorer_id_wands option[value=new][selected]', 1, 'WANDS labels differ, so it still gets its own'
   end
 
   test 'the create dialog lists the dataset scorers first, then the others' do

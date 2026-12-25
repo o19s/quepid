@@ -151,6 +151,19 @@ class DatasetsControllerTest < ActionDispatch::IntegrationTest
     Scorer.find_or_create_by!(name: 'AP@10') { |scorer| scorer.assign_attributes(scale: [ 0, 1 ], communal: true, code: 'setScore(1);') }
   end
 
+  test 'index lists a communal scorer with exactly the dataset labels as one of its scorers' do
+    exact = Scorer.create!(name: 'Poor to Perfect', communal: true, scale: (0..3).to_a,
+                           scale_with_labels: { '0' => 'Poor', '1' => 'Fair', '2' => 'Good', '3' => 'Perfect' })
+    get datasets_url
+
+    row = ->(name) { css_select('tbody tr').find { |tr| name == tr.at_css('td a')&.text } }
+    haystack_row = row.call('Haystack Rating Party')
+    wands_row = row.call('WANDS')
+
+    assert_equal [ edit_scorer_path(exact) ], haystack_row.css('td a[href^="/scorers/"]').pluck('href')
+    assert_empty wands_row.css('td a[href^="/scorers/"]'), 'WANDS labels are not Poor to Perfect'
+  end
+
   test 'index offers a create scorer dialog for each dataset with labels that is available' do
     get datasets_url
 
