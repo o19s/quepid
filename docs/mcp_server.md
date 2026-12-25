@@ -83,7 +83,7 @@ plain ids. AI judges are not published.
 
 Tools look records up through the same scopes as the read tools, so they can only change what
 the key's owner can reach. They record the same Ahoy analytics events as the matching REST
-endpoints (`ApplicationMCPTool#track`). MCP clients are programmatic, so their events are exempt
+endpoints (`ApplicationMCPTool#with_ahoy_tracker`). MCP clients are programmatic, so their events are exempt
 from Ahoy's bot filtering (`config/initializers/ahoy.rb`); MCP requests create no Ahoy visits.
 
 **Prompts**, playbooks in `app/mcp/skills/quepid/<name>/SKILL.md` served as MCP prompts:

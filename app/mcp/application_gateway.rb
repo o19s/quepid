@@ -19,6 +19,6 @@ class ApplicationGateway < ActionMCP::Gateway
 
   identified_by ApiKeyIdentifier
 
-  # The HTTP request, for the Ahoy tracker of ApplicationMCPTool#track.
+  # The HTTP request, for the Ahoy tracker of ApplicationMCPTool#with_ahoy_tracker.
   attr_reader :request
 end
