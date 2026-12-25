@@ -173,6 +173,27 @@ module Api
             emails = response.parsed_body['users'].pluck('email')
             assert_includes emails, 'doug@example.com'
           end
+
+          it 'escapes SQL LIKE wildcards in prefix' do
+            get :index, params: { prefix: '%' }
+
+            assert_response :ok
+            assert_empty response.parsed_body['users']
+
+            get :index, params: { prefix: 'm_tt@' }
+
+            assert_response :ok
+            assert_empty response.parsed_body['users']
+          end
+
+          it 'matches a literal underscore in prefix' do
+            get :index, params: { prefix: 'random_' }
+
+            assert_response :ok
+            emails = response.parsed_body['users'].pluck('email')
+            assert_includes emails, 'random_1@example.com'
+            assert_includes emails, 'random_2@example.com'
+          end
         end
       end
     end
