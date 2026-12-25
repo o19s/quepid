@@ -7,7 +7,7 @@ class RunCaseEvaluationJob < ApplicationJob
   queue_as :bulk_processing
 
   # for now let's minimize simultaneous jobs, but we can wait a long time before running them.
-  limits_concurrency to: 2, key: 'RunCaseEvaluationJob', duration: 12.hours
+  limits_concurrency to: 2, key: 'RunCaseEvaluationJob', duration: FetchService::ABANDONED_AFTER
 
   # Raised when no query got a usable response, so the run had nothing to score. Failing
   # the job records the run in Solid Queue (admin/jobs) rather than letting it pass as done.
@@ -29,8 +29,8 @@ class RunCaseEvaluationJob < ApplicationJob
 
   def perform acase, atry, user: nil
     @case = acase
-    query_count = acase.queries.count
     @fetch_service = initialize_fetch_service
+    query_count = acase.queries.count
     @fetch_service.begin(acase, atry)
 
     process_case_queries(acase, atry, query_count)
@@ -45,11 +45,20 @@ class RunCaseEvaluationJob < ApplicationJob
 
     broadcast_notifications(acase, nil, query_count, -1, errored_count: failures.errored)
   rescue StandardError => e
+    mark_snapshot_failed # @fetch_service is nil if FetchService.new itself raised
     broadcast_failure_notifications(acase, query_count, e)
     raise
   end
 
   private
+
+  # Don't leave the snapshot stuck as 'Fetch [BEGUN]' when the run blows up. Best effort:
+  # the database may be what failed, and a cleanup error must not hide the one that ended the run.
+  def mark_snapshot_failed
+    @fetch_service&.mark_failed
+  rescue StandardError => e
+    Rails.logger.error("RunCaseEvaluationJob could not mark its snapshot failed: #{e.message}")
+  end
 
   def run_failures
     errored = @fetch_service.errored_queries

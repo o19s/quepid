@@ -144,9 +144,9 @@ parts:
           authenticated-dashboard: "1.2/authenticated-dashboard"
           login-error: "1.2/login-error"
           login-form: "1.2/login-form"
-        last_run: 2026-11-05T22:43:42Z
+        last_run: 2026-12-23T21:13:21Z
         result: pass
-        notes: "Covered live on Current :3000 as quepid+admin: wrong password returns 422 with the generic Unknown email/password message; valid login lands on /; GET /logout returns 404 and the session stays active; account-menu Log out (POST _method=delete, data-turbo=false) returns to /sessions/new. Not covered: logout from core, rapid failed-login lockout."
+        notes: "Covered live on Current :3000 after rebuilding the dev DB on PR #1880 (devise_invitable v3): quepid+oscowner and quepid+admin email login land on /; account-menu Log out returns to /sessions/new. Not covered: wrong-password message, logout from core, lockout."
         paths: ["app/controllers/sessions_controller.rb", "app/views/sessions/", "app/views/shared/_account_dropdown.html.erb", "app/views/layouts/_sidebar.html.erb", "app/views/layouts/_sidebar_item.html.erb", "config/routes.rb", "app/views/layouts/application.html.erb"]
       "1.3":
         title: "OAuth login"
@@ -175,10 +175,10 @@ parts:
           invite-accepted: "1.5/invite-accepted"
           invite-password-mismatch: "1.5/invite-password-mismatch"
           invite-form: "1.5/invite-form"
-        last_run: 2026-10-14T23:42:31Z
+        last_run: 2026-12-23T21:14:16Z
         result: pass
-        notes: "Covered live on Current :3000: disposable team/invitation created through Teams UI, INVITED badge and prefilled email, password-mismatch rejection, successful acceptance and membership after reload; consumed invite URL rejected. Four inspected Current states registered with Previous/Legacy retained. Disposable users/team/cases were removed and cleanup verified with unrelated record IDs preserved. Not covered live: Pulse/admin pending visibility or Base/Legacy replay."
-        paths: ["app/controllers/users/invitations_controller.rb", "app/controllers/teams_controller.rb", "app/views/users/invitations/edit.html.erb", "app/views/devise/mailer/invitation_instructions.html.erb", "app/views/devise/mailer/invitation_instructions.text.erb", "app/services/team_sharing.rb", "app/models/concerns/text_search.rb"]
+        notes: "Covered live on Current :3000 for PR #1880 (devise_invitable v3) after a dev DB rebuild: opened the emailed/copy-link invite (tokens match) logged out, email prefilled; mismatched passwords rejected (two messages: our user.rb confirmation message plus the Devise one, pre-existing) with invite still pending; matching passwords flash Welcome, sign in as the invitee on the OSC team page with the INVITED badge gone; DB shows accepted, OSC membership and invited_by preserved via devise_invitations; reusing the link logged out flashes The invitation token provided is not valid!. Admin pending-invite visibility covered under 14.4. Not covered live: Base/Legacy replay. Note: a dev server started before bundle install still serves devise_invitable 2.x and raises NameError invitation_created_at on teams/show; restart the app container after the gem update."
+        paths: ["app/controllers/users/invitations_controller.rb", "app/controllers/teams_controller.rb", "app/views/users/invitations/edit.html.erb", "app/views/devise/mailer/invitation_instructions.html.erb", "app/views/devise/mailer/invitation_instructions.text.erb", "app/services/team_sharing.rb", "app/models/concerns/text_search.rb", "app/models/user.rb", "config/initializers/devise.rb"]
       "1.6":
         title: "Profile page"
         screenshots:
@@ -229,9 +229,9 @@ parts:
         title: "Transactional emails (invitation & password reset)"
         screenshots:
           reset-email-preview: "1.10/reset-email-preview"
-        last_run: 2026-10-14T23:41:05Z
+        last_run: 2026-12-23T21:13:00Z
         result: pass
-        notes: "Covered live on Current :3000: reset email HTML preview renders the Quepid layout and Change my password link; real reset request delivered a working URL in the development mail log and the link completed the reset. Preview screenshot inspected and registered with Previous/Legacy retained. Not covered live: delivered invitation HTML/text, production/proxy host configuration or Base/Legacy replay in this pass."
+        notes: "Covered live on Current :3000 for PR #1880 (devise_invitable v3): the real team invite delivered an email whose text and HTML parts both read OSC Team Owner has invited you... (inviter resolved through the gem-provided invited_by_id) with the same /users/invitation/accept?invitation_token=... link as the team-page copy button. Read from the development log; letter_opener left no files. Not covered live: reset email or layout styling in this pass."
         paths: ["app/views/devise/mailer/invitation_instructions.html.erb", "app/views/devise/mailer/invitation_instructions.text.erb", "app/views/devise/mailer/reset_password_instructions.html.erb", "app/views/layouts/email.html.erb"]
       "1.11":
         title: "Health check"
@@ -1227,10 +1227,10 @@ parts:
           invitation-accept-form: "9.3/invitation-accept-form"
           member-invited: "9.3/member-invited"
           invitation-form: "9.3/invitation-form"
-        last_run: 2026-10-15T03:14:51Z
+        last_run: 2026-12-23T21:12:36Z
         result: pass
-        notes: "Refresh: unknown disposable email invited; INVITED badge shown; clipboard Copy produces valid invitation URL; accepted with name/password and returned as invitee to team, INVITED badge absent. Four captured states inspected and registered. Signup-disabled configuration not toggled."
-        paths: ["app/javascript/controllers/invite_controller.js", "app/javascript/utils/temporary_feedback.js", "app/javascript/utils/clipboard.js", "app/views/teams/show.html.erb", "app/controllers/teams_controller.rb", "app/controllers/users/invitations_controller.rb", "app/services/team_sharing.rb", "app/services/team_membership.rb", "app/controllers/concerns/controller_configuration.rb", "app/models/concerns/text_search.rb"]
+        notes: "Covered live on Current :3000 for PR #1880 (devise_invitable v3) as OSC owner on team 1: inviting unknown quepid+invitee-v3@o19s.com flashes Invitation email was sent to ..., member row shows INVITED and the Invite link copy button; DB has a sent devise_invitations row with invited_by the owner. Acceptance and badge removal verified under 1.5. Not covered: clipboard paste, signups-disabled configuration."
+        paths: ["app/javascript/controllers/invite_controller.js", "app/javascript/utils/temporary_feedback.js", "app/javascript/utils/clipboard.js", "app/views/teams/show.html.erb", "app/controllers/teams_controller.rb", "app/controllers/users/invitations_controller.rb", "app/services/team_sharing.rb", "app/services/team_membership.rb", "app/controllers/concerns/controller_configuration.rb", "app/models/concerns/text_search.rb", "app/models/user.rb", "config/initializers/devise.rb"]
       "9.4":
         title: "Remove a team member"
         screenshots:
@@ -1746,10 +1746,10 @@ parts:
           images-on: "12.6/images-on"
           images-off: "12.6/images-off"
           openai-default: "12.6/openai-default"
-        last_run: 2026-10-22T20:57:13Z
+        last_run: 2026-11-28T08:30:00Z
         result: pass
-        notes: "Covered live on Current :3000 with disposable OpenAI judge 1044838953 (placeholder key, no provider call): Judge with images defaults on for a new judge; on and off each persist after save/reload; Ollama and TypeSafe Jev disable and uncheck it with \"... doesn't support images, so none are sent.\"; switching back to OpenAI restores the checked choice; on the JSON tab the structured provider and image inputs are disabled, and llm_include_images true then false set in JSON each persist after reload. Not covered: the outgoing image/thumbnail payload edge cases. Disposable judge 1044838953 was deleted later in the session (17.12)."
-        paths: ["app/views/ai_judges/_form.html.erb", "app/views/ai_judges/_provider_options.html.erb", "app/views/ai_judges/_prompt_testing.html.erb", "app/javascript/controllers/ai_judge_form_controller.js", "app/controllers/ai_judges_controller.rb", "app/models/user.rb", "app/services/llm_service.rb", "app/models/ai_judge.rb", "app/models/llm_provider.rb", "app/models/judge_scale.rb", "app/services/llm_judge_adapters.rb", "app/services/llm_judge_adapters/", "app/services/llm_connection.rb", "app/services/judgement_finalizer.rb", "app/helpers/application_helper.rb"]
+        notes: "Partial re-run for ADR 0009 phase 1 on Current :3000 (headless Playwright script, not the MCP; captures in .playwright-mcp/jev-document-images/, not recorded in screen history). Covered: saved Jev judge 10 shows Judge with images enabled and off; the Advanced section is closed, Image type fixed to Base64 and disabled, Image dimensions disabled until images are ticked, then range 280-1568; saving 279 returns 422 with 'Image dimensions must be a whole number between 280 and 1568 px for TypeSafe Jev' and the section open, judge unchanged. OpenAI judge 11 offers URL and Base64, dimensions disabled for URL and enabled for Base64. Not covered this run: switching provider via connection in the browser (Vitest covers the opt-in switch and default refill), a valid save persisting (controller test covers it), Ollama and the earlier 12.6 steps 1-3 (unchanged since 2026-10-22)."
+        paths: ["app/views/ai_judges/_form.html.erb", "app/views/ai_judges/_provider_options.html.erb", "app/views/ai_judges/_prompt_testing.html.erb", "app/javascript/controllers/ai_judge_form_controller.js", "app/controllers/ai_judges_controller.rb", "app/models/user.rb", "app/services/llm_service.rb", "app/models/ai_judge.rb", "app/models/llm_provider.rb", "app/models/judge_scale.rb", "app/services/llm_judge_adapters.rb", "app/services/llm_judge_adapters/", "app/services/llm_connection.rb", "app/services/judgement_finalizer.rb", "app/helpers/application_helper.rb", "db/migrate/20261128120000_turn_off_unchosen_jev_images.rb", "app/services/document_image.rb"]
 
       "12.7":
         title: "Escalate from one AI judge to an on-call judge"
@@ -1908,9 +1908,9 @@ parts:
         screenshots:
           pending-invite: "14.4/pending-invite"
           activity: "14.4/activity"
-        last_run: 2026-10-15T05:21:26Z
+        last_run: 2026-12-23T21:13:26Z
         result: pass
-        notes: "Current refresh: seeded realisticactivity user3 has all identity/account fields, no password hash, six rendered Pulse calendar SVGs. Pending owned invite867 shows not-accepted info instead of usage charts. Two captures inspected and registered; user3 data not mutated."
+        notes: "Covered live on Current :3000 for PR #1880 (devise_invitable v3): admin view of the pending invitee user7 shows Created by Invite? true and the hasn't accepted the invite alert instead of Pulse charts. Not covered: Pulse charts for an active user."
         paths: ["app/controllers/admin/users_controller.rb", "app/views/admin/users/show.html.erb", "app/views/admin/users/_activity_chart.html.erb", "app/controllers/admin/users/pulses_controller.rb", "app/models/concerns/text_search.rb", "app/services/csv_export.rb", "app/javascript/controllers/user_activity_controller.js"]
       "14.5":
         title: "Lock / unlock a user"

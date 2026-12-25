@@ -17,6 +17,8 @@ if docker info >/dev/null 2>&1; then
     [[ -z "$container" ]] && continue
     running_containers+=("$container")
     checkout=$(docker inspect --format '{{range .Mounts}}{{if eq .Destination "/srv/app"}}{{.Source}}{{end}}{{end}}' "$container")
+    # Docker Desktop (macOS) may report bind-mount sources under its /host_mnt VM prefix.
+    checkout="${checkout#/host_mnt}"
     [[ "$checkout" == "$ROOT" ]] && containers+=("$container")
   done < <(docker compose ps -a --status running -q app)
 

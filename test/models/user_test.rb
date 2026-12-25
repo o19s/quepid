@@ -14,11 +14,7 @@ require 'test_helper'
 #  completed_case_wizard       :boolean          default(FALSE), not null
 #  email                       :string(80)
 #  email_marketing             :boolean          default(FALSE), not null
-#  invitation_accepted_at      :datetime
-#  invitation_created_at       :datetime
 #  invitation_limit            :integer
-#  invitation_sent_at          :datetime
-#  invitation_token            :string(255)
 #  invitations_count           :integer          default(0)
 #  locked                      :boolean
 #  locked_at                   :datetime
@@ -37,7 +33,6 @@ require 'test_helper'
 #  connection_id               :bigint
 #  default_scorer_id           :integer
 #  escalates_to_id             :integer
-#  invited_by_id               :integer
 #  owner_id                    :integer
 #
 # Indexes
@@ -45,8 +40,6 @@ require 'test_helper'
 #  index_users_on_connection_id         (connection_id)
 #  index_users_on_default_scorer_id     (default_scorer_id)
 #  index_users_on_escalates_to_id       (escalates_to_id)
-#  index_users_on_invitation_token      (invitation_token) UNIQUE
-#  index_users_on_invited_by_id         (invited_by_id)
 #  index_users_on_name                  (name)
 #  index_users_on_reset_password_token  (reset_password_token) UNIQUE
 #  index_users_on_type                  (type)
@@ -57,7 +50,6 @@ require 'test_helper'
 #
 #  fk_rails_...  (default_scorer_id => scorers.id)
 #  fk_rails_...  (escalates_to_id => users.id) ON DELETE => nullify
-#  fk_rails_...  (invited_by_id => users.id)
 #
 
 class UserTest < ActiveSupport::TestCase

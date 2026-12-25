@@ -40,6 +40,148 @@ class RunCaseEvaluationJobTest < ActiveJob::TestCase
     end
   end
 
+  test 'a run that raises does not leave its snapshot as Fetch [BEGUN]' do
+    acase = cases(:one)
+    atry = tries(:one)
+    acase.scorer = scorers(:'p@10')
+    acase.save!
+    atry.search_endpoint = search_endpoints(:edinburgh_uni_search_api)
+    atry.save!
+
+    job = RunCaseEvaluationJob.new
+    job.define_singleton_method(:process_case_queries) { |*| raise 'boom' }
+
+    assert_raises(RuntimeError) { job.perform(acase, atry) }
+
+    assert_equal [ 'Fetch [FAILED]' ], acase.snapshots.reload.pluck(:name)
+  end
+
+  test 'an error raised after the run completed keeps its snapshot as Fetch [COMPLETED]' do
+    acase = cases(:one)
+    atry = tries(:one)
+    acase.scorer = scorers(:'p@10')
+    acase.save!
+    atry.search_endpoint = search_endpoints(:edinburgh_uni_search_api)
+    atry.save!
+    acase.snapshots.destroy_all
+
+    job = RunCaseEvaluationJob.new
+    job.define_singleton_method(:process_case_queries) { |*| nil }
+    job.define_singleton_method(:broadcast_notifications) { |*, **| raise 'broadcast down' }
+
+    assert_raises(RuntimeError) { job.perform(acase, atry) }
+
+    assert_equal [ 'Fetch [COMPLETED]' ], acase.snapshots.reload.pluck(:name)
+  end
+
+  test 'a failure to mark the snapshot failed does not hide the error that ended the run' do
+    acase = cases(:one)
+    atry = tries(:one)
+    acase.scorer = scorers(:'p@10')
+    acase.save!
+    atry.search_endpoint = search_endpoints(:edinburgh_uni_search_api)
+    atry.save!
+
+    job = RunCaseEvaluationJob.new
+    job.define_singleton_method(:process_case_queries) { |*| raise 'boom' }
+    job.define_singleton_method(:initialize_fetch_service) do
+      service = FetchService.new(snapshot_limit: 10)
+      service.define_singleton_method(:mark_failed) { raise ActiveRecord::ConnectionNotEstablished }
+      service
+    end
+
+    error = assert_raises(RuntimeError) { job.perform(acase, atry) }
+    assert_equal 'boom', error.message
+  end
+
+  test 'completing a run under a snapshot limit below one does not raise when only failed snapshots remain' do
+    acase = cases(:one)
+    atry = tries(:one)
+    acase.scorer = scorers(:'p@10')
+    acase.save!
+    acase.snapshots.destroy_all
+    2.times { acase.snapshots.create!(name: 'Fetch [FAILED]', scorer: acase.scorer, try: atry) }
+
+    service = FetchService.new(snapshot_limit: 0)
+    service.instance_variable_set(:@case, acase)
+    service.instance_variable_set(:@snapshot, acase.snapshots.create!(name: 'Fetch [BEGUN]', scorer: acase.scorer, try: atry))
+
+    assert_nothing_raised { service.complete }
+    assert_equal [ 'Fetch [COMPLETED]' ], acase.snapshots.reload.pluck(:name)
+  end
+
+  test 'mark_failed does nothing when the snapshot was never saved' do
+    service = FetchService.new(snapshot_limit: 3)
+    service.instance_variable_set(:@snapshot, Snapshot.new(name: 'Fetch [BEGUN]'))
+
+    assert_nothing_raised { service.mark_failed }
+  end
+
+  test 'repeated failed runs keep the snapshot count bounded and do not evict completed snapshots' do
+    acase = cases(:one)
+    atry = tries(:one)
+    acase.scorer = scorers(:'p@10')
+    acase.save!
+    atry.search_endpoint = search_endpoints(:edinburgh_uni_search_api)
+    atry.save!
+    acase.snapshots.destroy_all
+    3.times { |i| acase.snapshots.create!(name: "Fetch [COMPLETED] #{i}", scorer: acase.scorer, try: atry) }
+
+    14.times do
+      job = RunCaseEvaluationJob.new
+      job.define_singleton_method(:process_case_queries) { |*| raise 'boom' }
+      assert_raises(RuntimeError) { job.perform(acase, atry) }
+    end
+
+    names = acase.snapshots.reload.pluck(:name)
+    assert_equal 10, names.size
+    assert_equal(3, names.count { |n| n.start_with?('Fetch [COMPLETED]') })
+    assert_equal 7, names.count('Fetch [FAILED]')
+  end
+
+  test 'completing a run prunes failed snapshots before completed ones' do
+    acase = cases(:one)
+    atry = tries(:one)
+    acase.scorer = scorers(:'p@10')
+    acase.save!
+    acase.snapshots.destroy_all
+    3.times { |i| acase.snapshots.create!(name: "Fetch [COMPLETED] #{i}", scorer: acase.scorer, try: atry) }
+    9.times { acase.snapshots.create!(name: 'Fetch [FAILED]', scorer: acase.scorer, try: atry) }
+
+    service = FetchService.new
+    service.instance_variable_set(:@case, acase)
+    service.instance_variable_set(:@snapshot, acase.snapshots.create!(name: 'Fetch [BEGUN]', scorer: acase.scorer, try: atry))
+    service.complete
+
+    names = acase.snapshots.reload.pluck(:name)
+    assert_equal 10, names.size
+    assert_equal(3, names.count { |n| n.start_with?('Fetch [COMPLETED] ') })
+    assert_equal 1, names.count('Fetch [COMPLETED]')
+    assert_equal 6, names.count('Fetch [FAILED]')
+  end
+
+  test 'a failed run prunes a run abandoned in progress before any completed snapshot, even the oldest' do
+    acase, service = case_at_snapshot_limit_with_in_progress_snapshot(created_at: 13.hours.ago)
+
+    service.mark_failed
+
+    names = acase.snapshots.reload.pluck(:name)
+    assert_equal 10, names.size
+    assert_equal 9, names.count('Fetch [COMPLETED]')
+    assert_equal [ 'Fetch [FAILED]' ], names - [ 'Fetch [COMPLETED]' ]
+  end
+
+  test 'pruning leaves a recent in-progress snapshot alone: another run of the case may still be going' do
+    acase, service = case_at_snapshot_limit_with_in_progress_snapshot(created_at: 1.hour.ago)
+
+    service.mark_failed
+
+    names = acase.snapshots.reload.pluck(:name)
+    assert_equal 11, names.size
+    assert_includes names, 'Fetch [BEGUN]'
+    assert_equal 9, names.count('Fetch [COMPLETED]')
+  end
+
   test 'job is configured with bulk_processing queue' do
     assert_equal 'bulk_processing', RunCaseEvaluationJob.queue_name
   end
@@ -193,6 +335,7 @@ class RunCaseEvaluationJobTest < ActiveJob::TestCase
     skipped = errors.count { |error| error.start_with?('Skipped: search endpoint unreachable') }
     assert_equal [ 3, 2 ], [ failed, skipped ]
 
+    assert_equal 'Fetch [COMPLETED]', acase.snapshots.last.name
     assert_scoreless_failed_run acase, 'All 5 queries failed, so this run has no score. First error: Request failed'
   end
 
@@ -296,6 +439,22 @@ class RunCaseEvaluationJobTest < ActiveJob::TestCase
     assert_nil failed_run.score
     assert_equal RunCaseEvaluationJob::ANNOTATION_SOURCE, failed_run.annotation.source
     message_parts.each { |part| assert_includes failed_run.annotation.message, part }
+  end
+
+  # A case whose oldest snapshot is an in-progress 'Fetch [BEGUN]' created at created_at, then nine
+  # completed ones, and a FetchService whose own run is under way (one over the default limit of 10).
+  def case_at_snapshot_limit_with_in_progress_snapshot created_at:
+    acase = cases(:one)
+    atry = tries(:one)
+    acase.update!(scorer: scorers(:'p@10'))
+    acase.snapshots.destroy_all
+    acase.snapshots.create!(name: 'Fetch [BEGUN]', scorer: acase.scorer, try: atry, created_at: created_at)
+    9.times { acase.snapshots.create!(name: 'Fetch [COMPLETED]', scorer: acase.scorer, try: atry) }
+
+    service = FetchService.new
+    service.instance_variable_set(:@case, acase)
+    service.instance_variable_set(:@snapshot, acase.snapshots.create!(name: 'Fetch [BEGUN]', scorer: acase.scorer, try: atry))
+    [ acase, service ]
   end
 
   def use_solr_endpoint atry, url

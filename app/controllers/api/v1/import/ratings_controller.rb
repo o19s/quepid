@@ -96,7 +96,11 @@ module Api
         # are optional levels, and a group's relevant_documents apply to any of its
         # queries that do not define their own.
         def ratings_from_rre
-          rre_json = JSON.parse(params[:rre_json])
+          begin
+            rre_json = JSON.parse(params[:rre_json].to_s)
+          rescue JSON::ParserError
+            raise MalformedRre, 'RRE file is not valid JSON'
+          end
           raise MalformedRre, 'RRE file has no queries' unless rre_json.is_a?(Hash)
 
           placeholder = rre_json['query_placeholder'] || '$query'

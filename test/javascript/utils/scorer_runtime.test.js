@@ -105,6 +105,8 @@ describe("scorer runtime", () => {
     ["dcg@10", 7 + 3 / 2],
     ["ndcg@10", 8.5 / (7 + 3 / Math.log2(3) + 1 / 2)],
     ["ndcg_cut@10", 8.5 / (7 + 3 / Math.log2(3) + 1 / 2)],
+    // Weights fall by 0.6 per rank and sum to (1 - 0.6^10) / 0.4 over ten ranks.
+    ["xdcg@10", (3 + 2 * 0.36) / (3 * ((1 - 0.6 ** 10) / 0.4))],
     // floor(avg 5/3 scaled to 100 over max 3) = 55, minus edit distance 2 from [3, 2, 1].
     ["v1", 53]
   ])("scores the built-in %s scorer", async (name, expected) => {
