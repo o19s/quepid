@@ -15,7 +15,7 @@ class UpdateCaseTool < ApplicationMCPTool
     kase.book = book_id.zero? ? nil : find_book(book_id) unless book_id.nil?
     kase.nightly = nightly unless nightly.nil?
     kase.save!
-    track { Analytics::Tracker.track_case_updated_event current_user, kase }
+    Analytics::Tracker.track_case_updated_event current_user, kase
     respond case_json(kase)
   end
 end

@@ -7,7 +7,7 @@ class ListSnapshotsTool < ApplicationMCPTool
   read_only
   property :case_id, type: 'integer', required: true
   property :try_number, type: 'integer', description: 'only the runs of this try'
-  property :limit, type: 'integer', description: "default #{DEFAULT_LIMIT}, at most #{MAX_LIMIT}"
+  limit_property
 
   def perform
     kase = find_case(case_id)

@@ -10,7 +10,7 @@ class DeleteQueryTool < ApplicationMCPTool
     kase = query.case
     query.remove_from_list
     query.destroy
-    track { Analytics::Tracker.track_query_deleted_event current_user, query }
+    Analytics::Tracker.track_query_deleted_event current_user, query
     kase.rearrange_queries
     kase.save
     respond query_id: query_id, deleted: true

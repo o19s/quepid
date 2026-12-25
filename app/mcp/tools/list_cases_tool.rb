@@ -4,7 +4,7 @@ class ListCasesTool < ApplicationMCPTool
   description 'Your cases (owned or shared with your teams), most recently updated first'
   read_only
   property :archived, type: 'boolean', default: false, description: 'true lists the archived cases instead'
-  property :limit, type: 'integer', description: "default #{DEFAULT_LIMIT}, at most #{MAX_LIMIT}"
+  limit_property
 
   def perform
     cases = current_user.cases_involved_with.where(archived: archived).order(updated_at: :desc).limit(capped_limit)

@@ -6,7 +6,6 @@ class GetScorerTool < ApplicationMCPTool
   property :scorer_id, type: 'integer', required: true
 
   def perform
-    respond find_scorer(scorer_id).as_json(only: [ :id, :name, :code, :scale, :scale_with_labels, :communal, :owner_id,
-                                                   :updated_at ])
+    respond scorer_json(find_scorer(scorer_id), code: true)
   end
 end

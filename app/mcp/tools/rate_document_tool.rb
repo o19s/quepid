@@ -12,8 +12,8 @@ class RateDocumentTool < ApplicationMCPTool
     record.user = current_user
     record.rating = rating
     record.save!
-    track { Analytics::Tracker.track_rating_created_event current_user, record }
-    JudgementFromRatingJob.perform_later current_user, record
-    respond record.as_json(only: [ :id, :query_id, :doc_id, :rating, :user_id, :updated_at ])
+    Analytics::Tracker.track_rating_created_event current_user, record
+    JudgementSync.from_ratings current_user, [ record ]
+    respond rating_json(record)
   end
 end

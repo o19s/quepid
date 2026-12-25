@@ -8,7 +8,7 @@ class ShareBookWithTeamTool < ApplicationMCPTool
   def perform
     book = find_book(book_id)
     team = find_team(team_id)
-    team.books << book unless team.books.exists?(book.id)
+    TeamSharing.new(current_user, team).share(book)
     respond book_id: book.id, team_id: team.id, shared: true
   end
 end

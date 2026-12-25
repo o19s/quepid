@@ -8,10 +8,7 @@ class ShareCaseWithTeamTool < ApplicationMCPTool
   def perform
     kase = find_case(case_id)
     team = find_team(team_id)
-    unless team.cases.exists?(kase.id)
-      team.cases << kase
-      track { Analytics::Tracker.track_case_shared_event current_user, kase, team }
-    end
+    TeamSharing.new(current_user, team).share(kase)
     respond case_id: kase.id, team_id: team.id, shared: true
   end
 end

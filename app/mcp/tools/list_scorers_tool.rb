@@ -5,7 +5,6 @@ class ListScorersTool < ApplicationMCPTool
   read_only
 
   def perform
-    respond(current_user.scorers_involved_with.order(:name)
-                        .map { |s| s.as_json(only: [ :id, :name, :scale, :scale_with_labels, :communal, :owner_id ]) })
+    respond(current_user.scorers_involved_with.order(:name).map { |s| scorer_json(s) })
   end
 end

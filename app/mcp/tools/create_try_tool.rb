@@ -18,14 +18,10 @@ class CreateTryTool < ApplicationMCPTool
     parent = find_try(kase, parent_try_number)
     changes = { name: name, query_params: query_params, field_spec: field_spec, number_of_rows: number_of_rows,
                 escape_query: escape_query }.compact
-    # Only an endpoint the user can already see (or made with create_search_endpoint, as the REST API allows).
-    if search_endpoint_id
-      changes[:search_endpoint] = current_user.search_endpoints_involved_with.find_by(id: search_endpoint_id) or
-        raise Error, "Search endpoint #{search_endpoint_id} not found"
-    end
+    changes[:search_endpoint] = find_search_endpoint(search_endpoint_id) if search_endpoint_id
 
     try = parent.copy_with(changes, curator_vars: parent.curator_vars_map.merge((curator_vars || {}).to_h.symbolize_keys))
-    track { Analytics::Tracker.track_try_saved_event current_user, try }
+    Analytics::Tracker.track_try_saved_event current_user, try
     respond try_json(try)
   end
 end

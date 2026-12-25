@@ -16,7 +16,7 @@ class UpdateScorerTool < ApplicationMCPTool
     raise Error, 'Cannot edit a scorer you do not own' unless scorer.owner == current_user || (scorer.communal && current_user.administrator?)
 
     scorer.update!({ name: name, code: code }.compact)
-    track { Analytics::Tracker.track_scorer_updated_event current_user, scorer }
-    respond scorer.as_json(only: [ :id, :name, :code, :scale, :communal, :owner_id, :updated_at ])
+    Analytics::Tracker.track_scorer_updated_event current_user, scorer
+    respond scorer_json(scorer, code: true)
   end
 end

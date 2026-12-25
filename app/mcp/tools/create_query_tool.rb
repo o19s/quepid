@@ -17,7 +17,7 @@ class CreateQueryTool < ApplicationMCPTool
     query = kase.queries.create!(query_text: text, information_need: information_need, notes: notes,
                                  options: options)
     kase.save
-    track { Analytics::Tracker.track_query_created_event current_user, query }
+    Analytics::Tracker.track_query_created_event current_user, query
     respond query_json(query)
   end
 end

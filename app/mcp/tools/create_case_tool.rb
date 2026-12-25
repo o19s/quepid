@@ -11,7 +11,7 @@ class CreateCaseTool < ApplicationMCPTool
     kase.scorer = find_scorer(scorer_id) if scorer_id
     kase.book = find_book(book_id) if book_id
     kase.save!
-    track { Analytics::Tracker.track_case_created_event current_user, kase, 1 == current_user.cases.count }
+    Analytics::Tracker.track_case_created_event current_user, kase, 1 == current_user.cases.count
     respond case_json(kase)
   end
 end

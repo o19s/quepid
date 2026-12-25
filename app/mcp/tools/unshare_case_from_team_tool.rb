@@ -8,7 +8,7 @@ class UnshareCaseFromTeamTool < ApplicationMCPTool
   def perform
     kase = find_case(case_id)
     team = find_team(team_id)
-    team.cases.delete(kase)
+    TeamSharing.new(current_user, team).unshare(kase)
     respond case_id: kase.id, team_id: team.id, shared: false
   end
 end

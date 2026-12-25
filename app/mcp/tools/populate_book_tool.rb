@@ -24,7 +24,7 @@ class PopulateBookTool < ApplicationMCPTool
 
     blob = DeferredPayload.stash!({ query_doc_pairs: pairs }.with_indifferent_access,
                                   filename: "book_populate_#{book.id}.bin.zip")
-    track { Analytics::Tracker.track_query_doc_pairs_bulk_updated_event current_user, book, book.query_doc_pairs.empty? }
+    Analytics::Tracker.track_query_doc_pairs_bulk_updated_event current_user, book, book.query_doc_pairs.empty?
     PopulateBookJob.perform_later book, kase, blob
     respond book_id: book.id, case_id: kase.id, snapshot_id: snapshot.id, pairs: pairs.size, queued: true,
             poll: "book_judging_status with book_id #{book.id}: done when populating is false"
@@ -36,7 +36,7 @@ class PopulateBookTool < ApplicationMCPTool
     names = display_fields(snapshot.try&.field_spec)
     SnapshotDoc.joins(snapshot_query: :query)
       .where(snapshot_queries: { snapshot_id: snapshot.id }, rated_only: false, position: ..k)
-      .select('snapshot_docs.*, queries.query_text')
+      .select('snapshot_docs.doc_id', 'snapshot_docs.position', 'snapshot_docs.fields', 'queries.query_text')
       .map do |doc|
         source = doc.fields.present? ? JSON.parse(doc.fields) : {}
         fields = names.empty? ? source : names.to_h { |key, name| [ key, source[name] ] }.compact

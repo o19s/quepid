@@ -8,7 +8,7 @@ class ArchiveCaseTool < ApplicationMCPTool
     kase = find_case(case_id)
     kase.owner = current_user
     kase.mark_archived!
-    track { Analytics::Tracker.track_case_archived_event current_user, kase }
+    Analytics::Tracker.track_case_archived_event current_user, kase
     respond case_json(kase)
   end
 end

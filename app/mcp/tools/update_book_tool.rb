@@ -25,6 +25,6 @@ class UpdateBookTool < ApplicationMCPTool
     attributes[:rank_depth] = rank_depth.positive? ? rank_depth : nil unless rank_depth.nil?
     attributes[:judgement_merge_tier_list] = judgement_merge_tiers unless judgement_merge_tiers.nil?
     book.update!(attributes)
-    respond book_json(book).merge(book.as_json(only: [ :rank_depth, :judgement_merge_rule, :judgement_merge_tiers ]))
+    respond book_json(book, :rank_depth, :judgement_merge_rule, :judgement_merge_tiers)
   end
 end

@@ -9,10 +9,7 @@ class UpdateQueryTool < ApplicationMCPTool
 
   def perform
     query = find_query(query_id)
-    query.information_need = information_need unless information_need.nil?
-    query.notes = notes unless notes.nil?
-    query.options = options unless options.nil?
-    query.save!
+    query.update!({ information_need: information_need, notes: notes, options: options }.compact)
     respond query_json(query)
   end
 end

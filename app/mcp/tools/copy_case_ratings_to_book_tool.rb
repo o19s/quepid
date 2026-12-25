@@ -30,7 +30,7 @@ class CopyCaseRatingsToBookTool < ApplicationMCPTool
   private
 
   def cutoff
-    Time.zone.parse(unchanged_since) or raise Error, "unchanged_since #{unchanged_since.inspect} is not a time"
+    Time.zone.parse(unchanged_since) || raise(ArgumentError)
   rescue ArgumentError
     raise Error, "unchanged_since #{unchanged_since.inspect} is not a time"
   end

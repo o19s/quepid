@@ -10,9 +10,9 @@ class CreateBookTool < ApplicationMCPTool
 
   def perform
     scorer = find_scorer(scorer_id)
-    book = current_user.books.build(name: name, scale: scorer.scale, scale_with_labels: scorer.scale_with_labels)
-    book.support_implicit_judgements = support_implicit_judgements unless support_implicit_judgements.nil?
-    book.show_rank = show_rank unless show_rank.nil?
+    book = current_user.books.build({ name: name, scale: scorer.scale, scale_with_labels: scorer.scale_with_labels,
+                                      support_implicit_judgements: support_implicit_judgements,
+                                      show_rank: show_rank }.compact)
     book.teams << find_team(team_id) if team_id
     book.save!
     respond book_json(book)
