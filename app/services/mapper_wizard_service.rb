@@ -44,9 +44,7 @@ class MapperWizardService
     return { success: false, error: 'API key required' } if @api_key.blank?
     return { success: false, error: 'HTML content required' } if html_content.blank?
 
-    configure_ruby_llm
-
-    chat = RubyLLM.chat(model: openai_model)
+    chat = build_chat
 
     chat.with_instructions(generation_prompt)
 
@@ -113,9 +111,7 @@ class MapperWizardService
   def refine_mapper mapper_type:, current_code:, feedback:, html_content:
     return { success: false, error: 'API key required' } if @api_key.blank?
 
-    configure_ruby_llm
-
-    chat = RubyLLM.chat(model: openai_model)
+    chat = build_chat
 
     truncated_html, truncated = truncate_for_llm(strip_boilerplate(html_content), 30_000)
 
@@ -211,10 +207,11 @@ class MapperWizardService
     document.to_html
   end
 
-  def configure_ruby_llm
-    RubyLLM.configure do |config|
+  def build_chat
+    context = RubyLLM.context do |config|
       config.openai_api_key = @api_key
     end
+    context.chat(model: openai_model)
   end
 
   # The wizard calls OpenAI directly through RubyLLM, so it uses the default OpenAI model
