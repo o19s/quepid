@@ -10,6 +10,7 @@
 | [`ENCRYPTION_SETUP.md`](./ENCRYPTION_SETUP.md) | ActiveRecord encryption |
 | [`app_structure.md`](./app_structure.md), [`data_mapping.md`](./data_mapping.md) | How the app is built |
 | [`ai_coding_styleguide.md`](./ai_coding_styleguide.md) | How Rails code and UI are expected to read: Active Record queries, model rules, concerns, naming, views and colors |
+| [`ui_guidelines.md`](./ui_guidelines.md) | How screens should look and behave: consistency, wording, saving and confirming, unavailable items, building blocks |
 | [`todo/QUEPID_FEATURES.md`](./todo/QUEPID_FEATURES.md) | Whole-app feature inventory |
 | [`todo/QUEPID_COREUI_FEATURES.md`](./todo/QUEPID_COREUI_FEATURES.md) | Case workspace (`/case/...`) deep dive |
 | [`complete_application_specification.md`](./complete_application_specification.md) | Schema columns, HTML routes, business rules (rewrite reference) |
