@@ -116,7 +116,9 @@ A new admin area gets its own item in the admin sidebar (`layouts/_admin_sidebar
 1. Open the screen in a browser next to the most similar existing screen and compare them.
 2. Try every state: empty, on and off, cancelled, failed, and an item that is archived or turned off.
 3. Read every label, question and message aloud. Is it true, and is it plain?
-4. In Claude Code, run the `ui-reviewer` agent; elsewhere, go through this page yourself. Fix what it
-   finds, and report anything that still departs from this page, and why.
+4. When existing screens change, take before/after screenshots with the
+   [`branch-ui-diff` skill](../.agents/skills/branch-ui-diff/SKILL.md), before the next step.
+5. In Claude Code, run the `ui-reviewer` agent, which reads those screenshots; elsewhere, go through
+   this page yourself. Fix what it finds, and report anything that still departs from this page, and why.
 
 When a review corrects something this page doesn't cover, propose the rule for it here.
