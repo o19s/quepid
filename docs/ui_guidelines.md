@@ -37,8 +37,8 @@ screen you change; leave the rest for a separate change.
   not "solr".
 - Help text (`form-text`) is for what the label can't say. If the label is enough, leave it out.
 - A warning states the real risk and what to do about it. Check that the advice prevents that risk.
-- An error says what happened and what the user can do next: "This search engine is turned off. Ask
-  your Quepid administrator to turn it on."
+- An error says what happened and what the user can do next: "This search endpoint has been archived.
+  Consider switching to an active endpoint."
 - A success message is short and names what changed: "Scorer created.", "Removed Anna from this book;
   12 kept.", not "Scorer was successfully created."
 - An empty list says it is empty and how to add the first item; see
@@ -47,13 +47,12 @@ screen you change; leave the rest for a separate change.
 ## 4. Saving and confirming
 
 - An edit form has a Save button, and everything in it, switches included, saves with it.
-- A switch outside a form saves as soon as it is clicked, with no Save button; see
-  `admin/search_engines/_switch`.
+- A switch outside a form saves as soon as it is clicked, with no Save button; see "Evaluate Case
+  Nightly" in Tune Relevance.
 - Ask for confirmation before an action that deletes or archives something, or that changes what
-  other users can do. Ask in both directions: turning a search engine on affects people as much as
-  turning it off.
-- The question names the item and the consequence: "Turn off Solr? Its existing search endpoints
-  will stop returning results.", not "Are you sure?".
+  other users can do. If turning something off asks, turning it on asks too.
+- The question names the item and the consequence: "Stop sharing Embedder with Team? Cases already
+  using it keep it.", not "Are you sure?"; see `teams/_embedders`.
 - Confirm is red when the action removes, stops or hides something. When it adds or restores, use
   `turbo_confirm_style: 'primary'`; see `archive_toggle_button`.
 - Cancel leaves everything as it was, including the position of a switch.
@@ -88,8 +87,8 @@ screen you change; leave the rest for a separate change.
 ## 8. Unavailable things
 
 - Something that exists but can't be used stays visible, marked, and explains itself when used.
-  Don't hide it, and don't let it fail with a technical error. Endpoints of a turned-off search
-  engine show a "Turned off" badge.
+  Don't hide it, and don't let it fail with a technical error. Tune Relevance warns when a try uses an
+  archived endpoint.
 - A disabled control says why next to it; see `books/judge_overview`.
 - Leave an option out of a list only when nobody has chosen it yet.
 
