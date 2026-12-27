@@ -3,6 +3,11 @@
 This document explains how to stand up a Qdrant collection that Quepid's **Qdrant** wizard
 preset can search, and how to run both lexical (BM25) and dense retrieval against it.
 
+**The preset is on by default.** Your Quepid administrator can turn it off with
+**Qdrant** under Admin > Search Engines; no restart is needed. When it is off, the wizard
+doesn't show the Qdrant tile, and existing Qdrant endpoints stay visible but stop returning
+results.
+
 Quepid talks to Qdrant through a single endpoint, the collection's query API:
 
 ```

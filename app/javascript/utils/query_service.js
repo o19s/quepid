@@ -1,4 +1,4 @@
-import { isEsLikeEngine, normalizeSearchEngine } from "utils/search_engines"
+import { isEsLikeEngine, normalizeSearchEngine, TURNED_OFF_MESSAGE } from "utils/search_engines"
 
 /**
  * Helpers extracted from the live-query runtime.
@@ -172,6 +172,8 @@ export function createSearcherFromSettings({
   createSearcher
 }) {
   if (!settings?.selectedTry) return undefined
+  // The browser may call the engine directly, so the server's own checks are not enough.
+  if (settings.selectedTry.endpointEnabled === false) throw new Error(TURNED_OFF_MESSAGE)
   options = options == null ? {} : options
 
   const mapperFunctions =

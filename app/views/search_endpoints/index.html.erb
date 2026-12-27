@@ -1,8 +1,10 @@
 <%= page_header "Search Endpoints" do %>
   <div class="btn-toolbar gap-2 mb-2 mb-md-0">
     <%= page_create_button 'New Search Endpoint', new_search_endpoint_path %>
-    <%= link_to new_mapper_wizard_path, class: "btn btn-sm btn-outline-secondary" do %>
-      <i class="bi bi-stars" aria-hidden="true"></i> New SearchAPI with Mapper Wizard
+    <% if SearchEngine.enabled?('searchapi') %>
+      <%= link_to new_mapper_wizard_path, class: "btn btn-sm btn-outline-secondary" do %>
+        <i class="bi bi-stars" aria-hidden="true"></i> New SearchAPI with Mapper Wizard
+      <% end %>
     <% end %>
   </div>
 <% end %>
@@ -48,6 +50,9 @@ Search Endpoints represents a search engine (or API!) that is receiving queries 
                   <%= image_tag "#{search_endpoint.mapper_based_search_engine&.id || search_endpoint.search_engine}-icon.png", size:'32x32', class:'rounded-circle', alt:'' %>
                 <% end %>
                 <%= search_endpoint.mapper_based_search_engine&.name || search_endpoint.search_engine %>
+                <% unless search_endpoint.search_engine_enabled? %>
+                  <span class="badge bg-warning text-dark" title="<%= SearchEngine::TURNED_OFF_MESSAGE %>">Turned off</span>
+                <% end %>
               </td>
               <td><small><%= search_endpoint.endpoint_url %></small></td>
               <td>

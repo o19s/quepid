@@ -233,7 +233,7 @@ See [Qdrant setup and request examples](../endpoints_qdrant.md).
 
 ### 7.14 PostgreSQL preset: TLS default, credentials, case search and background run
 
-Needs `POSTGRES_SEARCH_ENABLED=true` (restart the server), a PostgreSQL database with the
+Needs **PostgreSQL search** on under Admin > Search Engines (14.15), a PostgreSQL database with the
 `movies` table from [the PostgreSQL guide](../endpoints_postgresql.md), a read-only role, and
 an admin proxy allowlist entry for the database host.
 

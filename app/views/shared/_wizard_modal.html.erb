@@ -39,6 +39,7 @@
           <summary class="wizard-endpoint-panel-heading">Create a new Search Endpoint</summary>
           <div class="wizard-endpoint-panel-body">
           <p class="visually-hidden" id="wizardEngineLabel">Search engine</p>
+          <p class="alert alert-warning" data-wizard-when="no-engines" hidden>All search engines are turned off. Ask your Quepid administrator to turn one on.</p>
           <div class="wizard-engine-tiles" role="radiogroup" aria-labelledby="wizardEngineLabel">
             <div class="wizard-engine-row">
               <%= render 'shared/wizard_engine_tile', engine: 'solr' %>

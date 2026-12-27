@@ -3,6 +3,7 @@
 json.mapper_based_search_engines @mapper_based_search_engines do |engine|
   json.id engine.id
   json.name engine.name
+  json.enabled engine.enabled?
   json.logo engine.logo
   json.search_engine engine.search_engine
   json.api_method engine.api_method

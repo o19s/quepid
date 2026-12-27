@@ -2,7 +2,7 @@ import { Controller } from "@hotwired/stimulus"
 import { openDynamicModal } from "utils/dynamic_modal"
 import { snapshotDocument } from "stores/query_documents_store"
 import { getCoreCapabilities } from "utils/core_capability_access"
-import { isEsLikeEngine, searchEngineLabel } from "utils/search_engines"
+import { isEsLikeEngine, searchEngineLabel, TURNED_OFF_MESSAGE } from "utils/search_engines"
 import { fromTextArea } from "modules/editor"
 import { withStatusMessages } from "controllers/status_message_behavior"
 
@@ -123,7 +123,10 @@ export default class extends withStatusMessages(Controller) {
       console.error("missing-documents: operation failed", error)
       const message = document.createElement("div")
       this.showStatusMessage(message, {
-        message: `Unable to ${action}. Please try again.`,
+        message:
+          error?.message === TURNED_OFF_MESSAGE
+            ? TURNED_OFF_MESSAGE
+            : `Unable to ${action}. Please try again.`,
         className: "alert alert-danger"
       })
       this.statusTarget.replaceChildren(message)

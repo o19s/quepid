@@ -11,6 +11,9 @@
       <%= image_tag "#{search_endpoint.mapper_based_search_engine&.id || search_endpoint.search_engine}-icon.png", size:'32x32', class:'rounded-circle', alt:'' %>
     <% end %>
     <%= search_endpoint.mapper_based_search_engine&.name || search_endpoint.search_engine %>
+    <% unless search_endpoint.search_engine_enabled? %>
+      <span class="badge bg-warning text-dark" title="<%= SearchEngine::TURNED_OFF_MESSAGE %>">Turned off</span>
+    <% end %>
   </p>
 
   <p>

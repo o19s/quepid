@@ -4,6 +4,7 @@ require 'ipaddr'
 
 class ProxyController < ApplicationController
   before_action :require_login
+  before_action :require_enabled_search_engine, only: [ :fetch ]
   before_action :validate_proxy_url!, only: [ :fetch ]
   skip_before_action :verify_authenticity_token, only: [ :fetch ]
 
@@ -106,10 +107,20 @@ class ProxyController < ApplicationController
   end
 
   def lookup_search_endpoint_credentials
-    return nil unless current_user.present? && params[:search_endpoint_id].present?
+    requested_search_endpoint&.basic_auth_credential
+  end
 
-    search_endpoint = current_user.search_endpoints_involved_with.find_by(id: params[:search_endpoint_id])
-    search_endpoint&.basic_auth_credential
+  def requested_search_endpoint
+    return nil unless current_user.present? && params[:search_endpoint_id].present?
+    return @requested_search_endpoint if defined?(@requested_search_endpoint)
+
+    @requested_search_endpoint = current_user.search_endpoints_involved_with.find_by(id: params[:search_endpoint_id])
+  end
+
+  def require_enabled_search_engine
+    return if requested_search_endpoint.nil? || requested_search_endpoint.search_engine_enabled?
+
+    render json: { proxy_error: SearchEngine::TURNED_OFF_MESSAGE }, status: :forbidden
   end
 
   def rack_header? header_name

@@ -164,6 +164,28 @@ class ProxyControllerTest < ActionDispatch::IntegrationTest
     assert_response :success
   end
 
+  test 'refuses an endpoint whose search engine is turned off' do
+    endpoint = SearchEndpoint.create!(
+      endpoint_url:                  'http://solr.quepidapp.com:8983/solr/statedecoded/select',
+      search_engine:                 'searchapi',
+      mapper_based_search_engine_id: 'qdrant',
+      api_method:                    'GET',
+      proxy_requests:                true,
+      owner:                         user
+    )
+    stub_request(:get, endpoint.endpoint_url).with(query: { q: 'test' }).to_return(status: 200, body: '{}')
+    request_params = { url: endpoint.endpoint_url, search_endpoint_id: endpoint.id, q: 'test' }
+
+    AppSetting.current.update!(searchapi_enabled: false)
+    get proxy_fetch_url params: request_params
+    assert_response :success
+
+    AppSetting.current.update!(qdrant_enabled: false)
+    get proxy_fetch_url params: request_params
+    assert_response :forbidden
+    assert_equal SearchEngine::TURNED_OFF_MESSAGE, response.parsed_body['proxy_error']
+  end
+
   # Runs against the test database's own server, so only when the suite runs on PostgreSQL.
   test 'answers a postgresql URL with rows, using the endpoint credentials and the sslmode split off the URL' do
     url = postgres_test_url

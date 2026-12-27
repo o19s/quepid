@@ -4,6 +4,7 @@ import { isEsLikeEngine } from "utils/search_engines"
 function mapSearchEndpoint(data) {
   return {
     id: data.search_endpoint_id,
+    enabled: data.enabled,
     name: data.name,
     searchEngine: data.search_engine,
     endpointUrl: data.endpoint_url,

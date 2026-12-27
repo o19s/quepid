@@ -27,6 +27,7 @@ json.basic_auth_credential try.search_endpoint&.api_basic_auth_credential
 json.mapper_code    try.search_endpoint&.mapper_code
 json.proxy_requests try.search_endpoint&.proxy_requests
 json.endpoint_archived try.search_endpoint&.archived
+json.endpoint_enabled try.search_endpoint&.search_engine_enabled?
 json.requests_per_minute try.search_endpoint&.requests_per_minute
 
 # json.search_endpoint_options  try.search_endpoint&.options

@@ -142,6 +142,41 @@ test.describe("admin namespace", () => {
       .click()
     await expect(page.locator("#managed-entries tbody tr", { hasText: note })).toHaveCount(0)
   })
+
+  for (const label of ["PostgreSQL search", "Qdrant"]) {
+    test(`admin switch "${label}" saves at once after a confirmation`, async ({ page }) => {
+      await loginAs(page, ADMIN_EMAIL, ADMIN_PASSWORD)
+      await page.goto("admin/search_engines")
+
+      const toggle = page.getByLabel(label, { exact: true })
+      const dialog = page.locator("#confirmModal")
+      const original = await toggle.isChecked()
+      const turn = async (enabled: boolean): Promise<void> => {
+        await page.goto("admin/search_engines")
+        if ((await toggle.isChecked()) === enabled) return
+        await toggle.click()
+        await dialog.getByRole("button", { name: "Confirm", exact: true }).click()
+        await expect(toggle).toBeChecked({ checked: enabled })
+        await page.reload()
+        await expect(toggle).toBeChecked({ checked: enabled })
+      }
+
+      try {
+        await turn(true)
+
+        await toggle.click()
+        await dialog.getByRole("button", { name: "Cancel", exact: true }).click()
+        await expect(dialog).toBeHidden()
+        await expect(toggle).toBeChecked()
+        await page.reload()
+        await expect(toggle).toBeChecked()
+
+        await turn(false)
+      } finally {
+        await turn(original)
+      }
+    })
+  }
 })
 
 test.afterAll(async ({ browser }) => {

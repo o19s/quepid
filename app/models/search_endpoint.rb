@@ -89,6 +89,10 @@ class SearchEndpoint < ApplicationRecord
     MapperBasedSearchEngine.find(mapper_based_search_engine_id)
   end
 
+  def search_engine_enabled?
+    SearchEngine.enabled?(mapper_based_search_engine_id.presence || search_engine)
+  end
+
   def mark_archived
     self.archived = true
   end

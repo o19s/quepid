@@ -58,6 +58,15 @@ class MapperBasedSearchEngineTest < ActiveSupport::TestCase
   describe 'the Qdrant definition' do
     let(:qdrant) { MapperBasedSearchEngine.find('qdrant') }
 
+    it 'is offered unless turned off, and stays findable for existing endpoints' do
+      assert_predicate qdrant, :enabled?
+
+      AppSetting.current.update!(qdrant_enabled: false)
+
+      assert_not MapperBasedSearchEngine.find('qdrant').enabled?
+      assert_predicate MapperBasedSearchEngine.find('vespa'), :enabled?
+    end
+
     # Qdrant's /points/query response carries no total, so numberOfResultsMapper can only
     # report the docs already on screen and "Peek at the next page" can never light up.
     # Naming the pagination params would also make splainer-search inject them as strings,
@@ -98,11 +107,9 @@ class MapperBasedSearchEngineTest < ActiveSupport::TestCase
   describe 'the PostgreSQL definition' do
     let(:postgresql) { MapperBasedSearchEngine.find('postgresql') }
 
-    it 'is left out when POSTGRES_SEARCH_ENABLED is off' do
-      with_postgres_search_enabled(false) do
-        assert_nil MapperBasedSearchEngine.find('postgresql')
-        assert MapperBasedSearchEngine.find('qdrant')
-      end
+    it 'is offered only when PostgreSQL search is on' do
+      assert_predicate postgresql, :enabled?
+      with_postgres_search_enabled(false) { assert_not postgresql.enabled? }
     end
 
     it 'always proxies, since only Quepid can open the database connection' do

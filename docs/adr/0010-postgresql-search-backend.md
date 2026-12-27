@@ -63,11 +63,13 @@ return an `id` column, which becomes the document id. There is no total, so no n
 and no "Already Rated Documents" lookup, because building one would need the table name, which
 only the case's SQL knows.
 
-**6. The preset is off by default.** `POSTGRES_SEARCH_ENABLED=true` turns it on. Anyone who can
+**6. The preset is off by default.** An administrator turns it on under Admin > Search Engines (`AppSetting`). Anyone who can
 use a PostgreSQL endpoint can run any `SELECT` its role allows (see §4), so an installation opts
-in rather than finding it already offered. When off, `MapperBasedSearchEngine.all` leaves the
-preset out and `PostgresSearchService.handles?` is false, so the proxy and `HttpClientService`
-treat `postgres://` URLs like any other non-HTTP URL and refuse them.
+in rather than finding it already offered. When off, the wizard doesn't
+offer the preset (`MapperBasedSearchEngine#enabled?`) and `PostgresSearchService.handles?` is false, so the proxy and `HttpClientService`
+treat `postgres://` URLs like any other non-HTTP URL and refuse them. As with every engine that is
+off, its existing endpoints stay visible, marked "Turned off", and searches through them are refused
+(`SearchEndpoint#search_engine_enabled?`).
 
 ## 3. Options considered
 

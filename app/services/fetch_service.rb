@@ -364,6 +364,7 @@ class FetchService
   def make_request atry, query
     return mock_response if @options[:fake_mode]
     return handle_missing_endpoint(atry) if atry.search_endpoint.nil?
+    return create_error_response(SearchEngine::TURNED_OFF_MESSAGE) unless atry.search_endpoint.search_engine_enabled?
 
     setup_connection(atry.search_endpoint)
     response = execute_request(atry, query)

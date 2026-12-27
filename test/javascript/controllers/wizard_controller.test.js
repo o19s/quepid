@@ -188,7 +188,7 @@ describe("WizardController", () => {
         apiMethod: "JSONP",
         proxyRequests: false
       })
-      expect(controller.proxyEndpointError()).toBeNull()
+      expect(controller.existingEndpointError()).toBeNull()
     })
 
     it("saves a compatible existing endpoint by its original ID after a rejected selection", async () => {
@@ -1054,7 +1054,7 @@ describe("WizardController", () => {
       expect(controller.endpointSelectTarget.disabled).toBe(false)
     })
 
-    it("adds a logo tile per mapper-based engine after the ERB-rendered built-ins without duplicating them on reopen", () => {
+    it("adds a logo tile per mapper-based engine, hidden when turned off, after the ERB-rendered built-ins without duplicating them on reopen", () => {
       const controller = mount()
       const row = document.createElement("div")
       row.innerHTML = `<label class="wizard-engine-tile"><input value="vectara"><img alt="Vectara"></label>`
@@ -1065,7 +1065,10 @@ describe("WizardController", () => {
         hasMapperEnginesTarget: true,
         engineTileTemplateTarget: template,
         hasEngineTileTemplateTarget: true,
-        mapperEngines: [{ id: "vespa", name: "Vespa", logo: "vespa" }]
+        mapperEngines: [
+          { id: "vespa", name: "Vespa", logo: "vespa", enabled: true },
+          { id: "qdrant", name: "Qdrant", logo: "qdrant", enabled: false }
+        ]
       })
 
       controller.renderEndpointChoices()
@@ -1074,11 +1077,18 @@ describe("WizardController", () => {
       const tiles = [...row.querySelectorAll("label")].map((label) => {
         const input = label.querySelector("input")
         const img = label.querySelector("img")
-        return [input.value, input.getAttribute("aria-label"), img.getAttribute("src"), img.alt]
+        return [
+          input.value,
+          input.getAttribute("aria-label"),
+          img.getAttribute("src"),
+          img.alt,
+          label.hidden && input.disabled
+        ]
       })
       expect(tiles).toEqual([
-        ["vectara", null, null, "Vectara"],
-        ["vespa", "Vespa", "images/vespa.png", "Vespa"]
+        ["vectara", null, null, "Vectara", false],
+        ["vespa", "Vespa", "images/vespa.png", "Vespa", false],
+        ["qdrant", "Qdrant", "images/qdrant.png", "Qdrant", true]
       ])
     })
 
@@ -1144,6 +1154,32 @@ describe("WizardController", () => {
 
       expect(controller.endpointMode).toBe("new")
       expect(controller.settings.searchEndpointId).toBeNull()
+    })
+
+    it.each([
+      ["es", "falls back to the first enabled engine", { solr: true, es: false, os: false }],
+      ["solr", "keeps an enabled engine", { solr: false, es: false, os: false }],
+      ["solr", "changes nothing when every engine is off", { solr: true, es: true, os: true }]
+    ])("selects %s: %s when Create a new Search Endpoint is opened", (expected, _, disabled) => {
+      const controller = withPanels(mount({ step: STEPS.endpoint }))
+      controller.settings.searchEnginePreset = "solr"
+      controller.engineOptionTargets = Object.entries(disabled).map(([value, off]) => {
+        const radio = document.createElement("input")
+        Object.assign(radio, { type: "radio", value, disabled: off })
+        radio.dataset.wizardField = "searchEnginePreset"
+        return radio
+      })
+      controller.createPanelTarget.open = true
+
+      controller.endpointPanelToggled()
+
+      expect(controller.settings.searchEnginePreset).toBe(expected)
+      const allOff = Object.values(disabled).every(Boolean)
+      expect(controller.conditions()).toMatchObject({
+        "no-engines": allOff,
+        live: !allOff,
+        "can-validate": !allOff
+      })
     })
 
     it("sends existingSearchEndpoint on a protocol reload from the existing panel, and reopens that panel", () => {

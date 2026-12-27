@@ -80,11 +80,12 @@ module ActiveSupport
     end
 
     def with_postgres_search_enabled value
-      original = Rails.application.config.postgres_search_enabled
-      Rails.application.config.postgres_search_enabled = value
+      setting = AppSetting.current
+      original = setting.postgresql_enabled
+      setting.update!(postgresql_enabled: value)
       yield
     ensure
-      Rails.application.config.postgres_search_enabled = original
+      setting.update!(postgresql_enabled: original)
     end
 
     # A job row as Solid Queue keeps it while queued (the test adapter writes none), for checks that

@@ -27,4 +27,16 @@ module SearchEngine
   def self.select_options
     LABELS.map { |id, label| [ label, id ] }
   end
+
+  TURNED_OFF_MESSAGE = 'This search engine is turned off. Ask your Quepid administrator to turn it on.'
+
+  # Whether searches on it may run (Admin > Search Engines).
+  def self.enabled? id
+    AppSetting.current.search_engine_enabled?(id)
+  end
+
+  # Options for an endpoint form: the engines that are on, plus the one the endpoint already uses.
+  def self.enabled_options current
+    select_options.select { |_label, id| id == current || enabled?(id) }
+  end
 end

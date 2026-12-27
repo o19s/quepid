@@ -11,7 +11,7 @@ import { parseCsv } from "utils/csv"
 import { persistQueries } from "utils/query_lifecycle"
 import { importSnapshotsToCase } from "utils/snapshot_import"
 import { getQuepidRootUrl } from "utils/quepid_root"
-import { normalizeSearchEngine } from "utils/search_engines"
+import { normalizeSearchEngine, TURNED_OFF_MESSAGE } from "utils/search_engines"
 import {
   addUniqueQuery,
   buildFieldSpec,
@@ -199,7 +199,20 @@ export default class extends Controller {
       this.settings.searchEndpointId = null
       this.clearValidation()
     }
+    if (mode === "new") this.pickEnabledEngine()
     this.render()
+  }
+
+  enabledEngineOptions() {
+    return this.engineOptionTargets.filter((option) => !option.disabled)
+  }
+
+  // The preselected engine (Solr, or a previously chosen endpoint's) may be turned off by an administrator.
+  pickEnabledEngine() {
+    const enabled = this.enabledEngineOptions()
+    if (!enabled.length || enabled.some((o) => o.value === this.settings?.searchEnginePreset))
+      return
+    this.updateSetting({ target: enabled[0] })
   }
 
   forceProxyIfRequired() {
@@ -208,12 +221,13 @@ export default class extends Controller {
     if (this.settings.apiMethod === "JSONP") this.settings.apiMethod = "GET"
   }
 
-  proxyEndpointError(endpoint) {
-    if (!this.proxyRequiredValue) return null
+  existingEndpointError(endpoint) {
     if (!endpoint && !this.settings?.searchEndpointId) return null
     endpoint ||= this.searchEndpoints.find(
       (item) => String(item.id) === String(this.settings.searchEndpointId)
     )
+    if (endpoint?.enabled === false) return TURNED_OFF_MESSAGE
+    if (!this.proxyRequiredValue) return null
     if (endpoint?.proxyRequests === true && endpoint.apiMethod !== "JSONP") return null
 
     return "This existing search endpoint must have proxying enabled and use a non-JSONP API method. Edit the endpoint first, or choose a search engine to configure a new endpoint."
@@ -311,7 +325,7 @@ export default class extends Controller {
   selectEndpoint(event) {
     const endpoint = this.searchEndpoints.find((item) => String(item.id) === event.target.value)
     if (!endpoint) return
-    const proxyError = this.proxyEndpointError(endpoint)
+    const proxyError = this.existingEndpointError(endpoint)
     if (proxyError) return this.fail(proxyError)
     this.clearValidation()
     this.fieldsEdited = false
@@ -357,7 +371,7 @@ export default class extends Controller {
 
   async validate(justValidate = false) {
     this.clearValidation()
-    const proxyError = this.proxyEndpointError()
+    const proxyError = this.existingEndpointError()
     if (proxyError) return this.fail(proxyError)
     if (this.tlsMismatch()) return this.render()
     this.setBusy(true)
@@ -584,7 +598,7 @@ export default class extends Controller {
   async finish(event) {
     event?.preventDefault()
     if (this.saving) return
-    const proxyError = this.proxyEndpointError()
+    const proxyError = this.existingEndpointError()
     if (proxyError) return this.fail(proxyError)
     this.saving = true
     this.render()
@@ -657,7 +671,9 @@ export default class extends Controller {
       this.mapperEnginesTarget.append(
         ...this.mapperEngines.map((engine) => {
           const tile = this.engineTileTemplateTarget.content.firstElementChild.cloneNode(true)
+          tile.hidden = !engine.enabled
           const radio = tile.querySelector("input")
+          radio.disabled = !engine.enabled
           radio.value = engine.id
           radio.setAttribute("aria-label", engine.name)
           const logo = tile.querySelector("img")
@@ -692,15 +708,19 @@ export default class extends Controller {
     const tls = this.tlsMismatch()
     const mapperRequired = settings.searchEnginePreset === "searchapi" && !settings.searchEndpointId
     const pattern = (settings.queryParams || "").trim()
+    const noEngines = this.engineOptionTargets.length > 0 && !this.enabledEngineOptions().length
+    // With every engine off there is nothing to set up a new endpoint with.
+    const usable = !noEngines || Boolean(settings.searchEndpointId)
     return {
-      live: engine !== "static",
-      static: engine === "static",
+      live: usable && engine !== "static",
+      static: usable && engine === "static",
       solr: engine === "solr",
       es: engine === "es",
       os: engine === "os",
       searchapi: engine === "searchapi",
-      "mapper-required": mapperRequired,
-      "can-validate": !mapperRequired && !tls,
+      "mapper-required": usable && mapperRequired,
+      "no-engines": noEngines,
+      "can-validate": usable && !mapperRequired && !tls,
       "can-ping": !tls,
       "selected-searchapi": Boolean(settings.searchEndpointId) && engine === "searchapi",
       "test-query-required": this.testQueryRequired(),

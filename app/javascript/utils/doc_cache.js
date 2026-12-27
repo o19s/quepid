@@ -1,3 +1,5 @@
+import { TURNED_OFF_MESSAGE } from "utils/search_engines"
+
 export function createDocCache({ resolver, proxyUrlFor, log = console }) {
   let resolveDocs = resolver
   let docCache = {}
@@ -41,6 +43,10 @@ export function createDocCache({ resolver, proxyUrlFor, log = console }) {
     const cache = cacheFor(scope)
     const docIds = Object.keys(cache).filter((docId) => cache[docId] === null)
     if (!docIds.length) return Promise.resolve()
+
+    // A scoped lookup reads a stored snapshot from Quepid itself, not from the search engine.
+    if (scope == null && settings.selectedTry?.endpointEnabled === false)
+      return Promise.resolve(new Error(TURNED_OFF_MESSAGE))
 
     const resolvedSettings = { ...settings }
     if (resolvedSettings.proxyRequests === true) {

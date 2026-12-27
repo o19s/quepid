@@ -1,0 +1,22 @@
+# == Schema Information
+#
+# Table name: app_settings
+#
+#  id                 :bigint           not null, primary key
+#  algolia_enabled    :boolean          default(TRUE), not null
+#  es_enabled         :boolean          default(TRUE), not null
+#  os_enabled         :boolean          default(TRUE), not null
+#  postgresql_enabled :boolean          default(FALSE), not null
+#  qdrant_enabled     :boolean          default(TRUE), not null
+#  searchapi_enabled  :boolean          default(TRUE), not null
+#  solr_enabled       :boolean          default(TRUE), not null
+#  static_enabled     :boolean          default(TRUE), not null
+#  vectara_enabled    :boolean          default(TRUE), not null
+#  vespa_enabled      :boolean          default(TRUE), not null
+#  created_at         :datetime         not null
+#  updated_at         :datetime         not null
+#
+
+# Tests run with PostgreSQL search on unless they turn it off.
+current:
+  postgresql_enabled: true

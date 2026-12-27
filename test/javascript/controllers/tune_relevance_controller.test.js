@@ -685,6 +685,19 @@ describe("TuneRelevanceController", () => {
       }
     )
 
+    it("refuses to switch to an endpoint whose engine is turned off", () => {
+      const { controller, settings } = mount()
+      controller.searchEndpoints = [{ ...endpoint, enabled: false }]
+      vi.spyOn(controller, "showError").mockImplementation(() => {})
+      vi.spyOn(controller, "populateEndpoints").mockImplementation(() => {})
+
+      controller.updateEndpoint({ target: { value: "9" } })
+
+      expect(controller.showError).toHaveBeenCalledWith(expect.stringContaining("is turned off"))
+      expect(controller.populateEndpoints).toHaveBeenCalled()
+      expect(settings.searchEndpointId).toBeUndefined()
+    })
+
     it("ignores a selection that matches no endpoint", () => {
       const { controller, settings } = mount()
       controller.searchEndpoints = [endpoint]

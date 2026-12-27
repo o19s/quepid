@@ -35,6 +35,8 @@ class SearchEndpointsController < ApplicationController
   end
 
   def clone
+    return redirect_to search_endpoints_path, alert: "#{@search_endpoint.fullname} can't be cloned. #{SearchEngine::TURNED_OFF_MESSAGE}" unless @search_endpoint.search_engine_enabled?
+
     @cloned_from_id = @search_endpoint.id
     @search_endpoint = @search_endpoint.dup
     @search_endpoint.name = "Clone of #{@search_endpoint.name}"
@@ -54,6 +56,11 @@ class SearchEndpointsController < ApplicationController
     @search_endpoint.owner = @current_user
     TeamSharing.new(current_user).assign_teams(@search_endpoint, search_endpoint_params[:team_ids])
     restore_cloned_credential
+
+    unless @search_endpoint.search_engine_enabled?
+      @search_endpoint.errors.add(:base, SearchEngine::TURNED_OFF_MESSAGE)
+      return render :new, status: :unprocessable_content
+    end
 
     flash[:notice] = 'Search Endpoint was successfully created.' if @search_endpoint.save
     respond_with(@search_endpoint)

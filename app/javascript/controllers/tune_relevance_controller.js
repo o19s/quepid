@@ -19,7 +19,7 @@ import {
   mapQueryParamsSettings
 } from "utils/tune_relevance"
 import coreFlash from "utils/core_flash"
-import { normalizeSearchEngine, searchEngineLabel } from "utils/search_engines"
+import { normalizeSearchEngine, searchEngineLabel, TURNED_OFF_MESSAGE } from "utils/search_engines"
 import { parseCustomHeaders, searchApiValidationArgs } from "utils/wizard_contracts"
 import { isSameId } from "utils/record_identity"
 
@@ -59,6 +59,7 @@ export default class extends Controller {
     "endpointUrl",
     "endpointIcon",
     "endpointArchived",
+    "endpointTurnedOff",
     "esTemplateWarning",
     "tlsWarning",
     "tlsProtocol",
@@ -407,6 +408,7 @@ export default class extends Controller {
   async discoverDisplayedFields() {
     const key = this.displayedFieldsEndpointKey()
     if (this.displayedFieldsLookupKey === key) return
+    if (this.settings.endpointEnabled === false) return
     this.displayedFieldsLookupKey = key
     this.fieldDiscoveryStatus("Finding available fields…")
     try {
@@ -497,6 +499,8 @@ export default class extends Controller {
     }
     if (this.hasEndpointArchivedTarget)
       this.endpointArchivedTarget.hidden = !selected.endpointArchived
+    if (this.hasEndpointTurnedOffTarget)
+      this.endpointTurnedOffTarget.hidden = selected.endpointEnabled !== false
     if (this.hasEndpointMoreLinkTarget) {
       this.endpointMoreLinkTarget.hidden = !selected.searchEndpointId
       setLinkHref(
@@ -611,9 +615,14 @@ export default class extends Controller {
   updateEndpoint(event) {
     const endpoint = this.searchEndpoints.find((item) => isSameId(item.id, event.target.value))
     if (!endpoint) return
+    if (endpoint.enabled === false && !isSameId(endpoint.id, this.settings.searchEndpointId)) {
+      this.showError(TURNED_OFF_MESSAGE)
+      return this.populateEndpoints()
+    }
     const selectedEndpointSettings = {
       ...endpointSettings(endpoint),
-      mapperBasedSearchEngineId: endpoint.mapperBasedSearchEngineId
+      mapperBasedSearchEngineId: endpoint.mapperBasedSearchEngineId,
+      endpointEnabled: endpoint.enabled
     }
     this.settings.applyEndpoint({ ...selectedEndpointSettings, endpointName: endpoint.name })
     this.refresh()

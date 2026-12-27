@@ -7,9 +7,10 @@ PostgreSQL has no HTTP search API, so the Quepid server connects to the database
 browser sends each query to Quepid, which runs it against the database, so the PostgreSQL preset
 always proxies requests. Only the Quepid server needs to be able to reach the database.
 
-**The preset is off by default.** Your Quepid administrator turns it on by setting
-`POSTGRES_SEARCH_ENABLED=true`. When it is off, the wizard doesn't show the PostgreSQL tile,
-and existing PostgreSQL endpoints stop returning results.
+**The preset is off by default.** Your Quepid administrator turns it on with
+**PostgreSQL search** under Admin > Search Engines; no restart is needed. When it is off,
+the wizard doesn't show the PostgreSQL tile, and existing PostgreSQL endpoints stay visible
+but stop returning results.
 
 ## Connecting
 

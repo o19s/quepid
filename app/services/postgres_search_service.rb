@@ -18,14 +18,14 @@ class PostgresSearchService
   MAX_ROWS = 1000
   STATEMENT_TIMEOUT = '10s'
 
-  # When disabled (POSTGRES_SEARCH_ENABLED), postgres:// URLs fall through to the HTTP checks,
-  # which refuse them.
+  # When an administrator has it off (Admin > Search Engines), postgres:// URLs fall through to the HTTP
+  # checks, which refuse them.
   def self.enabled?
-    Rails.application.config.postgres_search_enabled
+    AppSetting.current.postgresql_enabled?
   end
 
   def self.handles? uri
-    enabled? && SCHEMES.include?(uri.scheme)
+    SCHEMES.include?(uri.scheme) && enabled?
   end
 
   def initialize uri, credentials: nil, sslmode: nil

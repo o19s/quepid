@@ -1094,7 +1094,7 @@ parts:
         last_run: 2026-11-26T11:36:00Z
         result: pass
         notes: "Covered live in Chrome on Current :3000 with POSTGRES_SEARCH_ENABLED=true, against the pgvector container's pg_hybrid_demo (TLS off) through the existing 'pgvector' host allowlist entry, as a read-only role 'quepid reader'. Wizard: PostgreSQL tile, postgresql:// tip, Proxy on; ping without sslmode failed ('server does not support SSL, but SSL was required'), with ?sslmode=disable it passed; fields prefilled; queries star/finding matched the same SQL run in psql, in order. Case page used search_endpoint_id (stored credential). Try 2 with ILIKE SQL ending in a -- comment worked. Background rerun wrote snapshot 50 with the try's results. Proxy calls from the page: URL-encoded user/password logged in, root refused as superuser, a second statement refused. Not covered live: rating, Missing Documents, flag-off behaviour (Rails tests), cleanup of case 35 and endpoint 18."
-        paths: ["app/services/postgres_search_service.rb", "app/services/http_client_service.rb", "app/controllers/proxy_controller.rb", "app/models/mapper_based_search_engine.rb", "db/mapper_based_search_engines/postgresql.js", "config/initializers/customize_quepid.rb", "docs/endpoints_postgresql.md"]
+        paths: ["app/services/postgres_search_service.rb", "app/services/http_client_service.rb", "app/controllers/proxy_controller.rb", "app/models/mapper_based_search_engine.rb", "db/mapper_based_search_engines/postgresql.js", "app/models/app_setting.rb", "docs/endpoints_postgresql.md"]
 
   "08":
     file: 08-scorers.md
@@ -2015,6 +2015,12 @@ parts:
         result: pass
         notes: "Covered live on Current :3000 after the ENV allowlist removal (1b6a5130b) as quepid+admin: page shows the updated warning and one Proxy Allowlist Entries card, no ENV section. Added 172.18.0.2 via the form (normalized to /32, note and Added/Last changed attribution); 10.0.0.0/8 (with the new add-narrower-entries hint), 127.0.0.1, 0.0.0.0/16, 169.254.169.254, 10.0.0.0/99, host *.internal and a duplicate all 422; edit to 127.0.0.1 showed the loopback error and left the entry unchanged; edit to 172.18.0.3/32 with a new note saved; deleted via the confirm modal (other two disposable entries deleted by direct DELETE). One [proxy_allowlist] log line per create/update (old -> new)/delete. Pre-existing 10.20.5.0/24 and fd00::/48 untouched. Not covered live: flag-off 404 and hidden link, second-admin edit, non-admin redirect (Rails tests)."
         paths: ["app/controllers/admin/proxy_allowlist_entries_controller.rb", "app/views/admin/proxy_allowlist_entries/", "app/models/proxy_allowlist_entry.rb", "app/services/proxy_allowlist.rb", "app/views/layouts/_admin_sidebar.html.erb", "db/migrate/20261105120000_create_proxy_allowlist_entries.rb", "test/playwright/admin.spec.ts"]
+      "14.15":
+        title: "Search engine switches"
+        last_run: null
+        result: null
+        notes: ""
+        paths: ["app/controllers/admin/search_engines_controller.rb", "app/views/admin/search_engines/show.html.erb", "app/views/layouts/_admin_sidebar.html.erb", "app/models/app_setting.rb", "app/models/search_engine.rb", "app/views/shared/_wizard_engine_tile.html.erb", "app/views/search_endpoints/_form.html.erb", "app/views/search_endpoints/index.html.erb", "app/services/postgres_search_service.rb", "app/models/mapper_based_search_engine.rb", "app/models/search_endpoint.rb", "app/controllers/proxy_controller.rb", "app/controllers/mapper_wizards_controller.rb", "app/services/fetch_service.rb", "app/views/search_endpoints/_search_endpoint.html.erb", "app/views/teams/_search_endpoints.html.erb", "app/javascript/utils/query_service.js", "app/javascript/utils/doc_cache.js", "app/javascript/controllers/tune_relevance_controller.js", "app/javascript/modules/search_endpoint_select.js", "db/migrate/20261227120000_create_app_settings.rb", "app/javascript/controllers/wizard_controller.js", "app/javascript/utils/mapper_search_runtime.js", "test/playwright/admin.spec.ts"]
 
   "15":
     file: 15-global-navigation-and-notebooks.md

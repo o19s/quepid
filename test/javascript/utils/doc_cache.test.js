@@ -31,6 +31,20 @@ describe("createDocCache", () => {
     expect(cache.knowsDoc("one", "snapshot-1")).toBe(false)
   })
 
+  it("looks up only stored snapshots when the engine is turned off", async () => {
+    const resolver = vi.fn(() => ({ fetchDocs: () => Promise.resolve(), docs: [] }))
+    const cache = createDocCache({ resolver, proxyUrlFor: vi.fn() })
+    const settings = { selectedTry: { endpointEnabled: false } }
+    cache.addIds(["one"])
+    cache.addIds(["one"], "snapshot-1")
+
+    await cache.update(settings)
+    expect(resolver).not.toHaveBeenCalled()
+
+    await cache.update(settings, "snapshot-1")
+    expect(resolver).toHaveBeenCalledOnce()
+  })
+
   it("invalidates only the selected scope", () => {
     const cache = createDocCache({ resolver: vi.fn(), proxyUrlFor: vi.fn() })
     cache.addIds(["shared"])

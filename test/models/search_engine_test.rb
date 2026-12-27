@@ -13,4 +13,11 @@ class SearchEngineTest < ActiveSupport::TestCase
     assert_equal SearchEngine::LABELS.keys, SearchEngine.select_options.map(&:last)
     assert_includes SearchEngine.select_options, [ 'Search API', 'searchapi' ]
   end
+
+  it 'offers the engines that are on, plus the one an endpoint already uses' do
+    AppSetting.current.update!(solr_enabled: false, algolia_enabled: false)
+
+    assert_equal %w[es os vectara static searchapi], SearchEngine.enabled_options(nil).map(&:last)
+    assert_equal %w[solr es os vectara static searchapi], SearchEngine.enabled_options('solr').map(&:last)
+  end
 end

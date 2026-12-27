@@ -4,6 +4,8 @@
 
 * A new communal scorer, *XDCG@10*! nDCG compares your results with the best documents rated for the query, so a list of weak results can still score 1. XDCG compares each result with the top of the rating scale instead, so it shows how good the results are in themselves. It always scores all 10 ranks, counting missing results as 0, so a query whose only result is perfect scores 0.40. Existing installations get it through a migration. https://github.com/o19s/quepid/pull/1968 by @frutik.
 
+* Administrators choose which search engines can be used under the new Admin > Search Engines page, with one switch per engine and no restart. All are on by default except *PostgreSQL search*. When an engine is off, its existing endpoints stay visible, marked "Turned off", but searches through them fail with a message saying so. `POSTGRES_SEARCH_ENABLED` is no longer read: if you used it, turn on *PostgreSQL search* there after upgrading.
+
 ## 8.8.0 -- 2026-10-26
 
 A HUGE milestone for Quepid: the case workbench is now free of AngularJS! This release also adds on-call AI Judges, a more usable mobile interface, and performance monitoring for self-hosted installations.
