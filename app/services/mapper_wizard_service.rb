@@ -208,8 +208,13 @@ class MapperWizardService
   end
 
   def build_chat
+    # RubyLLM.context copies the global config, so clear any global OpenAI endpoint or
+    # org/project settings: the user's key must only ever go to api.openai.com.
     context = RubyLLM.context do |config|
       config.openai_api_key = @api_key
+      config.openai_api_base = nil
+      config.openai_organization_id = nil
+      config.openai_project_id = nil
     end
     context.chat(model: openai_model)
   end

@@ -613,7 +613,7 @@ class MapperWizardServiceTest < ActiveSupport::TestCase
         html_content: '<main>First</main>'
       )
     end
-    entered.pop
+    wait_for_entry(entered, t1)
     second_result = second_refine.refine_mapper(
       mapper_type:  'docsMapper',
       current_code: 'docsMapper = function(data) { return []; }',
@@ -628,6 +628,8 @@ class MapperWizardServiceTest < ActiveSupport::TestCase
 
     first_req = recorded.find { |r| r[:body].include?('FIRST_REFINE_PROMPT') }
     second_req = recorded.find { |r| r[:body].include?('SECOND_REFINE_PROMPT') }
+    assert first_req, 'No recorded request carried FIRST_REFINE_PROMPT'
+    assert second_req, 'No recorded request carried SECOND_REFINE_PROMPT'
     assert_equal 'Bearer sk-first-refine', first_req[:auth]
     assert_equal 'Bearer sk-second-refine', second_req[:auth]
 
@@ -645,7 +647,7 @@ class MapperWizardServiceTest < ActiveSupport::TestCase
     second_gen = MapperWizardService.new(api_key: 'sk-second-gen')
 
     t2 = Thread.new { first_gen.generate_mappers('<main>FIRST_GEN_HTML</main>') }
-    entered_gen.pop
+    wait_for_entry(entered_gen, t2)
     second_gen_result = second_gen.generate_mappers('<main>SECOND_GEN_HTML</main>')
     release_gen << true
     first_gen_result = t2.value
@@ -655,10 +657,22 @@ class MapperWizardServiceTest < ActiveSupport::TestCase
 
     first_gen_req = recorded.find { |r| r[:body].include?('FIRST_GEN_HTML') }
     second_gen_req = recorded.find { |r| r[:body].include?('SECOND_GEN_HTML') }
+    assert first_gen_req, 'No recorded request carried FIRST_GEN_HTML'
+    assert second_gen_req, 'No recorded request carried SECOND_GEN_HTML'
     assert_equal 'Bearer sk-first-gen', first_gen_req[:auth]
     assert_equal 'Bearer sk-second-gen', second_gen_req[:auth]
     assert_nil RubyLLM.config.openai_api_key
   ensure
     RubyLLM.config.openai_api_key = previous_key
+  end
+
+  private
+
+  # Waits for a worker thread to signal that it reached the stubbed hook. If the thread
+  # ends early (e.g. an error caught by the service), fail instead of blocking forever.
+  def wait_for_entry queue, thread
+    return if queue.pop(timeout: 5)
+
+    flunk "Worker thread never reached strip_boilerplate (alive: #{thread.alive?}, result: #{thread.alive? ? 'n/a' : thread.value.inspect})"
   end
 end
