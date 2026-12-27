@@ -929,6 +929,8 @@ action URL or proxy configuration.
 - Put `data-turbo-confirm` on the **form** for a destructive submission. With
   `button_to`, use `form: { data: { turbo_confirm: "…" } }`. Forms that explicitly
   opt out of Turbo use the `form-confirm` Stimulus controller instead.
+- When to ask for confirmation, and when a switch saves by itself, is in
+  [Design, UI and UX guidelines](docs/ui_guidelines.md#4-saving-and-confirming).
 - Shared confirmation dialogs place Confirm before Cancel. Modal dismiss buttons
   use `btn-outline-secondary`, with the same hover and focus treatment on core
   and management pages; keep action-specific labels and confirmation colors.
