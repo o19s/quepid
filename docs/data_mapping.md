@@ -1,5 +1,28 @@
 # Data Mapping
 
+## Before you build: what Quepid already has
+
+Look here before you plan a feature that needs one of these. The table lists only what is easy to
+miss or risky to get wrong; it is not a list of every model. Screens have their own table, in the
+[UI guidelines](./ui_guidelines.md#9-building-blocks).
+
+| You need to… | Use | Rule |
+| --- | --- | --- |
+| Call an LLM, embedding or search provider from the server | `Connection`, and `ConnectionProvider` for what each provider can do | Let the user choose a connection; don't ask for a URL or key again. See [ADR 0005](./adr/0005-connections-for-external-services.md) |
+| Reach the search engine a case is tuned against | `SearchEndpoint`, through the case's `Try` | It is not a `Connection`: it also holds how to query the engine and read its results |
+| Contact an address that a user entered | `ProxyAllowlist#allowed_addresses` | Check before the first request; `nil` means refuse. `LlmConnection` and `HttpClientService` don't check for you |
+| Store a password or key | `encrypts`, as in `Connection` and `SearchEndpoint` | Show it masked (`MaskableCredential`, `Connection::MASKED_SECRET`), and never put it in logs or error messages |
+| Find the records a user may see | `current_user.cases_involved_with` and the other `*_involved_with` methods; `AiJudge.for_user` for judges | Never look up an id from a request with a plain `find` |
+| Share a record with teams | `TeamSharing` | It checks access and keeps teams the user can't see |
+| Add many queries to a case, or order them | `Arrangement::List.normalize_in_order`, as `CaseImporter` does; `Query#insert_at` to place one, `#move_to` to move one | For many, set the order once at the end and then save; it only changes the records in memory |
+| Run a case's queries in the background | `RunCaseEvaluationJob` | It saves a snapshot and a score, so don't write another search loop |
+| Turn judgements into a case's ratings | `JudgementMerger`, through `RatingsManager` | Saving a judgement already starts the sync; wrap bulk changes in `JudgementSync.batch` |
+| Write a CSV | `CsvExport` | It escapes values that a spreadsheet would run as formulas |
+| Show progress of a background job | `ProgressBroadcaster` | It reaches only the owner and the record's teams |
+
+When you add something that other features should reuse, or find one that is missing here, add a row
+in the same pull request.
+
 ## Users/Teams
 
 The `User` model is a typical model used for authenticating and authorizing a user in the app.
