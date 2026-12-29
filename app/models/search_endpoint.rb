@@ -71,6 +71,7 @@ class SearchEndpoint < ApplicationRecord
   validate :validate_proxy_required_for_hidden_credentials
   validate :validate_proxy_required_for_all_endpoints
   validate :validate_mapper_code_immutable_for_preset
+  validate :validate_search_engine_enabled, if: :search_engine_changing?
 
   TEAM_SHARING_MESSAGE = 'Static File endpoints cannot be shared with teams. Share the case instead.'
 
@@ -167,6 +168,16 @@ class SearchEndpoint < ApplicationRecord
 
   def middle_truncate str, total: 30, lead: 15, trail: 15
     str.truncate(total, omission: "#{str.first(lead)}...#{str.last(trail)}")
+  end
+
+  def search_engine_changing?
+    new_record? || will_save_change_to_search_engine? || will_save_change_to_mapper_based_search_engine_id?
+  end
+
+  # An engine that is off (Admin > Search Engines) can't be chosen for a new endpoint or switched to.
+  # Existing endpoints already on it can still be edited otherwise.
+  def validate_search_engine_enabled
+    errors.add(:base, SearchEngine::TURNED_OFF_MESSAGE) unless search_engine_enabled?
   end
 
   def validate_proxy_requests_api_method

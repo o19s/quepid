@@ -97,6 +97,36 @@ class SearchEndpointTest < ActiveSupport::TestCase
     end
   end
 
+  describe 'engines that are turned off' do
+    before { AppSetting.current.update!(solr_enabled: false, vespa_enabled: false) }
+
+    it 'cannot be chosen for a new endpoint' do
+      endpoint = SearchEndpoint.new(search_engine: 'solr', api_method: 'GET', endpoint_url: 'http://solr.example/select')
+      assert_not endpoint.valid?
+      assert_includes endpoint.errors[:base], SearchEngine::TURNED_OFF_MESSAGE
+    end
+
+    it 'cannot be chosen through a mapper-based preset' do
+      endpoint = SearchEndpoint.new(search_engine: 'searchapi', mapper_based_search_engine_id: 'vespa',
+                                    api_method: 'GET', endpoint_url: 'http://vespa.example/search/')
+      assert_not endpoint.valid?
+      assert_includes endpoint.errors[:base], SearchEngine::TURNED_OFF_MESSAGE
+    end
+
+    it 'cannot be switched to' do
+      endpoint = search_endpoints(:es_try)
+      endpoint.search_engine = 'solr'
+      assert_not endpoint.valid?
+      assert_includes endpoint.errors[:base], SearchEngine::TURNED_OFF_MESSAGE
+    end
+
+    it 'still lets existing endpoints on it be edited' do
+      endpoint = search_endpoints(:one)
+      assert_equal 'solr', endpoint.search_engine
+      assert endpoint.update(name: 'Renamed while off')
+    end
+  end
+
   describe 'proxy' do
     let(:jsonp_endpoint) { search_endpoints(:for_shared_team_case) }
     it 'prevents JSONP being used' do

@@ -57,11 +57,6 @@ class SearchEndpointsController < ApplicationController
     TeamSharing.new(current_user).assign_teams(@search_endpoint, search_endpoint_params[:team_ids])
     restore_cloned_credential
 
-    unless @search_endpoint.search_engine_enabled?
-      @search_endpoint.errors.add(:base, SearchEngine::TURNED_OFF_MESSAGE)
-      return render :new, status: :unprocessable_content
-    end
-
     flash[:notice] = 'Search Endpoint was successfully created.' if @search_endpoint.save
     respond_with(@search_endpoint)
   rescue TeamSharing::NotShareable => e

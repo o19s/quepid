@@ -117,6 +117,9 @@ class ProxyController < ApplicationController
     @requested_search_endpoint = current_user.search_endpoints_involved_with.find_by(id: params[:search_endpoint_id])
   end
 
+  # Only checks requests that name a saved endpoint: the wizard tests a connection before the endpoint
+  # exists, so a bare URL is let through. Saving an endpoint on an engine that is off is refused by
+  # SearchEndpoint's validation, and background runs by FetchService.
   def require_enabled_search_engine
     return if requested_search_endpoint.nil? || requested_search_endpoint.search_engine_enabled?
 

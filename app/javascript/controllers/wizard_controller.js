@@ -186,6 +186,9 @@ export default class extends Controller {
       : this.hasCreatePanelTarget && this.createPanelTarget
     if (panel) panel.open = true
     this.endpointMode = existing ? "existing" : "new"
+    // The engine the user had picked may have been turned off since; endpointPanelToggled won't run
+    // pickEnabledEngine for us because endpointMode is already "new".
+    if (!existing) this.pickEnabledEngine()
   }
 
   // Opening "Create a new Search Endpoint" drops any chosen existing endpoint, as the Angular wizard did.

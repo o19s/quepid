@@ -1182,6 +1182,27 @@ describe("WizardController", () => {
       })
     })
 
+    it("falls back to an enabled engine when a protocol reload restores one that was turned off", () => {
+      vi.stubGlobal("location", { search: "?searchEngine=solr" })
+      const controller = withPanels(mount({ step: STEPS.endpoint }))
+      controller.settings.searchEnginePreset = "solr"
+      controller.engineOptionTargets = Object.entries({ solr: true, es: false }).map(
+        ([value, off]) => {
+          const radio = document.createElement("input")
+          Object.assign(radio, { type: "radio", value, disabled: off })
+          radio.dataset.wizardField = "searchEnginePreset"
+          return radio
+        }
+      )
+
+      controller.openReloadPanel()
+
+      expect(controller.createPanelTarget.open).toBe(true)
+      expect(controller.endpointMode).toBe("new")
+      expect(controller.settings.searchEnginePreset).toBe("es")
+      vi.unstubAllGlobals()
+    })
+
     it("sends existingSearchEndpoint on a protocol reload from the existing panel, and reopens that panel", () => {
       const assign = vi.fn()
       vi.stubGlobal("location", {
