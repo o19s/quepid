@@ -311,7 +311,7 @@ class TeamsController < ApplicationController
     # AI judges have no email and can't be added through the email-based form, so don't suggest them.
     base_scope = User.where.not(id: @team.members.pluck(:id))
       .where.not(email: nil)
-      .where('id IN (?) OR LOWER(email) LIKE ?', team_member_ids, "%@#{current_domain.to_s.downcase}")
+      .merge(User.where(id: team_member_ids).or(User.search_by("@#{current_domain}", :email, match: :suffix)))
     scope_time = ((Time.current - scope_start) * 1000).round(2)
 
     # Query 2: Prefix email match (exclude exact matches)
@@ -319,7 +319,7 @@ class TeamsController < ApplicationController
     # e.g., "kat" matches "kat@o19s.com" and "kat@aol.com" (if in shared team)
     query2_start = Time.current
     prefix_email_matches = base_scope
-      .where('LOWER(email) LIKE ?', "#{query}%")
+      .search_by(query, :email, match: :prefix)
       .where.not(id: exact_email_matches.pluck(:id))
       .limit(10)
     prefix_count = prefix_email_matches.to_a.count
@@ -329,7 +329,7 @@ class TeamsController < ApplicationController
     query3_start = Time.current
     excluded_ids = (exact_email_matches.pluck(:id) + prefix_email_matches.pluck(:id))
     name_matches = base_scope
-      .where('LOWER(name) LIKE ?', "%#{query}%")
+      .search_by(query, :name)
       .where.not(id: excluded_ids)
       .limit(10)
     name_count = name_matches.to_a.count

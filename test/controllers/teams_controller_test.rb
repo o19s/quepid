@@ -406,6 +406,18 @@ class TeamsControllerTest < ActionDispatch::IntegrationTest
       assert_not_nil alice_suggestion
       assert_equal 'Alice Autocomplete', alice_suggestion['display_name']
     end
+
+    it 'escapes SQL LIKE wildcards in query' do
+      get suggest_members_team_path(@team), params: { query: '%' }
+
+      assert_response :success
+      assert_empty response.parsed_body
+
+      get suggest_members_team_path(@team), params: { query: 'ali_e' }
+
+      assert_response :success
+      assert_empty response.parsed_body
+    end
   end
 
   describe 'authorization' do
