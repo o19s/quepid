@@ -3,6 +3,9 @@
 require 'test_helper'
 
 class MapperWizardServiceTest < ActiveSupport::TestCase
+  TWO_MAPPERS = "```javascript\nnumberOfResultsMapper = function(data) { return 1; }\n```\n" \
+                "```javascript\ndocsMapper = function(data) { return []; }\n```"
+
   test 'provider authentication errors retain generation and refinement failure contracts' do
     stub_request(:post, 'https://api.openai.com/v1/responses')
       .to_return(status: 401, headers: { 'Content-Type' => 'application/json' }, body: {
@@ -529,5 +532,80 @@ class MapperWizardServiceTest < ActiveSupport::TestCase
 
     assert_equal 100, text.length
     assert truncated
+  end
+
+  test 'concurrent refine_mapper calls each send their own API key' do
+    assert_interleaved_calls_isolate_keys do |service, marker|
+      service.refine_mapper(
+        mapper_type:  'docsMapper',
+        current_code: 'docsMapper = function(data) { return []; }',
+        feedback:     marker,
+        html_content: '<main>Results</main>'
+      )
+    end
+  end
+
+  test 'concurrent generate_mappers calls each send their own API key' do
+    assert_interleaved_calls_isolate_keys do |service, marker|
+      service.generate_mappers("<main>#{marker}</main>")
+    end
+  end
+
+  private
+
+  # Stubs the OpenAI Responses API to answer with `text`, yielding each request to the block.
+  def stub_openai_response text
+    stub_request(:post, 'https://api.openai.com/v1/responses')
+      .with do |request|
+        yield(request) if block_given?
+        true
+      end
+      .to_return(status: 200, headers: { 'Content-Type' => 'application/json' }, body: {
+        id:     'resp_stub',
+        object: 'response',
+        status: 'completed',
+        model:  LlmProvider.find('openai').default_model,
+        output: [ { type: 'message', role: 'assistant', content: [ { type: 'output_text', text: text } ] } ],
+        usage:  { input_tokens: 1, output_tokens: 1, total_tokens: 2 },
+      }.to_json)
+  end
+
+  # Runs two wizard calls with different API keys, pausing the first one mid-request until
+  # the second has finished, then checks that each request carried its own key and that the
+  # global RubyLLM key was never touched. The block makes the call: |service, marker|, where
+  # marker must end up in the request body.
+  def assert_interleaved_calls_isolate_keys
+    previous_key = RubyLLM.config.openai_api_key
+    RubyLLM.config.openai_api_key = 'global-sentinel-key'
+
+    mutex = Mutex.new
+    auth_by_marker = {}
+    stub_openai_response(TWO_MAPPERS) do |request|
+      marker = %w[FIRST_MARKER SECOND_MARKER].find { |m| request.body.include?(m) }
+      mutex.synchronize { auth_by_marker[marker] = request.headers['Authorization'] }
+    end
+
+    entered = Queue.new
+    release = Queue.new
+    first = MapperWizardService.new(api_key: 'sk-first')
+    first.define_singleton_method(:strip_boilerplate) do |html|
+      entered << true
+      release.pop
+      super(html)
+    end
+    second = MapperWizardService.new(api_key: 'sk-second')
+
+    thread = Thread.new { yield(first, 'FIRST_MARKER') }
+    flunk "First call never reached strip_boilerplate: #{thread.value.inspect}" unless entered.pop(timeout: 5)
+    second_result = yield(second, 'SECOND_MARKER')
+    release << true
+    first_result = thread.value
+
+    assert first_result[:success], "First call failed: #{first_result[:error]}"
+    assert second_result[:success], "Second call failed: #{second_result[:error]}"
+    assert_equal({ 'FIRST_MARKER' => 'Bearer sk-first', 'SECOND_MARKER' => 'Bearer sk-second' }, auth_by_marker)
+    assert_equal 'global-sentinel-key', RubyLLM.config.openai_api_key
+  ensure
+    RubyLLM.config.openai_api_key = previous_key
   end
 end
