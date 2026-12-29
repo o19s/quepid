@@ -48,6 +48,16 @@ describe("query service helpers", () => {
     )
   })
 
+  it("refuses to search an endpoint whose engine is turned off", () => {
+    const createSearcher = vi.fn()
+    const settings = { searchEngine: "solr", selectedTry: { args: {}, endpointEnabled: false } }
+
+    expect(() => createSearcherFromSettings({ settings, query: {}, createSearcher })).toThrow(
+      "This search engine is turned off."
+    )
+    expect(createSearcher).not.toHaveBeenCalled()
+  })
+
   it("passes rated filters to the framework-free searcher boundary", () => {
     const createSearcher = vi.fn(() => ({ type: "es" }))
     const filterToRatings = vi.fn(() => ({ terms: { id: ["1"] } }))

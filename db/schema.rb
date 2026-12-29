@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_23_120000) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_27_120000) do
   create_table "active_storage_attachments", charset: "utf8mb4", collation: "utf8mb4_bin", force: :cascade do |t|
     t.bigint "blob_id", null: false
     t.datetime "created_at", null: false
@@ -122,6 +122,21 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_23_120000) do
     t.integer "user_id"
     t.index ["token_digest"], name: "index_api_keys_on_token_digest"
     t.index ["user_id"], name: "index_api_keys_user_id"
+  end
+
+  create_table "app_settings", charset: "utf8mb4", collation: "utf8mb4_bin", force: :cascade do |t|
+    t.boolean "solr_enabled", default: true, null: false
+    t.boolean "es_enabled", default: true, null: false
+    t.boolean "os_enabled", default: true, null: false
+    t.boolean "vectara_enabled", default: true, null: false
+    t.boolean "algolia_enabled", default: true, null: false
+    t.boolean "static_enabled", default: true, null: false
+    t.boolean "searchapi_enabled", default: true, null: false
+    t.boolean "vespa_enabled", default: true, null: false
+    t.boolean "qdrant_enabled", default: true, null: false
+    t.boolean "postgresql_enabled", default: false, null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
   end
 
   create_table "blazer_audits", charset: "utf8mb4", collation: "utf8mb4_bin", force: :cascade do |t|

@@ -35,6 +35,8 @@ class SearchEndpointsController < ApplicationController
   end
 
   def clone
+    return redirect_to search_endpoints_path, alert: "#{@search_endpoint.fullname} can't be cloned. #{SearchEngine::TURNED_OFF_MESSAGE}" unless @search_endpoint.search_engine_enabled?
+
     @cloned_from_id = @search_endpoint.id
     @search_endpoint = @search_endpoint.dup
     @search_endpoint.name = "Clone of #{@search_endpoint.name}"

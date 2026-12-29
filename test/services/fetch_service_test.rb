@@ -89,6 +89,15 @@ class FetchServiceTest < ActiveSupport::TestCase
       assert_equal 200, response.status
     end
 
+    it 'does not search an engine that is turned off' do
+      AppSetting.current.update!("#{atry.search_endpoint.search_engine}_enabled" => false)
+
+      response = FetchService.new(options).make_request(atry, first_query)
+
+      assert_not_equal 200, response.status
+      assert_includes response.body, SearchEngine::TURNED_OFF_MESSAGE
+    end
+
     it 'creates a GET request' do
       fetch_service = FetchService.new options
       response = fetch_service.make_request(atry, first_query)

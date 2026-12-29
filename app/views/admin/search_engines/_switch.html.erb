@@ -1,0 +1,14 @@
+<%# locals: (id:, label:, enabled:, confirm:, help: nil) %>
+<%# The hidden field carries the new value; preventing the click keeps the switch on the saved state until the page reloads, so a declined confirmation needs no undo. %>
+<%= form_with url: admin_search_engines_path, method: :patch, class: 'mb-3', data: { turbo_confirm: confirm, turbo_confirm_style: ('primary' unless enabled) } do %>
+  <%= hidden_field_tag "app_setting[#{id}_enabled]", !enabled, id: nil %>
+  <div class="form-check form-switch">
+    <%= check_box_tag "#{id}_enabled", '1', enabled, name: nil, role: 'switch', class: 'form-check-input',
+                      aria: { describedby: ("#{id}_help" if help) },
+                      data: { controller: 'auto-submit', action: 'click->auto-submit#submit:prevent' } %>
+    <%= label_tag "#{id}_enabled", label, class: 'form-check-label' %>
+  </div>
+  <% if help %>
+    <div id="<%= id %>_help" class="form-text"><%= help %></div>
+  <% end %>
+<% end %>

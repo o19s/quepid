@@ -15,5 +15,6 @@ json.proxy_requests         search_endpoint.proxy_requests
 json.requests_per_minute    search_endpoint.requests_per_minute
 json.test_query             search_endpoint.test_query
 json.archived               search_endpoint.archived unless export
+json.enabled                search_endpoint.search_engine_enabled? unless export
 
 json.options search_endpoint.options if export

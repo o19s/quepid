@@ -20,7 +20,7 @@ class PostgresSearchServiceTest < ActiveSupport::TestCase
       assert_not PostgresSearchService.handles?(Addressable::URI.parse('https://db/movies'))
     end
 
-    it 'claims nothing when POSTGRES_SEARCH_ENABLED is off' do
+    it 'claims nothing when PostgreSQL search is off' do
       with_postgres_search_enabled(false) do
         assert_not PostgresSearchService.handles?(Addressable::URI.parse('postgresql://db/movies'))
       end

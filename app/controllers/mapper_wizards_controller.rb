@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 class MapperWizardsController < ApplicationController
+  before_action :require_search_api_enabled
   before_action :set_search_endpoint, only: [ :show ]
   before_action :set_wizard_state, only: [ :fetch_html, :generate_mappers, :test_mapper, :refine_mapper, :save ]
 
@@ -233,6 +234,18 @@ class MapperWizardsController < ApplicationController
   # rubocop:enable Metrics/PerceivedComplexity
 
   private
+
+  # The wizard only builds custom Search API endpoints.
+  def require_search_api_enabled
+    return if SearchEngine.enabled?('searchapi')
+
+    message = "Search API is turned off, so the Mapper Wizard can't be used. Ask your Quepid administrator to turn it on."
+    if 'show' == action_name
+      redirect_to search_endpoints_path, alert: message
+    else
+      render json: { success: false, error: message }, status: :forbidden
+    end
+  end
 
   def set_search_endpoint
     return if params[:search_endpoint_id].blank? || 'new' == params[:search_endpoint_id]

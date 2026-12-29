@@ -228,13 +228,17 @@ class MapperBasedSearchEngine
   ].freeze
 
   def self.all
-    DEFINITIONS
-      .reject { |definition| 'postgresql' == definition[:id] && !PostgresSearchService.enabled? }
-      .map { |definition| new(definition) }
+    DEFINITIONS.map { |definition| new(definition) }
   end
 
   def self.find id
     all.find { |engine| engine.id == id }
+  end
+
+  # Whether it can be used (Admin > Search Engines). Endpoints on an engine that is off are still
+  # shown, so they need their definition: .all and .find ignore this.
+  def enabled?
+    SearchEngine.enabled?(id)
   end
 
   def mapper_code

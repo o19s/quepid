@@ -12,9 +12,14 @@
       </div>
 
       <div class="mb-3">
+        <% engine_options = SearchEngine.enabled_options(search_endpoint.search_engine) %>
         <%= form.label :search_engine, class: 'form-label' %>
-        <%= form.collection_select :search_engine, SearchEngine.select_options, :last, :first, required: true, prompt:true,  class: 'form-control' %>
-
+        <%= form.collection_select :search_engine, engine_options, :last, :first, required: true, prompt:true,  class: 'form-control' %>
+        <% if engine_options.empty? %>
+          <p class="alert alert-warning mt-2">Every search engine this form supports is turned off. Ask your Quepid administrator to turn one on.</p>
+        <% elsif !search_endpoint.search_engine_enabled? %>
+          <div class="form-text"><%= search_engine_turned_off_badge(search_endpoint) %> <%= SearchEngine::TURNED_OFF_MESSAGE %></div>
+        <% end %>
       </div>
 
       <div class="mb-3 col-12">

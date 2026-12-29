@@ -22,6 +22,19 @@ Dir[Rails.root.join('test/support/**/*.rb')]
 
 Minitest::Reporters.use! [ Minitest::Reporters::ProgressReporter.new, Minitest::Reporters::JUnitReporter.new ]
 
+# A real request or job starts with a fresh Current (Rails resets it), but an integration test's
+# own thread keeps whatever it cached between requests. Reset around each request so a value the
+# test read before a request (e.g. AppSetting.current) isn't stale after it.
+module ResetCurrentAroundIntegrationRequests
+  def process(...)
+    Current.reset
+    super
+  ensure
+    Current.reset
+  end
+end
+ActionDispatch::Integration::Session.prepend(ResetCurrentAroundIntegrationRequests)
+
 module ActiveSupport
   class TestCase
     # TODO: Remove when Devise fixes https://github.com/heartcombo/devise/issues/5705
@@ -80,11 +93,12 @@ module ActiveSupport
     end
 
     def with_postgres_search_enabled value
-      original = Rails.application.config.postgres_search_enabled
-      Rails.application.config.postgres_search_enabled = value
+      setting = AppSetting.current
+      original = setting.postgresql_enabled
+      setting.update!(postgresql_enabled: value)
       yield
     ensure
-      Rails.application.config.postgres_search_enabled = original
+      setting.update!(postgresql_enabled: original)
     end
 
     # A job row as Solid Queue keeps it while queued (the test adapter writes none), for checks that

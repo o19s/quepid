@@ -235,6 +235,7 @@ Rails.application.routes.draw do
 
   namespace :admin do
     get '/' => 'home#index'
+    resource :search_engines, only: [ :show, :update ]
     resources :users do
       resource :lock, only: [ :update ], module: :users
       resource :pulse, only: [ :show ], module: :users

@@ -27,6 +27,10 @@ export function supportsLookupById(engineId) {
   return !NO_LOOKUP_BY_ID_ENGINES.has(engineId)
 }
 
+// Same text as SearchEngine::TURNED_OFF_MESSAGE on the server.
+export const TURNED_OFF_MESSAGE =
+  "This search engine is turned off. Ask your Quepid administrator to turn it on."
+
 /**
  * A static (CSV-backed) case is served by a Solr-compatible endpoint, so searching
  * and filtering treat it as Solr. Capability checks that read the *try* (e.g. "Show

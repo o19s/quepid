@@ -15,7 +15,7 @@ Use the `quepid+admin@o19s.com` seed account (Part 1) to test this part.
   2. Attempt to navigate directly to `/admin`.
 - **Expected:** Redirected to the home page with an alert like "You must be a Quepid Administrator." below the navbar in the page flow.
 - **Edge cases:**
-  - [ ] Repeat for each admin sub-page directly by URL (`/admin/users`, `/admin/announcements`, `/admin/websocket_tester`, `/admin/proxy_allowlist_entries`) — confirm all are equally gated, not just the index.
+  - [ ] Repeat for each admin sub-page directly by URL (`/admin/users`, `/admin/announcements`, `/admin/search_engines`, `/admin/websocket_tester`, `/admin/proxy_allowlist_entries`) — confirm all are equally gated, not just the index.
 
 ### 14.2 Admin Home dashboard
 
@@ -158,3 +158,18 @@ Requires `PROXY_ALLOWLIST_ADMIN_MANAGED=true` (on in the dev `docker-compose.yml
   - [ ] Invalid and too-broad values are rejected with a validation message and nothing saved, both on add and on edit: `10.0.0.0/8` (broader than /16), `127.0.0.1`, `0.0.0.0/16` and `169.254.169.254` (loopback/unspecified/link-local), `10.0.0.0/99` (invalid), host `*.internal` (wildcard), and a duplicate of an existing entry. On edit, the stored value is unchanged.
   - [ ] Set `PROXY_ALLOWLIST_ADMIN_MANAGED=false` in `.env` and recreate the app container (a plain restart keeps the old environment): no sidebar link, and `/admin/proxy_allowlist_entries` returns 404.
   - [ ] As a non-admin, `/admin/proxy_allowlist_entries` redirects with "You must be a Quepid Administrator." (14.1).
+
+### 14.15 Search engine switches
+
+- [ ] **Steps:**
+  1. As an admin, open Admin > **Search Engines** in the sidebar. Confirm one switch per engine: Solr, Elasticsearch, OpenSearch, Vectara, Algolia, Static File, Search API, Vespa, Qdrant and PostgreSQL search.
+  2. Turn **Solr** off: Cancel the confirmation once, then Confirm it. Turn **Qdrant** off and **PostgreSQL search** on.
+  3. Open the case wizard and, on Endpoint, **Create a new Search Endpoint**.
+  4. Open **New Search Endpoint** from Search Endpoints, then edit an existing Solr endpoint.
+  5. Turn **Search API** off and reload the Search Endpoints list.
+  6. Restore the switches.
+- **Expected:** Turning an engine off or on asks for confirmation; Cancel leaves the switch as it was. Each change saves at once, shows what changed, such as "Solr turned off.", and survives a reload, with no restart. The wizard shows only the engines that are on and preselects the first of them. The endpoint form's Search engine list leaves out engines that are off, except the one the edited endpoint already uses. With Search API off, the button for a new Mapper Wizard endpoint is gone. The Rails log has one `[app_settings]` line per change, naming the admin.
+- **Edge cases:**
+  - [ ] With an engine off (try Solr, Qdrant and PostgreSQL search), its endpoints are still listed, with a "Turned off" badge. A case on one opens, but its queries show "This search engine is turned off…" and Tune Relevance shows the same warning. Turning the engine back on and reloading the case restores the results.
+  - [ ] With an engine off, choosing its existing endpoint in the wizard or Tune Relevance is refused with the same message, cloning it is refused, its edit form shows the badge, a background evaluation records it on every query, and stored snapshots still open.
+  - [ ] With every engine off, the wizard and **New Search Endpoint** say so, and the wizard shows no URL field or Continue button for a new endpoint.

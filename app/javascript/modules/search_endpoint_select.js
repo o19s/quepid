@@ -44,7 +44,8 @@ export function updateSearchEndpointSelect(select, endpoints, selectedId) {
   const options = endpoints.map((endpoint) => {
     const option = document.createElement("option")
     option.value = String(endpoint.id)
-    option.textContent = endpoint.name
+    option.textContent =
+      endpoint.enabled === false ? `${endpoint.name} (turned off)` : endpoint.name
     option.dataset.src = `images/${endpoint.mapperBasedSearchEngineId || endpoint.searchEngine}-icon.png`
     return option
   })

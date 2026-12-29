@@ -40,6 +40,7 @@ function createTry(data, { caseNo, createFieldSpec }) {
     proxyRequests: source.proxy_requests,
     options: source.options,
     endpointArchived: source.endpoint_archived,
+    endpointEnabled: source.endpoint_enabled,
     requestsPerMinute: source.requests_per_minute,
     curatorVars: Object.entries(source.curator_vars || {}).map(([name, value]) => ({ name, value }))
   }
@@ -138,6 +139,7 @@ export function createSettingsRuntime({
       tryNo: currentTry.tryNo,
       endpointName: currentTry.endpointName,
       endpointArchived: currentTry.endpointArchived,
+      endpointEnabled: currentTry.endpointEnabled,
       mapperBasedSearchEngineId: currentTry.mapperBasedSearchEngineId,
       mapperBasedSearchEngineName: currentTry.mapperBasedSearchEngineName,
       get queryParams() {

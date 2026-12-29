@@ -4,6 +4,7 @@ function mapEngine(data) {
   return {
     id: data.id,
     name: data.name,
+    enabled: data.enabled,
     logo: data.logo,
     searchEngine: data.search_engine,
     apiMethod: data.api_method,

@@ -1,0 +1,18 @@
+<%= page_header "Search Engines" %>
+
+<p>
+  An engine that is off can't be chosen for new search endpoints. Its existing endpoints stay
+  visible but stop returning results.
+</p>
+
+<div class="card">
+  <div class="card-body">
+    <% AppSetting.search_engines.each do |id, name| %>
+      <% enabled = @app_setting.search_engine_enabled?(id) %>
+      <%= render 'switch', id: id, label: name,
+                           enabled: enabled,
+                           confirm: (enabled ? "Turn off #{name}? Its existing search endpoints will stop returning results." : "Turn on #{name}? Any existing search endpoints will work, and new ones can be created."),
+                           help: ('Anyone who can use a PostgreSQL endpoint can read every table its database role can read. Give the role access only to the tables you want searched.' if id == 'postgresql') %>
+    <% end %>
+  </div>
+</div>

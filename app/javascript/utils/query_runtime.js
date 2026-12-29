@@ -115,6 +115,8 @@ export function createQueryRuntime({
           query.ratingsPromise = null
         })
 
+      if (settings.selectedTry?.endpointEnabled === false) return resetRatedDocsToEmpty()
+
       const refreshSearchApiRatedDocs = () => {
         query.ratedDocsUnsupported = !supportsSearchApiRatedDocsLookup(settings.selectedTry)
 

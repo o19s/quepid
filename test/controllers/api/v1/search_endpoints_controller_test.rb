@@ -181,6 +181,29 @@ module Api
           assert_equal original, endpoint.reload.endpoint_url
         end
       end
+
+      describe 'Engines that are turned off' do
+        before { AppSetting.current.update!(solr_enabled: false) }
+
+        test 'create refuses an engine that is off' do
+          assert_no_difference 'SearchEndpoint.count' do
+            post :create, params: { search_endpoint: { search_engine: 'solr', api_method: 'GET', endpoint_url: 'http://solr.example/select' } }
+          end
+
+          assert_response :bad_request
+          assert_includes response.parsed_body['base'], SearchEngine::TURNED_OFF_MESSAGE
+        end
+
+        test 'update refuses switching to an engine that is off' do
+          endpoint = SearchEndpoint.create!(owner: user, search_engine: 'es', api_method: 'POST',
+                                            endpoint_url: 'http://es.example/index/_search')
+
+          patch :update, params: { id: endpoint.id, search_endpoint: { search_engine: 'solr' } }
+
+          assert_response :bad_request
+          assert_equal 'es', endpoint.reload.search_engine
+        end
+      end
     end
   end
 end

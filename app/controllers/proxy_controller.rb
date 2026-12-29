@@ -5,6 +5,7 @@ require 'ipaddr'
 class ProxyController < ApplicationController
   before_action :require_login
   before_action :validate_proxy_url!, only: [ :fetch ]
+  before_action :require_enabled_search_engine, only: [ :fetch ]
   skip_before_action :verify_authenticity_token, only: [ :fetch ]
 
   # The proxy requires an authenticated session. To exercise it from curl, first log in
@@ -29,7 +30,7 @@ class ProxyController < ApplicationController
     headers = build_forwarded_headers
     headers['Content-Type'] = 'application/json'
 
-    credentials = lookup_search_endpoint_credentials
+    credentials = requested_search_endpoint&.basic_auth_credential
 
     client = HttpClientService.new(url_param, headers: headers, credentials: credentials, debug: proxy_debug)
 
@@ -105,11 +106,20 @@ class ProxyController < ApplicationController
     render json: { proxy_error: 'Invalid proxy URL' }, status: :bad_request
   end
 
-  def lookup_search_endpoint_credentials
+  def requested_search_endpoint
     return nil unless current_user.present? && params[:search_endpoint_id].present?
+    return @requested_search_endpoint if defined?(@requested_search_endpoint)
 
-    search_endpoint = current_user.search_endpoints_involved_with.find_by(id: params[:search_endpoint_id])
-    search_endpoint&.basic_auth_credential
+    @requested_search_endpoint = current_user.search_endpoints_involved_with.find_by(id: params[:search_endpoint_id])
+  end
+
+  # Only checks requests that name a saved endpoint: the wizard tests a connection before the endpoint
+  # exists, so a bare URL is let through. Saving an endpoint on an engine that is off is refused by
+  # SearchEndpoint's validation, and background runs by FetchService.
+  def require_enabled_search_engine
+    return if requested_search_endpoint.nil? || requested_search_endpoint.search_engine_enabled?
+
+    render json: { proxy_error: SearchEngine::TURNED_OFF_MESSAGE }, status: :forbidden
   end
 
   def rack_header? header_name
