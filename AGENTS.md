@@ -78,6 +78,7 @@ Follow [DEVELOPER_GUIDE.md](DEVELOPER_GUIDE.md) for development conventions.
 
 ## Frontend
 
+- Before designing or changing anything a user sees, follow [Design, UI and UX guidelines](docs/ui_guidelines.md). Before calling the work done, run its final checklist and report anything that departs from it. In Claude Code, the checklist includes the read-only [`ui-reviewer` agent](.claude/agents/ui-reviewer.md).
 - The core app uses Rails-rendered HTML, vanilla JS, StimulusJS, and Hotwire.
 - JavaScript should own behavior, state, and genuinely dynamic repeated content only; do not put a mostly-static page or modal's HTML into `innerHTML` template strings.
 - If a dynamic modal needs a shell, render the shell in ERB and populate its targets.
@@ -250,7 +251,7 @@ When you create a PR whose diff changes anything a user sees (templates, CSS, JS
 
 ## Code reviews
 
-When asked to review code, do not use subagents. Review the code in the conversation for bugs, errors, bad practices, regressions, lost functionality, and overengineering.
+When asked to review code, do not use subagents, except `ui-reviewer` for user-visible changes. Review the code in the conversation for bugs, errors, bad practices, regressions, lost functionality, and overengineering.
 
 Review from these perspectives:
 
