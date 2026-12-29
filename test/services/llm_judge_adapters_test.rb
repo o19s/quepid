@@ -255,6 +255,35 @@ class LlmJudgeAdaptersTest < ActiveSupport::TestCase
     end
   end
 
+  describe 'reading a judgement wrapped in a think block or code fence' do
+    test 'reads a judgement out of markdown fenced JSON from a chat completions provider' do
+      openai.apply_response(judgement, openai_body("```json\n{\"judgment\": 2, \"explanation\": \"ok\"}\n```"))
+
+      assert_in_delta(2.0, judgement.rating)
+      assert_equal 'ok', judgement.explanation
+    end
+
+    test 'reads a judgement that follows a leading think block' do
+      openai.apply_response(judgement, openai_body("<think>a {b}</think>\n\n{\"judgment\": 2, \"explanation\": \"ok\"}"))
+
+      assert_in_delta(2.0, judgement.rating)
+      assert_equal 'ok', judgement.explanation
+    end
+
+    test 'reads fenced JSON that follows a leading think block' do
+      openai.apply_response(judgement, openai_body("<think>hmm</think>\n```json\n{\"judgment\": 2, \"explanation\": \"ok\"}\n```"))
+
+      assert_in_delta(2.0, judgement.rating)
+      assert_equal 'ok', judgement.explanation
+    end
+
+    test 'keeps a think tag that is part of the explanation' do
+      openai.apply_response(judgement, openai_body('{"judgment": 2, "explanation": "<think>x</think>"}'))
+
+      assert_equal '<think>x</think>', judgement.explanation
+    end
+  end
+
   describe 'reading a rating that is not a number' do
     test 'a non-numeric judgment becomes nil rather than a coerced 0.0' do
       openai.apply_response(judgement, openai_body('{"judgment": "N/A", "explanation": "no idea"}'))
