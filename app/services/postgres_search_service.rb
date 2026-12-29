@@ -21,7 +21,7 @@ class PostgresSearchService
   # When an administrator has it off (Admin > Search Engines), postgres:// URLs fall through to the HTTP
   # checks, which refuse them.
   def self.enabled?
-    AppSetting.current.postgresql_enabled?
+    SearchEngine.enabled?('postgresql')
   end
 
   def self.handles? uri

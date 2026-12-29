@@ -4,8 +4,8 @@ require 'ipaddr'
 
 class ProxyController < ApplicationController
   before_action :require_login
-  before_action :require_enabled_search_engine, only: [ :fetch ]
   before_action :validate_proxy_url!, only: [ :fetch ]
+  before_action :require_enabled_search_engine, only: [ :fetch ]
   skip_before_action :verify_authenticity_token, only: [ :fetch ]
 
   # The proxy requires an authenticated session. To exercise it from curl, first log in
@@ -30,7 +30,7 @@ class ProxyController < ApplicationController
     headers = build_forwarded_headers
     headers['Content-Type'] = 'application/json'
 
-    credentials = lookup_search_endpoint_credentials
+    credentials = requested_search_endpoint&.basic_auth_credential
 
     client = HttpClientService.new(url_param, headers: headers, credentials: credentials, debug: proxy_debug)
 
@@ -104,10 +104,6 @@ class ProxyController < ApplicationController
     render json: { proxy_error: 'Proxy URL resolves to a disallowed address' }, status: :bad_request if ProxyAllowlist.new.allowed_addresses(uri.hostname).nil?
   rescue Addressable::URI::InvalidURIError, SocketError, IPAddr::InvalidAddressError
     render json: { proxy_error: 'Invalid proxy URL' }, status: :bad_request
-  end
-
-  def lookup_search_endpoint_credentials
-    requested_search_endpoint&.basic_auth_credential
   end
 
   def requested_search_endpoint

@@ -34,11 +34,15 @@ class AppSetting < ApplicationRecord
   def self.search_engines
     SearchEngine::LABELS.merge(MapperBasedSearchEngine.all.to_h { |engine| [ engine.id, engine.name ] },
                                'postgresql' => 'PostgreSQL search')
-      .select { |id, _name| column_names.include?("#{id}_enabled") }
+      .select { |id, _name| column_names.include?(enabled_column(id)) }
+  end
+
+  def self.enabled_column id
+    "#{id}_enabled"
   end
 
   # An engine without a column (e.g. a legacy id on an old endpoint) can't be turned off.
   def search_engine_enabled? id
-    false != self["#{id}_enabled"]
+    false != self[self.class.enabled_column(id)]
   end
 end
