@@ -3,6 +3,9 @@
 require 'test_helper'
 
 class MapperWizardServiceTest < ActiveSupport::TestCase
+  TWO_MAPPERS = "```javascript\nnumberOfResultsMapper = function(data) { return 1; }\n```\n" \
+                "```javascript\ndocsMapper = function(data) { return []; }\n```"
+
   test 'provider authentication errors retain generation and refinement failure contracts' do
     stub_request(:post, 'https://api.openai.com/v1/responses')
       .to_return(status: 401, headers: { 'Content-Type' => 'application/json' }, body: {
@@ -531,148 +534,78 @@ class MapperWizardServiceTest < ActiveSupport::TestCase
     assert truncated
   end
 
-  test 'generate_mappers and refine_mapper do not mutate global RubyLLM.config.openai_api_key' do
-    previous_key = RubyLLM.config.openai_api_key
-    RubyLLM.config.openai_api_key = 'global-sentinel-key'
-
-    mapper = "```javascript\nnumberOfResultsMapper = function(data) { return 1; }\n```\n```javascript\ndocsMapper = function(data) { return []; }\n```"
-    auth_headers = []
-    stub_request(:post, 'https://api.openai.com/v1/responses')
-      .with do |request|
-        auth_headers << request.headers['Authorization']
-        true
-      end
-      .to_return(status: 200, headers: { 'Content-Type' => 'application/json' }, body: {
-        id:     'resp_isolated',
-        object: 'response',
-        status: 'completed',
-        model:  LlmProvider.find('openai').default_model,
-        output: [ { type: 'message', role: 'assistant', content: [ { type: 'output_text', text: mapper } ] } ],
-        usage:  { input_tokens: 1, output_tokens: 1, total_tokens: 2 },
-      }.to_json)
-
-    service = MapperWizardService.new(api_key: 'request-scoped-key')
-
-    generated = service.generate_mappers('<main>Results</main>')
-    assert generated[:success], "Generation failed: #{generated[:error]}"
-    assert_equal 'global-sentinel-key', RubyLLM.config.openai_api_key
-
-    refined = service.refine_mapper(
-      mapper_type:  'docsMapper',
-      current_code: 'docsMapper = function(data) { return []; }',
-      feedback:     'Extract the results',
-      html_content: '<main>Results</main>'
-    )
-    assert refined[:success], "Refinement failed: #{refined[:error]}"
-    assert_equal 'global-sentinel-key', RubyLLM.config.openai_api_key
-    assert_equal [ 'Bearer request-scoped-key', 'Bearer request-scoped-key' ], auth_headers
-  ensure
-    RubyLLM.config.openai_api_key = previous_key
-  end
-
-  test 'concurrent generate_mappers and refine_mapper calls isolate API keys per request' do
-    previous_key = RubyLLM.config.openai_api_key
-    RubyLLM.config.openai_api_key = nil
-
-    mapper = "```javascript\nnumberOfResultsMapper = function(data) { return 1; }\n```\n```javascript\ndocsMapper = function(data) { return []; }\n```"
-    mutex = Mutex.new
-    recorded = []
-    stub_request(:post, 'https://api.openai.com/v1/responses')
-      .with do |request|
-        mutex.synchronize do
-          recorded << { auth: request.headers['Authorization'], body: request.body }
-        end
-        true
-      end
-      .to_return(status: 200, headers: { 'Content-Type' => 'application/json' }, body: {
-        id:     'resp_concurrent',
-        object: 'response',
-        status: 'completed',
-        model:  LlmProvider.find('openai').default_model,
-        output: [ { type: 'message', role: 'assistant', content: [ { type: 'output_text', text: mapper } ] } ],
-        usage:  { input_tokens: 1, output_tokens: 1, total_tokens: 2 },
-      }.to_json)
-
-    # Interleave two concurrent refine_mapper calls
-    entered = Queue.new
-    release = Queue.new
-
-    first_refine = MapperWizardService.new(api_key: 'sk-first-refine')
-    first_refine.define_singleton_method(:strip_boilerplate) do |html|
-      entered << true
-      release.pop
-      super(html)
-    end
-    second_refine = MapperWizardService.new(api_key: 'sk-second-refine')
-
-    t1 = Thread.new do
-      first_refine.refine_mapper(
+  test 'concurrent refine_mapper calls each send their own API key' do
+    assert_interleaved_calls_isolate_keys do |service, marker|
+      service.refine_mapper(
         mapper_type:  'docsMapper',
         current_code: 'docsMapper = function(data) { return []; }',
-        feedback:     'FIRST_REFINE_PROMPT',
-        html_content: '<main>First</main>'
+        feedback:     marker,
+        html_content: '<main>Results</main>'
       )
     end
-    wait_for_entry(entered, t1)
-    second_result = second_refine.refine_mapper(
-      mapper_type:  'docsMapper',
-      current_code: 'docsMapper = function(data) { return []; }',
-      feedback:     'SECOND_REFINE_PROMPT',
-      html_content: '<main>Second</main>'
-    )
-    release << true
-    first_result = t1.value
+  end
 
-    assert first_result[:success], "First refine failed: #{first_result[:error]}"
-    assert second_result[:success], "Second refine failed: #{second_result[:error]}"
-
-    first_req = recorded.find { |r| r[:body].include?('FIRST_REFINE_PROMPT') }
-    second_req = recorded.find { |r| r[:body].include?('SECOND_REFINE_PROMPT') }
-    assert first_req, 'No recorded request carried FIRST_REFINE_PROMPT'
-    assert second_req, 'No recorded request carried SECOND_REFINE_PROMPT'
-    assert_equal 'Bearer sk-first-refine', first_req[:auth]
-    assert_equal 'Bearer sk-second-refine', second_req[:auth]
-
-    # Interleave two concurrent generate_mappers calls
-    recorded.clear
-    entered_gen = Queue.new
-    release_gen = Queue.new
-
-    first_gen = MapperWizardService.new(api_key: 'sk-first-gen')
-    first_gen.define_singleton_method(:strip_boilerplate) do |html|
-      entered_gen << true
-      release_gen.pop
-      super(html)
+  test 'concurrent generate_mappers calls each send their own API key' do
+    assert_interleaved_calls_isolate_keys do |service, marker|
+      service.generate_mappers("<main>#{marker}</main>")
     end
-    second_gen = MapperWizardService.new(api_key: 'sk-second-gen')
-
-    t2 = Thread.new { first_gen.generate_mappers('<main>FIRST_GEN_HTML</main>') }
-    wait_for_entry(entered_gen, t2)
-    second_gen_result = second_gen.generate_mappers('<main>SECOND_GEN_HTML</main>')
-    release_gen << true
-    first_gen_result = t2.value
-
-    assert first_gen_result[:success], "First generate failed: #{first_gen_result[:error]}"
-    assert second_gen_result[:success], "Second generate failed: #{second_gen_result[:error]}"
-
-    first_gen_req = recorded.find { |r| r[:body].include?('FIRST_GEN_HTML') }
-    second_gen_req = recorded.find { |r| r[:body].include?('SECOND_GEN_HTML') }
-    assert first_gen_req, 'No recorded request carried FIRST_GEN_HTML'
-    assert second_gen_req, 'No recorded request carried SECOND_GEN_HTML'
-    assert_equal 'Bearer sk-first-gen', first_gen_req[:auth]
-    assert_equal 'Bearer sk-second-gen', second_gen_req[:auth]
-    assert_nil RubyLLM.config.openai_api_key
-  ensure
-    RubyLLM.config.openai_api_key = previous_key
   end
 
   private
 
-  # Waits for a worker thread to signal that it reached the stubbed hook. If the thread
-  # ends early (e.g. an error caught by the service), fail instead of blocking forever.
-  def wait_for_entry queue, thread
-    return if queue.pop(timeout: 5)
+  # Stubs the OpenAI Responses API to answer with `text`, yielding each request to the block.
+  def stub_openai_response text
+    stub_request(:post, 'https://api.openai.com/v1/responses')
+      .with do |request|
+        yield(request) if block_given?
+        true
+      end
+      .to_return(status: 200, headers: { 'Content-Type' => 'application/json' }, body: {
+        id:     'resp_stub',
+        object: 'response',
+        status: 'completed',
+        model:  LlmProvider.find('openai').default_model,
+        output: [ { type: 'message', role: 'assistant', content: [ { type: 'output_text', text: text } ] } ],
+        usage:  { input_tokens: 1, output_tokens: 1, total_tokens: 2 },
+      }.to_json)
+  end
 
-    flunk "Worker thread never reached strip_boilerplate (alive: #{thread.alive?}, result: #{thread.alive? ? 'n/a' : thread.value.inspect})"
+  # Runs two wizard calls with different API keys, pausing the first one mid-request until
+  # the second has finished, then checks that each request carried its own key and that the
+  # global RubyLLM key was never touched. The block makes the call: |service, marker|, where
+  # marker must end up in the request body.
+  def assert_interleaved_calls_isolate_keys
+    previous_key = RubyLLM.config.openai_api_key
+    RubyLLM.config.openai_api_key = 'global-sentinel-key'
+
+    mutex = Mutex.new
+    auth_by_marker = {}
+    stub_openai_response(TWO_MAPPERS) do |request|
+      marker = %w[FIRST_MARKER SECOND_MARKER].find { |m| request.body.include?(m) }
+      mutex.synchronize { auth_by_marker[marker] = request.headers['Authorization'] }
+    end
+
+    entered = Queue.new
+    release = Queue.new
+    first = MapperWizardService.new(api_key: 'sk-first')
+    first.define_singleton_method(:strip_boilerplate) do |html|
+      entered << true
+      release.pop
+      super(html)
+    end
+    second = MapperWizardService.new(api_key: 'sk-second')
+
+    thread = Thread.new { yield(first, 'FIRST_MARKER') }
+    flunk "First call never reached strip_boilerplate: #{thread.value.inspect}" unless entered.pop(timeout: 5)
+    second_result = yield(second, 'SECOND_MARKER')
+    release << true
+    first_result = thread.value
+
+    assert first_result[:success], "First call failed: #{first_result[:error]}"
+    assert second_result[:success], "Second call failed: #{second_result[:error]}"
+    assert_equal({ 'FIRST_MARKER' => 'Bearer sk-first', 'SECOND_MARKER' => 'Bearer sk-second' }, auth_by_marker)
+    assert_equal 'global-sentinel-key', RubyLLM.config.openai_api_key
+  ensure
+    RubyLLM.config.openai_api_key = previous_key
   end
 end
