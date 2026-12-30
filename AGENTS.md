@@ -150,6 +150,8 @@ Follow [DEVELOPER_GUIDE.md](DEVELOPER_GUIDE.md) for development conventions.
 
 - Documentation goes in the `docs` directory, not a toplevel `doc` directory.
 - Outstanding work lives in `docs/todo/backlog.md`, each item rated `P I C` (priority, simplification impact, complexity) as its table explains. Remove an entry when it is done; record deliberate decisions not to change something in `docs/todo/NOT-DOING.md`. Archive completed plans only after their acceptance criteria pass.
+- **Before planning a feature or integration, check what Quepid already has.** Look up what it touches (records, external services, credentials, sharing) in [Before you build](docs/data_mapping.md#before-you-build-what-quepid-already-has), then search the code for anything not listed. Name in the plan what you will reuse, and say so if you found nothing.
+- Before writing code that contacts an address a user entered, stores a password or key, looks up a record from a request, shares something or exports data, follow [Security rules for code](docs/security.md).
 - To understand the data model used by Quepid, consult `./docs/data_mapping.md`.
 - To understand how the application is built, consult `./docs/app_structure.md`.
 - **Documentation audience and authority:** human-facing guides (DEVELOPER_GUIDE.md and dedicated guides under `docs/`) are authoritative for shared development workflows and conventions. AGENTS.md and skills link to those guides rather than restating their rules. Agent-specific execution, approval, scope and recovery rules belong in AGENTS.md or `.agents/skills/**/SKILL.md`.

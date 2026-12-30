@@ -1413,6 +1413,9 @@ exist. Turning the flag off ignores stored entries without deleting them. The
 development `docker-compose.yml` turns the flag on so the end-to-end tests
 cover the page.
 
+Code that contacts an address a user entered must check the allowlist itself; see
+[Security rules for code](docs/security.md#1-check-the-address-before-you-contact-it).
+
 ## Seed Data
 
 The following accounts are created through the `bin/setup_docker` process. They all follow the following format:
