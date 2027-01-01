@@ -20,7 +20,7 @@ RUN apt-get update -qq && \
     npm install --global yarn@1.22.22 && \
     # System libraries for the Chromium that Playwright downloads (bin/setup_docker runs
     # `npx playwright install chromium`). Keep the version in step with playwright in yarn.lock.
-    npx -y playwright@1.65.1 install-deps chromium && \
+    npx -y playwright@1.66.1 install-deps chromium && \
     apt-get clean all && \
     rm -rf /var/lib/apt/lists/*
 
