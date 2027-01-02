@@ -11,6 +11,7 @@ gem 'ahoy_matey'
 gem 'ancestry'
 gem 'bcrypt'
 gem 'blazer'
+gem 'actionmcp'
 gem 'bootsnap', require: false
 gem 'colorize', require: false
 gem 'devise'

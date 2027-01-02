@@ -908,6 +908,14 @@ The one-run-per-book-and-judge lock expires after its `duration`: Solid Queue's 
 
 **Fix direction:** Rescue `RecordNotUnique` on the save, treat the pair as judged and continue. Add a job test that pre-creates the judgement the job is about to save.
 
+### P2 I0 C2 — Server case runs delete the baseline an experiment compares against
+
+**Location:** `app/services/fetch_service.rb` (`delete_extra_snapshots`), `app/jobs/run_case_evaluation_job.rb` (`snapshot_limit: 10`, `limits_concurrency`)
+
+Each server run keeps the case's first snapshot plus the newest 10 and deletes the rest. The MCP `run-experiment` skill starts one run per try, so after about ten iterations it deletes its own baseline snapshot; for now the skill copies the baseline scores into the conversation. All `RunCaseEvaluationJob`s also share one concurrency key with a limit of two, so nightly runs can hold up an interactive run for a long time.
+
+**Fix direction:** Keep a pinned or named baseline out of `delete_extra_snapshots` (`filter_haystack_special_snapshot` is the precedent), and give interactive runs their own concurrency key or queue.
+
 ---
 
 ## RuboCop deferrals

@@ -381,6 +381,19 @@ class TryTest < ActiveSupport::TestCase
     end
   end
 
+  describe 'copy_with' do
+    test 'restarts the ancestry chain when it no longer fits' do
+      skip 'SQLite does not enforce the ancestry column length' if :sqlite == AdapterFunctions.adapter
+
+      parent = tries(:second_for_case_with_two_tries)
+      parent.update_column(:ancestry, Array.new(600, '12345').join('/')[0, 3066])
+      copy = parent.copy_with({ name: 'overflow' })
+
+      assert_nil copy.reload.ancestry
+      assert_equal copy.try_number, parent.case.reload.last_try_number
+    end
+  end
+
   describe 'handling options' do
     test 'try options logic works when no options defined' do
       try = Try.new

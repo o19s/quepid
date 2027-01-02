@@ -8,31 +8,12 @@ module Api
         before_action :set_try, only: [ :create ]
 
         def create
-          new_try_params = {
-            escape_query:    @try.escape_query,
-            search_endpoint: @try.search_endpoint,
-            field_spec:      @try.field_spec,
-            number_of_rows:  @try.number_of_rows,
-            query_params:    @try.query_params,
+          @new_try = @try.copy_with
+          Analytics::Tracker.track_try_saved_event current_user, @new_try
 
-          }
-
-          @new_try = @case.tries.build new_try_params
-          @new_try.parent = @try
-
-          try_number = @case.last_try_number + 1
-
-          @new_try.try_number   = try_number
-          @case.last_try_number = try_number
-
-          if @new_try.save && @case.save
-            @try.add_curator_vars @try.curator_vars_map
-            Analytics::Tracker.track_try_saved_event current_user, @new_try
-
-            respond_with @new_try, location: -> { api_case_try_path(@case, @new_try) }
-          else
-            render json: @new_try.errors.concat(@case.errors), status: :bad_request
-          end
+          respond_with @new_try, location: -> { api_case_try_path(@case, @new_try) }
+        rescue ActiveRecord::RecordInvalid => e
+          render json: e.record.errors, status: :bad_request
         end
 
         private

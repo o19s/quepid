@@ -1,0 +1,5 @@
+# Action MCP (gem actionmcp) reads this file at boot. Everything else is set in
+# config/initializers/action_mcp.rb; see docs/mcp_server.md.
+shared:
+  # Every environment authenticates with API keys (ApplicationGateway::ApiKeyIdentifier).
+  authentication: ["api_key"]
