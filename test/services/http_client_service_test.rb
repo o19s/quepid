@@ -76,6 +76,17 @@ class HttpClientServiceTest < ActiveSupport::TestCase
     assert_equal 'authenticated', response.body
   end
 
+  test 'decodes percent-encoded URL userinfo, but not the credentials parameter' do
+    from_url = stub_request(:get, 'https://example.com/secure').with(headers: { 'Authorization' => "Basic #{Base64.strict_encode64('elastic:p@s:s')}" })
+    from_parameter = stub_request(:get, 'https://example.com/api').with(headers: { 'Authorization' => "Basic #{Base64.strict_encode64('elastic:p%40ss')}" })
+
+    HttpClientService.new('https://elastic:p%40s%3As@example.com/secure').get
+    HttpClientService.new('https://example.com/api', credentials: 'elastic:p%40ss').get
+
+    assert_requested from_url
+    assert_requested from_parameter
+  end
+
   test 'applies basic auth from credentials parameter' do
     expected_auth = "Basic #{Base64.strict_encode64('apiuser:secret123')}"
 
@@ -128,6 +139,17 @@ class HttpClientServiceTest < ActiveSupport::TestCase
     response = client.get(params: { 'rows' => '10' })
 
     assert_predicate response, :success?
+  end
+
+  test 'sends another path of the host without the URL query params, which belong to the URL own path' do
+    bulk = stub_request(:post, 'http://es.example.com:9200/_bulk').with(query: {}).to_return(status: 200, body: '{}')
+    cores = stub_request(:get, 'http://solr.example.com:8983/solr/admin/cores').with(query: { 'action' => 'STATUS' }).to_return(status: 200, body: '{}')
+
+    HttpClientService.new('http://es.example.com:9200/movies/_search?size=5').post(path: '/_bulk', body: '{}')
+    HttpClientService.new('http://solr.example.com:8983/solr/shop/select?defType=edismax').get(path: '/solr/admin/cores', params: { 'action' => 'STATUS' })
+
+    assert_requested bulk
+    assert_requested cores
   end
 
   test 'follows redirects' do
